@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Circulatory System - 3D</title>
+<style>
+  body { margin:0; background:#0a1020; overflow:hidden; font-family:'Segoe UI',Arial,sans-serif; }
+  canvas { display:block; touch-action:none; }
+  #ui {
+    position:absolute; top:12px; left:12px;
+    color:#cfe; background:rgba(10,20,35,0.8);
+    padding:10px 14px; border:1px solid #3a5a78; border-radius:6px;
+    font-size:12px; line-height:1.5;
+    pointer-events:none;
+    text-shadow: 1px 1px 2px #000;
+  }
+  #breath {
+    position:absolute; bottom:50px; left:50%; transform:translateX(-50%);
+    color:#fff; font-size:14px; font-weight:bold;
+    font-family:'Courier New',monospace; text-align:center;
+    text-shadow: 0 0 8px rgba(0,0,0,0.9);
+    pointer-events:none;
+  }
+  #breathLabel {
+    font-size:14px;
+  }
+  #help {
+    position:absolute; bottom:12px; left:50%; transform:translateX(-50%);
+    color:rgba(200,220,240,0.5); font-size:11px;
+    font-family:'Courier New',monospace; pointer-events:none;
+    text-shadow: 1px 1px 2px #000; text-align:center;
+  }
+  #toggleBtn {
+    position:absolute; top:12px; right:12px;
+    background:rgba(10,20,35,0.8); color:#cfe;
+    border:1px solid #3a5a78; padding:6px 12px;
+    border-radius:6px; cursor:pointer; font-size:11px;
+    font-family:'Courier New',monospace;
+  }
+  #toggleBtn:active { background:rgba(30,50,80,0.9); }
+</style>
+</head>
+<body>
+<div id="ui">
+  <div style="font-weight:bold; color:#7cc; margin-bottom:4px;">Circulatory System</div>
+  <div id="stats">Loading...</div>
+</div>
+<div id="breath">
+  <div id="breathLabel">Loading...</div>
+</div>
+<button id="toggleBtn">Auto-Rotate: OFF</button>
+<div id="help">Drag to rotate • Pinch/scroll to zoom</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.module.min.js"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+const CONFIG = {
+  BREATH_CYCLE_S: 5.5, INHALE_S: 1.5, HOLD_AFTER_INHALE_S: 1.5,
+  EXHALE_S: 2.0, HOLD_AFTER_EXHALE_S: 0.5,
+  HEART_CYCLE_S: 0.85, ATRIA_KICK_S: 0.18, VENTR_KICK_S: 0.20,
+  HEMO_COUNT: 450, MAX_O2: 400, MAX_CO2: 400, GAS_SPAWN_BURST: 12,
+  PICKUP_RATE_PER_S: 8.0, RELEASE_RATE_PER_S: 4.0,
+  PICKUP_RADIUS_SQ: 36,  
+  C: {
+    BG: 0x0a1020, GROUND: 0x1a2535,
+    LUNG: 0x88aacc, LUNG_GLOW: 0x4488ff, TRACHEA: 0x9aaabc,
+    HEART_R: 0x4060a0, HEART_L: 0xc04040,
+    VEIN: 0x2848a0, ARTERY: 0xa83030,
+    CAPILLARY_V: 0x3858b0, CAPILLARY_A: 0xb84040,
+    CELL: 0x60a070,
+    RBC_OXY: 0xff3838, RBC_DEOXY: 0x3858c0,
+    O2: 0x40a0ff, CO2: 0x8c928e, VALVE: 0x44dd66
+  }
+};
+const GAS = { O2: 'O2',...
