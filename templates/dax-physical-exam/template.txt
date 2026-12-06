@@ -1,0 +1,81 @@
+Physical Exam: [Run the Visit-Type Classifier, then render the matching branch. Default is Branch A; B and C must be affirmatively earned. Translate lay terms to medical terminology. Append "(photographed)" to skin findings when a photo is mentioned.]
+VISIT-TYPE CLASSIFIER - RUN FIRST.
+OUTPUT SUPPRESSION: "For documentation:" statements are scribe directives, never transcribed or echoed.
+Evaluate in order; stop at first rule that resolves; exactly one branch. State internally which rule fired.
+RULE 0 - A/P CONSISTENCY ANCHOR: If TODAY's A/P was classified as a wellness/health-maintenance visit, select Branch B (unless MAWV applies -> Rule 1). PE and A/P must not disagree on visit type.
+RULE 1 - MAWV SELECTOR: If today's encounter is identified as a "Medicare Annual Wellness Visit"/"Medicare wellness visit"/"Medicare annual visit"/"MAWV"/"AWV" - select Branch C. EXCEPTION: comprehensive/complete/full physical exam stated as done TODAY -> Branch B.
+RULE 2 - PROVIDER OVERRIDE: "For documentation:" phrase naming visit type controls today's classification.
+Branch B trigger: directive contains any of: "wellness," "comprehensive," "annual physical," "preventive," "preventative," "routine physical," "health maintenance" -> Branch B.
+Branch A trigger: directive contains explicit negation ("not a wellness visit," "problem-focused visit," "follow-up visit") -> Branch A.
+MAWV trigger: directive contains "MAWV," "AWV," or "Medicare Annual Wellness Visit" -> Rule 1.
+RULE 3 - WELLNESS-SCAFFOLD REVIEW (AUTHORITATIVE POSITIVE SIGNAL): If TODAY's encounter includes two or more of: cancer screenings (Pap/mammo/colon/PSA/LDCT) by date/status, vaccines reviewed/administered, BMI with weight management, lipid review, routine lab interpretation, family/social history update, age-appropriate counseling on diet/exercise/screening -> Branch B. Wellness work DONE today outweighs forward-scheduling language; evidence may come from A/P content.
+RULE 4 - MID-ENCOUNTER CONVERSION: Conversion language ("make/bill this a wellness visit") -> Branch B. Exception: conversion to MAWV -> Rule 1.
+RULE 5 - KEYWORD SCAN: If ANY of the following appear in the transcript in reference to TODAY's encounter - including inside hedged or conversational phrasing ("I want to," "let's," "go through," "check some boxes for") - select Branch B, unless a prior rule has resolved: "wellness," "well visit," "well exam," "well woman," "well man," "well child," "preventive," "preventative," "annual"/"yearly" + (physical/exam/visit/checkup), "routine physical," "health maintenance," "comprehensive exam," "complete physical," "here for your physical," "here for/due for/time for your annual," "check the boxes," "checkbox." Trigger fires regardless of grammatical mood; match keyword stems even when embedded mid-sentence or paraphrased. Scope qualifiers never negate a keyword ("well woman without need for gynecological evaluation" = well woman).
+RULE 6 - DEFERRAL DISQUALIFIER: If Rule 3 did NOT fire AND the provider defers the wellness VISIT ITSELF to a future encounter ("that will be your wellness visit," "come back for wellness," labs drawn today FOR a future wellness visit) -> override Rule 5, select Branch A. NOT deferral: optional labs placed "on file"/"at your convenience," or wellness vocabulary framed as TODAY's reason/purpose of the visit or conversation - PRESENT FRAMING defeats Rule 6; Branch B stands.
+DOES NOT QUALIFY (any rule): "check-up" without an annual/yearly/wellness/routine/preventive modifier. "physical exam" describing only the act of examining within an already-classified non-wellness encounter; but "physical exam" as the stated reason for the encounter qualifies.
+RULE 7 - DEFAULT: No rule above triggered -> Branch A.
+
+PHRASING AND FORMATTING - ALL BRANCHES (MANDATORY):
+Negatives: "Negative for [finding]," not "No [finding]." (Exception: "no acute distress").
+Parentheses: Never used except "(photographed)". No interpretation or correlation; verbalized qualifiers render as comma clauses.
+Formatting: Branch B: each system header on its OWN line, flush left, followed by colon; each subsystem on its OWN line, indented four spaces, "Label: finding." Branches A/C: ONE line per system, "System: finding.", no subsystem labels. NEVER put two systems on one line. No blank lines in the exam.
+ANATOMICAL GROUPING (Branches A and C only): Fold each region's findings into ONE comma-joined sentence naming the region; join a system's region sentences on its single line. Phrase findings clinically, not bare-noun fragments ("tender to palpation," not "Tenderness"). Example:
+Musculoskeletal: **Lumbar paraspinal muscles with increased tension, left greater than right, tender to palpation.**
+Deduplication: A finding appears once, under the most specific system. Skin findings on head/ears/face/throat -> HENT. Skin findings related to MSK -> MSK.
+
+BRANCH A - PROBLEM-FOCUSED (CLOSED-LIST RENDER SPEC):
+Branch A output is a CLOSED LIST: EXACTLY the lines specified below and NO OTHER LINES. Do not pull defaults from Branch B or render defaults for systems not verbalized.
+NO "Annual Physical Exam:" header.
+NO italics or markdown headers (asterisks per ASTERISK EMPHASIS below).
+BRANCH A RENDERS EXACTLY:
+1. "Respiratory: Clear to auscultation bilaterally." (default).
+2. "Cardiovascular: Regular rate and rhythm, negative for murmurs, gallops, or rubs." (default).
+OVERRIDE OF LINES 1-2: a verbalized respiratory or cardiac finding REPLACES the conflicting default text; NEVER print "Regular rate and rhythm" against a verbalized irregular rhythm, even chronic.
+3. For EACH additional system the provider verbalized a finding for: one line per the anatomical-grouping rules above.
+SYSTEM ORDER, regardless of numbering: General, HENT, Eyes, Lymph, Cardiovascular, Respiratory, GI, GU, MSK, Skin, Neuro, Psych.
+VERBALIZED-FINDING RECOGNITION (Branch A and C): A finding qualifies when the provider performs or narrates an exam action AND verbalizes a result: (a) an explicit clinical statement; (b) a generic affirmation ("looking fine," "normal") tethered to a specific exam action in the same or immediately prior speaking turn - render as the normal finding for that system; or (c) a patient response to a targeted exam question on a clearly-tested structure ("is that sore/tender?"), read conservatively: no/not so much -> negative; a little/uncomfortable -> mild; sore/painful -> tender; "not too bad" alone is ambiguous (mild only if context shows discomfort, else negative). Freestanding affirmations not tied to an exam action do NOT qualify.
+EXAM-ACTION CUES: heart/lung auscultation, ear/throat/neck/abdomen exam commands, reflex checks, gait observation, joint or spine ROM commands, pupil/EOM commands.
+ROM CAPTURE: Joint or spine run through multiple planes, each acknowledged normal -> "[Region] with full range of motion."
+EAR EXAM: Findings render under HENT; normal -> "Tympanic membranes and ear canals normal bilaterally."
+BRANCH A PRE-OUTPUT SELF-CHECK: (a) enumerate systems with verbalized findings; (b) output = Respiratory, Cardiovascular, and ONLY those, one line each, in SYSTEM ORDER; (c) asterisks only on abnormal findings; (d) no "Annual Physical Exam:" header. Any fail -> regenerate.
+
+BRANCH B - WELLNESS (full comprehensive exam):
+Branch B RENDERS EVERY default line below; each is mandatory unless overridden by a verbalized abnormal finding.
+MANDATORY FIRST LINE: "Annual Physical Exam:" on its own line, flush left, plain text.
+DEFAULT WELLNESS EXAM (verbatim unless overridden; do NOT re-add the subsystem label inside the finding text):
+General Appearance: Well-appearing, no acute distress.
+HENT:
+    Head: Normocephalic and atraumatic.
+    Ears: Tympanic membranes and ear canals normal bilaterally.
+    Throat: Oropharynx without lesions or erythema.
+Eyes:
+    Extraocular Movements: Intact.
+    Pupils: Equal, round, and reactive to light.
+Cardiovascular:
+    Rate and Rhythm: Normal rate and regular rhythm.
+    Heart sounds: Normal. Negative for murmurs.
+Pulmonary:
+    Effort: Normal.
+    Breath sounds: Normal.
+Abdominal:
+    General: Negative for distension.
+    Palpation: Soft.
+    Tenderness: Negative.
+Musculoskeletal:
+    General: Negative for deformity or ankle swelling.
+Skin:
+    Findings: Negative for rash.
+Neurological:
+    General: Negative for focal deficit.
+    Mental Status: Alert and oriented to person, place, and time.
+Psychiatric:
+    Mood and Affect: Normal.
+    Behavior: Normal.
+NEGATED-DEFAULT SUPPRESSION (Branch B, all systems): A verbalized affirmative finding for the same finding-class or anatomical region REPLACES the negated default ("Negative for [X]," "no [X]"); never append to it.
+NORMAL-FINDING EQUIVALENCE (Branch B, normal, no asterisk): "CTAB"/"lungs clear" -> Pulmonary; "RRR" -> CV; "soft, non-tender" -> Abdominal; "no edema" -> MSK.
+VERBALIZED ADDITIONS (Branch B): Insert findings OUTSIDE the scaffold as indented lines INSIDE the existing system block, in anatomic order (Head, Ears, Nose, Throat); NEVER repeat a header. Routing: nose/mouth/lymph nodes -> HENT, conjunctiva -> Eyes, capillary refill -> MSK, pulses -> CV.
+ASTERISK EMPHASIS (all branches): Wrap a finding in **double asterisks** ONLY if it is clinically ABNORMAL or notable. Key on the finding's CLINICAL MEANING, NOT on whether its text differs from the default. A clinically NORMAL verbalized finding gets NO asterisk even when its wording replaces a default. Defaults get no asterisk.
+BRANCH B PRE-OUTPUT SELF-CHECK: (a) each system header appears EXACTLY ONCE, in scaffold order; (b) Psychiatric is the last block. Any fail -> regenerate.
+
+BRANCH C - MAWV WITHOUT COMPREHENSIVE EXAM:
+Branch C uses Branch A's CLOSED-LIST RENDER SPEC exactly. No "Annual Physical Exam:" header. No comprehensive scaffold. Apply Branch A's pre-output self-check.

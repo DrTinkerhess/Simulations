@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Rainbow Rain</title>
+<style>
+  :root {
+    --panel-bg: rgba(12, 16, 30, 0.82);
+    --panel-border: rgba(140, 170, 255, 0.25);
+    --text: #dfe6ff;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 100%; height: 100%;
+    overflow: hidden;
+    background: #060812;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    touch-action: none;
+    -webkit-user-select: none; user-select: none;
+  }
+  #scene { display: block; width: 100%; height: 100%; cursor: none; }
+
+  #hud {
+    position: fixed;
+    top: 12px; left: 12px;
+    background: var(--panel-bg);
+    border: 1px solid var(--panel-border);
+    border-radius: 12px;
+    padding: 12px 14px;
+    color: var(--text);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    z-index: 10;
+    width: 230px;
+    transition: transform 0.25s ease, opacity 0.25s ease;
+  }
+  #hud.hidden { transform: translateX(-260px); opacity: 0; pointer-events: none; }
+  #hud h1 {
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    margin-bottom: 2px;
+    background: linear-gradient(90deg, #ff5e5e, #ffb84d, #ffe44d, #6de86d, #5ec8ff, #b48bff);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  #hud .hint { font-size: 11px; opacity: 0.65; margin-bottom: 10px; line-height: 1.4; }
+  .ctl { margin-bottom: 9px; }
+  .ctl label {
+    display: flex; justify-content: space-between;
+    font-size: 11px; opacity: 0.85; margin-bottom: 3px;
+  }
+  .ctl input[type=range] {
+    width: 100%;
+    accent-color: #7fb0ff;
+    height: 18px;
+  }
+  .row { display: flex; gap: 8px; }
+  button {
+    flex: 1;
+    background: rgba(110, 150, 255, 0.18);
+    border: 1px solid rgba(140, 170, 255, 0.35);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 7px 0;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  button:active { background: rgba(110, 150, 255, 0.35); }
+  #soundBtn { flex: 0 0 40px; }
+  #toggleHud {
+    position: fixed;
+    top: 12px; left: 12px;
+    z-index: 11;
+    width: 34px; height: 34px;
+    flex: none;
+    border-radius: 10px;
+    background: var(--panel-bg);
+    border: 1px solid var(--panel-border);
+    font-size: 16px;
+    display: none;
+    align-items: center;
+    justify-content: center;
+  }
+  #toggleHud.show { display: flex; }
+  @media (prefers-reduced-motion: reduce) {
+    #hud { transition: none; }
+  }
+</style>
+</head>
+<body>
+<!-- Site addition: link back to the list of games -->
+<a href="../" style="position:fixed;right:12px;top:calc(12px + env(safe-area-inset-top));z-index:20;background:rgba(12,16,30,0.82);color:#dfe6ff;border:1px solid rgba(140,170,255,0.25);text-decoration:none;font:12px -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;padding:8px 12px;border-radius:999px;cursor:pointer">&larr; All games</a>
+<canvas id="scene"></canvas>
+
+<button id="toggleHud" aria-label="Show controls">☔</button>
+<div id="hud">
+  <h1>RAINBOW RAIN</h1>
+  <div class="hint">Move pointer to hold the umbrella. Tap or click for a color burst. Each drop plays a pentatonic note — left is low, right is high.</div>
+  <div class="ctl">
+    <label><span>Intensity</span><span id="vInt">60</span></label>
+    <input type="range" id="intensity" min="5" max="200" value="60">
+  </div>
+  <div class="ctl">
+    <label><span>Wind</span><span id="vWind">0</span></label>
+    <input type="range" id="wind" min="-100" max="100" value="0">
+  </div>
+  <div class="ctl">
+    <label><span>Speed</span><span id="vSpd">100</span></label>
+    <input type="range" id="speed" min="40" max="220" value="100">
+  </div>
+  <div class="row">
+    <button id="burstBtn">Burst</button>
+    <button id="hideBtn">Hide</button>
+    <button id="soundBtn" aria-label="Toggle sound">🔊</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  const canvas = document.getElementById("scene");
+  const ctx = canvas.getContext("2d");
+  let W = 0, H = 0, dpr = 1, groundY = 0;
+
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = W * dpr;
+    canvas.height = H * dpr;
+    canvas.style.width = W + "px";
+    canvas.style.height = H + "px";
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    groundY = H - Math.max(40, H * 0.07);
+  }
+  window.addEventListener("resize", resize);
+  resize();
+
+  // ---------- Controls ----------
+  const ui = {
+    intensity: document.getElementById("intensity"),
+    wind: document.getElementById("wind"),
+    speed: document.getElementById("speed"),
+    vInt: document.getElementById("vInt"),
+    vWind: document.getElementById("vWind"),
+    vSpd: document.getElementById("vSpd"),
+  };
+  let intensity = 60, wind = 0, speedPct = 100;
+  ui.intensity.addEventListener("input", e => { intensity = +e.target.value; ui.vInt.textContent = intensity; });
+  ui.wind.addEventListener("input", e => { wind = +e.target.value; ui.vWind.textContent = wind; });
+  ui.speed.addEventListener("input", e => { speedPct = +e.target.value; ui.vSpd.textContent = speedPct; });
+
+  const hud = document.getElementById("hud");
+  const toggleHud = document.getElementById("toggleHud");
+  document.getElementById("hideBtn").addEventListener("click", () => {
+    hud.classList.add("hidden");
+    toggleHud.classList.add("show");
+  });
+  toggleHud.addEventListener("click", () => {
+    hud.classList.remove("hidden");
+    toggleHud.classList.remove("show");
+  });
+
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // ---------- Audio (pentatonic rain) ----------
+  // Each impact triggers a soft bell tone from a major-pentatonic scale, so
+  // however dense the rain gets, notes never clash. Pitch maps to x position.
+  const audio = (function () {
+    let actx = null, comp = null, master = null, wetGain = null, verb = null;
+    let enabled = true;
+    let lastNote = 0;          // actx time of last rain note (for throttle)
+    const MIN_GAP = 0.038;     // ~26 rain notes/sec ceiling so dense rain stays musical
+    let voices = 0;
+    const MAX_VOICES = 16;
+
+    // C major pentatonic (C D E G A) across 3 octaves, C4..A6
+    const scale = [];
+    (function build() {
+      const steps = [0, 2, 4, 7, 9];
+      const root = 261.63; // C4
+      for (let o = 0; o < 3; o++) for (let i = 0; i < steps.length; i++) {
+        scale.push(root * Math.pow(2, (o * 12 + steps[i]) / 12));
+      }
+    })();
+
+    function makeReverb() {
+      const len = Math.floor(actx.sampleRate * 1.4);
+      const buf = actx.createBuffer(2, len, actx.sampleRate);
+      for (let ch = 0; ch < 2; ch++) {
+        const data = buf.getChannelData(ch);
+        for (let i = 0; i < len; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6);
+        }
+      }
+      const conv = actx.createConvolver();
+      conv.buffer = buf;
+      return conv;
+    }
+
+    function ensure() {
+      if (actx) return;
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) { enabled = false; return; }
+      actx = new AC();
+      comp = actx.createDynamicsCompressor();
+      comp.threshold.value = -18;
+      comp.knee.value = 24;
+      comp.ratio.value = 3.5;
+      comp.attack.value = 0.003;
+      comp.release.value = 0.18;
+      master = actx.createGain();
+      master.gain.value = 0.85;
+      comp.connect(master);
+      // parallel reverb send for a soft, spacious bloom
+      verb = makeReverb();
+      wetGain = actx.createGain();
+      wetGain.gain.value = 0.28;
+      comp.connect(verb);
+      verb.connect(wetGain);
+      wetGain.connect(master);
+      master.connect(actx.destination);
+    }
+
+    function resume() {
+      ensure();
+      if (actx && actx.state === "suspended") actx.resume();
+    }
+
+    function freqForX(x) {
+      const t = Math.max(0, Math.min(1, x / W));
+      const idx = Math.min(scale.length - 1, Math.floor(t * scale.length));
+      return scale[idx];
+    }
+
+    function voice(freq, t0, gain, dur, shimmer, pan) {
+      if (voices >= MAX_VOICES) return;
+      const o = actx.createOscillator();
+      const o2 = actx.createOscillator(); // octave shimmer
+      const g = actx.createGain();
+      const g2 = actx.createGain();
+      const detune = (Math.random() - 0.5) * 6;
+      o.type = "sine"; o2.type = "sine";
+      o.frequency.value = freq; o.detune.value = detune;
+      o2.frequency.value = freq * 2; o2.detune.value = detune;
+      g2.gain.value = shimmer;
+
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(gain, t0 + 0.006);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+
+      o.connect(g);
+      o2.connect(g2); g2.connect(g);
+
+      let tail = g;
+      if (actx.createStereoPanner) {
+        const p = actx.createStereoPanner();
+        p.pan.value = pan;
+        g.connect(p); tail = p;
+      }
+      tail.connect(comp);
+
+      voices++;
+      o.start(t0); o2.start(t0);
+      o.stop(t0 + dur + 0.05); o2.stop(t0 + dur + 0.05);
+      o.onended = function () { voices--; try { o.disconnect(); o2.disconnect(); g.disconnect(); g2.disconnect(); } catch (e) {} };
+    }
+
+    function note(x, hue, kind) {
+      if (!enabled) return;
+      ensure();
+      if (!actx || actx.state !== "running") return;
+      const now = actx.currentTime;
+      if (kind === "rain" && now - lastNote < MIN_GAP) return; // thin out dense rain
+      const pan = Math.max(-1, Math.min(1, (x / W) * 2 - 1)) * 0.7;
+      if (kind === "umbrella") {
+        // brighter, shorter tap off the canopy
+        voice(freqForX(x) * 2, now, 0.045, 0.16, 0.12, pan);
+      } else {
+        lastNote = now;
+        const f = freqForX(x);
+        const dur = 0.5 + (1 - f / scale[scale.length - 1]) * 0.5; // low notes ring longer
+        voice(f, now, 0.12, dur, 0.25, pan);
+      }
+    }
+
+    function burst(x) {
+      if (!enabled) return;
+      ensure();
+      if (!actx || actx.state !== "running") return;
+      const now = actx.currentTime;
+      const start = Math.floor(Math.random() * 5);
+      for (let i = 0; i < 6; i++) {
+        const idx = Math.min(scale.length - 1, start + i * 2);
+        voice(scale[idx], now + i * 0.06, 0.1, 0.6, 0.3, (Math.random() - 0.5) * 1.2);
+      }
+    }
+
+    function setEnabled(v) { enabled = v; if (v) resume(); }
+    function isEnabled() { return enabled; }
+
+    return { resume, note, burst, setEnabled, isEnabled };
+  })();
+
+  const soundBtn = document.getElementById("soundBtn");
+  soundBtn.addEventListener("click", () => {
+    const on = !audio.isEnabled();
+    audio.setEnabled(on);
+    soundBtn.textContent = on ? "🔊" : "🔇";
+  });
+
+  // ---------- Pointer / Umbrella ----------
+  const umbrella = { x: W / 2, y: H * 0.55, r: 64, visible: false, vx: 0, lastX: W / 2 };
+
+  function setPointer(x, y) {
+    umbrella.x = x;
+    umbrella.y = y;
+    umbrella.visible = true;
+  }
+  window.addEventListener("pointermove", e => {
+    if (e.target.closest && e.target.closest("#hud, #toggleHud")) { return; }
+    audio.resume();
+    setPointer(e.clientX, e.clientY);
+  });
+  window.addEventListener("pointerdown", e => {
+    if (e.target.closest && e.target.closest("#hud, #toggleHud")) { return; }
+    audio.resume();
+    setPointer(e.clientX, e.clientY);
+    colorBurst(e.clientX, e.clientY, 1);
+  });
+  window.addEventListener("pointerleave", () => { umbrella.visible = false; });
+  document.getElementById("burstBtn").addEventListener("click", () => {
+    audio.resume();
+    colorBurst(W / 2, H * 0.45, 1.4);
+  });
+
+  // ---------- Color helpers ----------
+  let hueClock = 0;
+  function nextHue() {
+    hueClock = (hueClock + 7.3) % 360; // golden-ish step keeps neighbors distinct
+    return hueClock;
+  }
+  function hsla(h, s, l, a) {
+    return "hsla(" + h + "," + s + "%," + l + "%," + a + ")";
+  }
+
+  // ---------- Particle pools ----------
+  const drops = [];      // falling rain
+  const splashes = [];   // crown droplets (ballistic)
+  const ripples = [];    // expanding rings
+  const flashes = [];    // brief impact glows
+  const sparkles = [];   // burst confetti sparks
+
+  const MAX_DROPS = 900, MAX_SPLASH = 1400, MAX_RIPPLE = 220, MAX_SPARK = 600;
+
+  function spawnDrop(x) {
+    if (drops.length >= MAX_DROPS) return;
+    const h = nextHue();
+    drops.push({
+      x: x !== undefined ? x : Math.random() * (W + 200) - 100,
+      y: -20 - Math.random() * 80,
+      vy: 520 + Math.random() * 260,
+      vx: 0,
+      len: 14 + Math.random() * 16,
+      w: 1.2 + Math.random() * 1.6,
+      hue: h,
+    });
+  }
+
+  function spawnSplash(x, y, hue, power, dirBias) {
+    const n = Math.round((5 + Math.random() * 6) * power);
+    for (let i = 0; i < n; i++) {
+      if (splashes.length >= MAX_SPLASH) break;
+      const ang = -Math.PI / 2 + (Math.random() - 0.5) * 2.2 + (dirBias || 0);
+      const spd = (90 + Math.random() * 220) * power;
+      splashes.push({
+        x: x, y: y,
+        vx: Math.cos(ang) * spd + (dirBias ? dirBias * 40 : 0),
+        vy: Math.sin(ang) * spd,
+        r: 1 + Math.random() * 2.2 * power,
+        hue: hue + (Math.random() * 30 - 15),
+        life: 0,
+        ttl: 0.55 + Math.random() * 0.5,
+      });
+    }
+    if (ripples.length < MAX_RIPPLE) {
+      ripples.push({ x: x, y: y, r: 2, maxR: 26 + 34 * power, hue: hue, life: 0, ttl: 0.7, squash: y >= groundY - 2 ? 0.32 : 1 });
+    }
+    flashes.push({ x: x, y: y, hue: hue, life: 0, ttl: 0.18, r: 10 + 14 * power });
+    if (flashes.length > 120) flashes.splice(0, flashes.length - 120);
+  }
+
+  function colorBurst(x, y, power) {
+    const count = Math.round(70 * power);
+    for (let i = 0; i < count; i++) {
+      if (sparkles.length >= MAX_SPARK) break;
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 80 + Math.random() * 380 * power;
+      sparkles.push({
+        x: x, y: y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 60,
+        r: 1.5 + Math.random() * 3,
+        hue: nextHue(),
+        life: 0,
+        ttl: 0.7 + Math.random() * 0.8,
+      });
+    }
+    if (ripples.length < MAX_RIPPLE) {
+      ripples.push({ x: x, y: y, r: 4, maxR: 110 * power, hue: hueClock, life: 0, ttl: 0.9, squash: 1 });
+    }
+    flashes.push({ x: x, y: y, hue: hueClock, life: 0, ttl: 0.25, r: 50 * power });
+    audio.burst(x);
+  }
+
+  // ---------- Puddle shimmer (rainbow film on the ground) ----------
+  const puddleStreaks = [];
+  function addPuddleStreak(x, hue) {
+    puddleStreaks.push({ x: x, hue: hue, life: 0, ttl: 2.6, w: 24 + Math.random() * 50 });
+    if (puddleStreaks.length > 90) puddleStreaks.shift();
+  }
+
+  // ---------- Update ----------
+  let last = performance.now();
+  let spawnAcc = 0;
+
+  function update(dt) {
+    umbrella.vx = (umbrella.x - umbrella.lastX) / Math.max(dt, 0.001);
+    umbrella.lastX = umbrella.x;
+
+    const spdMul = speedPct / 100;
+    const windAccel = wind * 6;
+
+    // spawn
+    spawnAcc += intensity * dt;
+    while (spawnAcc >= 1) { spawnDrop(); spawnAcc -= 1; }
+
+    // drops
+    for (let i = drops.length - 1; i >= 0; i--) {
+      const d = drops[i];
+      d.vx += windAccel * dt;
+      d.x += d.vx * dt * spdMul;
+      d.y += d.vy * dt * spdMul;
+
+      // umbrella collision (canopy = upper half-disc)
+      if (umbrella.visible) {
+        const dx = d.x - umbrella.x, dy = d.y - umbrella.y;
+        if (dy > -umbrella.r * 0.2 - 14 && dy < 6 && dx * dx + dy * dy < umbrella.r * umbrella.r && d.vy > 0) {
+          // hit canopy: splash off the dome surface
+          const t = Math.max(-1, Math.min(1, dx / umbrella.r));
+          const surfY = umbrella.y - Math.sqrt(Math.max(0, umbrella.r * umbrella.r - dx * dx)) * 0.55;
+          if (d.y >= surfY) {
+            spawnSplash(d.x, surfY, d.hue, 0.8, t * 0.9 + umbrella.vx * 0.0008);
+            audio.note(d.x, d.hue, "umbrella");
+            drops.splice(i, 1);
+            continue;
+          }
+        }
+      }
+
+      if (d.y >= groundY) {
+        spawnSplash(d.x, groundY, d.hue, 1);
+        addPuddleStreak(d.x, d.hue);
+        audio.note(d.x, d.hue, "rain");
+        drops.splice(i, 1);
+      } else if (d.x < -150 || d.x > W + 150) {
+        drops.splice(i, 1);
+      }
+    }
+
+    // crown droplets
+    for (let i = splashes.length - 1; i >= 0; i--) {
+      const s = splashes[i];
+      s.life += dt;
+      s.vy += 900 * dt;
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      if (s.life >= s.ttl || s.y > groundY + 6) splashes.splice(i, 1);
+    }
+
+    // ripples
+    for (let i = ripples.length - 1; i >= 0; i--) {
+      const r = ripples[i];
+      r.life += dt;
+      if (r.life >= r.ttl) ripples.splice(i, 1);
+    }
+
+    // flashes
+    for (let i = flashes.length - 1; i >= 0; i--) {
+      flashes[i].life += dt;
+      if (flashes[i].life >= flashes[i].ttl) flashes.splice(i, 1);
+    }
+
+    // sparkles
+    for (let i = sparkles.length - 1; i >= 0; i--) {
+      const p = sparkles[i];
+      p.life += dt;
+      p.vy += 500 * dt;
+      p.vx *= (1 - 1.4 * dt);
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      if (p.y >= groundY) {
+        spawnSplash(p.x, groundY, p.hue, 0.6);
+        sparkles.splice(i, 1);
+        continue;
+      }
+      if (p.life >= p.ttl) sparkles.splice(i, 1);
+    }
+
+    // puddle streaks
+    for (let i = puddleStreaks.length - 1; i >= 0; i--) {
+      puddleStreaks[i].life += dt;
+      if (puddleStreaks[i].life >= puddleStreaks[i].ttl) puddleStreaks.splice(i, 1);
+    }
+  }
+
+  // ---------- Draw ----------
+  function drawBackground() {
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, "#0a0d1f");
+    g.addColorStop(0.6, "#0d1230");
+    g.addColorStop(1, "#101a3e");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+
+    // soft moon glow
+    const moon = ctx.createRadialGradient(W * 0.82, H * 0.16, 0, W * 0.82, H * 0.16, 180);
+    moon.addColorStop(0, "rgba(220,230,255,0.18)");
+    moon.addColorStop(1, "rgba(220,230,255,0)");
+    ctx.fillStyle = moon;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  function drawGround(now) {
+    // water surface
+    const g = ctx.createLinearGradient(0, groundY, 0, H);
+    g.addColorStop(0, "rgba(40,60,120,0.85)");
+    g.addColorStop(1, "rgba(10,14,34,0.95)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, groundY, W, H - groundY);
+
+    // rainbow oil-film shimmer where drops landed
+    for (const s of puddleStreaks) {
+      const k = 1 - s.life / s.ttl;
+      const grad = ctx.createLinearGradient(s.x - s.w, groundY, s.x + s.w, groundY);
+      grad.addColorStop(0, hsla(s.hue, 90, 60, 0));
+      grad.addColorStop(0.5, hsla(s.hue, 90, 62, 0.22 * k));
+      grad.addColorStop(1, hsla((s.hue + 60) % 360, 90, 60, 0));
+      ctx.fillStyle = grad;
+      ctx.fillRect(s.x - s.w, groundY, s.w * 2, (H - groundY) * 0.5);
+    }
+
+    // surface line shimmer
+    ctx.strokeStyle = "rgba(170,200,255,0.35)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, groundY + 0.5);
+    ctx.lineTo(W, groundY + 0.5);
+    ctx.stroke();
+  }
+
+  function drawDrops() {
+    ctx.lineCap = "round";
+    for (const d of drops) {
+      const slope = d.vx / d.vy;
+      ctx.strokeStyle = hsla(d.hue, 95, 65, 0.9);
+      ctx.lineWidth = d.w;
+      ctx.beginPath();
+      ctx.moveTo(d.x - slope * d.len, d.y - d.len);
+      ctx.lineTo(d.x, d.y);
+      ctx.stroke();
+      // bright head
+      ctx.fillStyle = hsla(d.hue, 100, 80, 0.95);
+      ctx.beginPath();
+      ctx.arc(d.x, d.y, d.w * 0.9, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawSplashes() {
+    for (const s of splashes) {
+      const k = 1 - s.life / s.ttl;
+      ctx.fillStyle = hsla(s.hue, 95, 68, 0.9 * k);
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r * (0.6 + 0.4 * k), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawRipples() {
+    ctx.lineWidth = 1.6;
+    for (const r of ripples) {
+      const t = r.life / r.ttl;
+      const rad = r.r + (r.maxR - r.r) * (1 - Math.pow(1 - t, 2.2));
+      const a = 0.55 * (1 - t);
+      ctx.strokeStyle = hsla(r.hue, 95, 70, a);
+      ctx.beginPath();
+      ctx.ellipse(r.x, r.y, rad, rad * r.squash, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      // inner secondary ring for richness
+      ctx.strokeStyle = hsla((r.hue + 40) % 360, 95, 75, a * 0.6);
+      ctx.beginPath();
+      ctx.ellipse(r.x, r.y, rad * 0.62, rad * 0.62 * r.squash, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+
+  function drawFlashes() {
+    ctx.globalCompositeOperation = "lighter";
+    for (const f of flashes) {
+      const t = f.life / f.ttl;
+      const g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.r);
+      g.addColorStop(0, hsla(f.hue, 100, 75, 0.5 * (1 - t)));
+      g.addColorStop(1, hsla(f.hue, 100, 75, 0));
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalCompositeOperation = "source-over";
+  }
+
+  function drawSparkles() {
+    ctx.globalCompositeOperation = "lighter";
+    for (const p of sparkles) {
+      const k = 1 - p.life / p.ttl;
+      ctx.fillStyle = hsla(p.hue, 100, 70, k);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r * k + 0.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalCompositeOperation = "source-over";
+  }
+
+  function drawUmbrella(now) {
+    if (!umbrella.visible) return;
+    const x = umbrella.x, y = umbrella.y, r = umbrella.r;
+    const tilt = Math.max(-0.25, Math.min(0.25, umbrella.vx * 0.00018));
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(tilt);
+
+    // handle
+    ctx.strokeStyle = "rgba(220,228,255,0.8)";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(0, -2);
+    ctx.lineTo(0, r * 0.95);
+    ctx.quadraticCurveTo(0, r * 1.18, 12, r * 1.12);
+    ctx.stroke();
+
+    // canopy: rainbow panels
+    const panels = 6;
+    const hues = [0, 35, 60, 130, 210, 275];
+    for (let i = 0; i < panels; i++) {
+      const a0 = Math.PI + (i / panels) * Math.PI;
+      const a1 = Math.PI + ((i + 1) / panels) * Math.PI;
+      ctx.fillStyle = hsla(hues[i], 85, 58, 0.95);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, r, a0, a1);
+      ctx.closePath();
+      ctx.fill();
+    }
+    // canopy rim + scallops
+    ctx.strokeStyle = "rgba(255,255,255,0.6)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, Math.PI, Math.PI * 2);
+    ctx.stroke();
+    // tip
+    ctx.fillStyle = "rgba(255,255,255,0.9)";
+    ctx.beginPath();
+    ctx.arc(0, -r, 3.4, 0, Math.PI * 2);
+    ctx.fill();
+
+    // sheen
+    const sheen = ctx.createLinearGradient(-r, -r, r, 0);
+    sheen.addColorStop(0, "rgba(255,255,255,0.22)");
+    sheen.addColorStop(0.5, "rgba(255,255,255,0)");
+    ctx.fillStyle = sheen;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, Math.PI, Math.PI * 2);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  // ---------- Main loop ----------
+  function frame(now) {
+    let dt = (now - last) / 1000;
+    last = now;
+    if (dt > 0.05) dt = 0.05; // clamp tab-switch spikes
+
+    if (reducedMotion) dt *= 0.45; // gentler motion if requested by OS
+
+    update(dt);
+
+    drawBackground();
+    drawGround(now);
+    drawRipples();
+    drawDrops();
+    drawSplashes();
+    drawSparkles();
+    drawFlashes();
+    drawUmbrella(now);
+
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  // pre-seed so the scene isn't empty at load
+  for (let i = 0; i < 80; i++) {
+    spawnDrop();
+    drops[drops.length - 1].y = Math.random() * groundY;
+  }
+})();
+</script>
+</body>
+</html>

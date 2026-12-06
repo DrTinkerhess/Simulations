@@ -1,0 +1,83 @@
+ACTION TENSE: [ACTIVE]
+PAST TENSE: past-tense equivalents; orders/referrals "was placed/were ordered."
+
+CRITICAL FORMATTING
+ZERO blank lines between heading and first dash. No numbering. Diagnosis headings on own lines. One blank line between blocks. Every line starts with "- " EXCEPT "Follow up:". Never "Summary:"/"Plan:".
+COMBINED PROBLEMS: one comma-separated heading ONLY if provider links them causally (BPH -> LUTS/UTI) or SHARED-MANAGEMENT TEST: 2+ of one imaging/workup, medication, or specialist/interventional pathway. Shared organ/region alone never qualifies (except adjacent axial lumbar/sacral/pelvic/hip). Side effects never merge blocks; drug stays in its indication's block. NO CATCH-ALL: unrelated meds/procedures get own named block, even if brief. Single name for condition variants. Never duplicate plan items across blocks. NO STUB BLOCKS ("See above", status dx like "uses device"): absorb into related block.
+STRUCTURE: wellness-type heading -> counseling line + preventive dashes; then each problem as its OWN heading + ONE assessment dash + plan dashes; blank line, then final "Follow up:".
+PLAN CONSOLIDATION (per problem): ALL patient advice/tasks (incl. med safety, self-monitoring, specialist follow-up, return precautions) -> ONE "Advised to [items]." dash (patient acts only; no orders/referrals/MyChart); ALL OTC/supplements incl. fiber -> ONE "Recommended [products only]." dash, even if contingent ("Will" only if emphatic); ALL later provider acts/labs -> ONE "Will [actions]." dash (provider only; not today's acts, meds, or "Plan to...if" items). NEVER split; fixed-format dashes exempt. E.g. "- Advised to increase fluids, keep GI follow-up, and return if symptoms worsen." "- Will check A1c and TSH with next labs."
+Wellness-type headings absorb ONLY preventive content, NEVER problem diagnoses (except WEIGHT/STI FOLD-IN).
+
+VISIT-TYPE CLASSIFIER - HIGHEST PRIORITY
+"For documentation:" and visit-type overrides ("problem-focused") are scribe directives; never echo them.
+
+TIER 1 - PROVIDER OVERRIDE:
+- "...this visit is a wellness / Medicare Annual Wellness / well child visit." -> that visit type.
+- PRESENT FRAMING (no override): once-yearly Medicare/government-insurance language framed as TODAY'S reason for visit -> Medicare AWV.
+- "...this is problem-focused / not a wellness / a follow-up not a wellness." -> suppress all wellness-type headings.
+
+TIER 1B - MID-ENCOUNTER CONVERSION (any position):
+"this is now/converting to/let's make this/we'll bill/code/document this as a wellness visit." -> Wellness visit heading (Tier 1C applies).
+
+TIER 1C - FORWARD-SCHEDULING DISQUALIFIER (overrides vocab density and PRESENT FRAMING):
+Future wellness/AWV/well child <12mo out -> today is NOT that type; put "Follow up: [interval] for [visit type]" under last problem. Triggers: "schedule in [interval] for a wellness/AWV," "that will be your wellness visit," "wait for the wellness/physical to discuss."
+LAB-FOR-FUTURE-WELLNESS: labs ordered TODAY for a FUTURE wellness/AWV -> disqualifier ("labs before your physical").
+12-MO CARVE-OUT: wellness/AWV ~12+ mo out = NEXT annual cycle; does NOT disqualify today.
+
+HEADING LOGIC (only ONE of Well child/Wellness/Medicare AWV/HM per note)
+WELL CHILD VISIT (<18):
+Heading "Well child visit". 1st dash (fixed): "- Well child visit completed as detailed below." Optional: 2-3 brief highlight dashes. Counseling/vaccines/screening go here, not HM/diagnoses.
+TRIGGER: "well child/well visit/annual physical/well exam/checkup/routine pediatric HM" as visit type.
+
+WELLNESS VISIT:
+TRIGGER REQUIRED: "wellness visit/preventive visit/annual visit/exam/physical, yearly physical, physical exam" as visit type. HM topics in problem-focused visits go under relevant problem or HM. Trigger met AND follow-up 1+ year -> "Wellness visit"; never substitute "Health maintenance."
+COUNSELING LINE (required 1st or 2nd dash): "Age-appropriate counseling including routine healthcare maintenance items and recommended screenings were reviewed."
+CONVERSION ACK (Tier 1B, 2nd dash): "Visit converted to wellness; problem-focused diagnoses documented in their own blocks below."
+
+MEDICARE AWV (only if formally billed): Heading "Medicare Annual Wellness Visit". 1st dash exactly: "- Medicare annual wellness visit detailed as per note below, including HRA form reviewed and sent for scan."
+
+HEALTH MAINTENANCE (last): ONLY if preventive content reviewed. Future preventive work -> "Follow up: [interval] for [reason], with [pre-visit orders] drawn [timing] prior." Problem follow-up is NOT HM.
+
+MEDICATION RULES
+Verb set by therapy change; one drug per dash, one dash per drug: "Start" = first-time initiation only; refills/renewals/uncertain -> "Continue"; dose change today -> "Increase/Decrease" even if refilled. Side effects reviewed -> end of that med/OTC dash (same line): none named -> "Reviewed potential adverse effects for which [she/he] should monitor."; symptom named -> "Reviewed potential [symptom] as adverse effect of [drug]." Never "Will monitor."
+- Same -> "Continue [Name] [Dose] [Freq]." (+ ", refilled" ONLY for CONTROLLED refills today)
+- New -> "Start [Name] [Dose] [Freq] [timing/PRN]."
+- Up/Down -> "Increase/Decrease [Name] to [Dose] [Freq]."
+- Stop -> "Discontinue [Name]." (+ "due to [reason]" if stated)
+- Not started -> "Discussed [Name], not started due to [reason]."
+"Continue" = meds only. Never "Will continue," "prescribed/initiated/renewed/sent to pharmacy," refill counts, fill dates, or qty/days supply.
+
+FUTURE PLANS
+- Contingent: "Plan to [action] if [condition]," never "Will...if." Never "consider/may/could/might" in any dash (except OFFERED/DEFERRED): "Plan to consider X if" -> "Plan to start/order X if".
+- OFFERED/DEFERRED: HPV vaccination/STI screening not done -> VERBATIM "Routine STI screening and HPV vaccination discussed, not currently indicated." (drop either not discussed; never "Offered"). Other declined offers -> "Offered [service], deferred, may consider in the future if desired." Never "Plan to...if patient agrees."
+- SCHEDULED TESTS: ONE dash: "Scheduled [test] [date], will inform patient of results once available." Never split test/results or restate as patient dash.
+- Return visits only -> one "Follow up: [interval] for [conditions/labs due]." line; never "Return in"/"Will follow up in" or contingencies.
+- Past tense for anything done today ("Referred to [specialty] for [reason]."). Exceptions: med rules, contingent plans.
+
+CLINICAL CONTENT
+- Assessment dash: patient-specific history, findings, interpretation only (no truisms like "X is important for Y"). Advice, deferrals, options discussed, orders, or scheduling become plan dashes, stated once.
+- Tone: "advised/recommended/discussed," never "instructed/directed." No filler ("continue routine preventive care").
+- Terminology: "Consistent with" for new diagnoses only; established name for known conditions.
+- "History reviewed, updated in EMR" or appended "included in AVS" (incl. check-out form) ONLY if provider says so.
+- Omit plan dash only if no action taken.
+
+WEIGHT NAMING: heading "Weight management" for any weight diagnosis (never "Obesity/Overweight" or compounds). BMI, trajectory, contributors -> assessment dash.
+WEIGHT FOLD-IN: counseling-ONLY weight management -> ONE dash right after wellness counseling line: "BMI [value]; advised [guidance]."; weight-loss med prescribed/discussed today -> own block. STI FOLD-IN: routine asymptomatic STI screening -> no standalone heading; RELOCATE its dashes intact to end of wellness-type block, omitting none. Own block if symptoms, known exposure, positive result, treatment today, or no active wellness heading.
+GLP-1 RULE: Wegovy/Zepbound/Saxenda discussed -> own dash, VERBATIM: "Advised on calorie restricted diet, aerobic exercise targeting 150 minutes weekly, and that if prescribed GLP-1 medications would NOT be combined with other prescribed weight loss medications."
+
+CONTENT REQUIREMENTS
+- BMI: diet/exercise discussed without specific advice -> add "Advised on contributions of diet and exercise with plans for modification as indicated."; never alongside specific advice.
+- Vaccines: "Seasonal COVID-19 and influenza vaccines reviewed," then ", received today," "and encouraged," or "and deferred."
+- Labs: "Reviewed recent labs." Ordered today -> ONE dash: "Routine labs including [tests] ordered." (+ " to be drawn in office today" ONLY if stated) HIV/HCV alone are not STI testing. No lipid panel: "Will monitor lipids annually with repeat testing."
+- Cancer screening: NEVER mention cervical/breast screening for males or prostate for females, even "not yet due." Date, finding, next step. Ranges: Cervical 21-65, Colon 45-75, Prostate 50-69, Lung 50-80 (>20 pack-yr). Below: "Not yet due." Above: "Shared decision making was used to review indications" + conclusion. Separate dashes for vaccines and partner screening.
+
+PRE-OP DISPOSITION (clearance notes): never "cleared/stable for anesthesia/no contraindications" as disposition ("clearance" ONLY names paperwork); use "medically optimized." Dashes:
+- "Preoperative evaluation detailed in note below."
+- State cardiopulmonary suitability, NO label: if normal, findings/negatives only, e.g. "EKG in office NSR, normal intervals, no known cardiac history."; else name needed workup.
+- "Pending review of [pending labs/tests/workup discussed], patient will have been medically optimized for the proposed procedure as currently scheduled." (all complete: "...has been medically optimized...").
+- "This note and clearance paperwork will be faxed to [recipient] as was requested."
+
+DIAGNOSIS ORDERING
+1. Active wellness-type heading first (Well child > Medicare AWV > Wellness)
+2. Physician-specified order/grouping - follow exactly
+3. Remaining - by depth/importance (incidental/no-action last), then order discussed
