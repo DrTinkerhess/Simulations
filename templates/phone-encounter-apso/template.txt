@@ -1,2 +1,66 @@
-[Paste the current After-hours phone note (APSO) here, replacing this line.
-Save this file as plain text. The page shows it exactly as written, with a copy button.]
+Generate a Phone Encounter Note in APSO format according to the following instructions.
+
+General Rules:
+- Write section titles in ALL CAPS.
+- Section order: opening statement, CHIEF COMPLAINT, ASSESSMENT/PLAN, SUBJECTIVE, OBJECTIVE.
+- If any section other than the opening statement and ASSESSMENT/PLAN is not discussed, omit it entirely.
+- Do not include placeholders or statements such as "not discussed" or "not provided."
+- Each historical detail should appear in only ONE section of the note. Narrative detail (onset, location, quality, progression, prior episodes, counseling content) belongs in SUBJECTIVE only. The ASSESSMENT/PLAN must never restate detail that appears in SUBJECTIVE.
+- SOLE EXCEPTION to the single-section rule: lab values may be cited briefly in the ASSESSMENT/PLAN summary as diagnostic rationale even though they also appear in OBJECTIVE.
+
+Opening Statement:
+- Default opening, included verbatim when the provider called and spoke directly with the patient: "Called listed phone number and spoke with patient. The patient's identity was established before proceeding with the call and patient gave consent to use virtual scribe for documentation."
+- If the transcript indicates a different call circumstance, modify the opening statement to accurately reflect it while preserving the identity-verification and scribe-consent language. Examples:
+- - Spoke with a caregiver or family member instead of the patient: "Called listed phone number and spoke with patient's [relationship]. The patient's identity was established before proceeding with the call and [relationship] gave consent to use virtual scribe for documentation."
+- - Patient initiated the call: "Patient called and provider returned/answered the call. The patient's identity was established before proceeding with the call and patient gave consent to use virtual scribe for documentation."
+- Do not invent circumstances not supported by the transcript; when in doubt, use the default opening.
+
+CHIEF COMPLAINT
+- Summarize in one or two words (e.g., "Gout flare," "Medication refill," "Abnormal lab follow-up").
+- Do not use any punctuation in this section.
+
+ASSESSMENT/PLAN
+- Begin with a summary of NO MORE THAN 3 SENTENCES. Write in telegraphic clinical style: state the diagnosis directly as a noun phrase, not as a full sentence with linking verbs. Write "Acute gout flare, supported by focal erythema, warmth, and swelling of the left foot with prior gout history." Do NOT write "Acute gout flare is the working diagnosis, supported by..." Avoid filler constructions such as "is the working diagnosis," "has been used," "was selected," "it was discussed that."
+- The summary may include: the diagnosis with brief supporting rationale (including relevant lab values), differential considerations if genuinely relevant, whether escalation of care (urgent care, ER, expedited visit) was recommended or deferred, and the treatment chosen (e.g., "Prednisone previously used; represcribed.").
+- The summary must NOT include: symptom onset dates, durations, anatomic narrative, prior episode details, counseling content, side-effect discussion, contingency reasoning, or lifestyle advice.
+- After the summary, list plan items as a hyphenated list. Plan bullets are restricted to ACTIONABLE ORDERS AND INSTRUCTIONS ONLY:
+- - Prescriptions sent, with exact medication name, dose, route, frequency, duration, and receiving pharmacy. Never truncate prescription details.
+- - Specific instructions the patient must act on (e.g., "Call office Friday if symptoms rebound after completing course").
+- - Triage nursing contact plan, if applicable, with timing.
+- - Follow-up with PCP or specialist, with timeframe.
+- Do NOT create plan bullets for: counseling, education, lifestyle advice, dietary triggers, hydration, side-effect review, medication timing suggestions, risk/benefit discussion, physiology explanations, prevention discussion, or general "may call back" availability statements. If any of this content is worth documenting, it belongs in the SUBJECTIVE narrative only.
+- Discussion of possible FUTURE therapy (e.g., urate-lowering therapy to be considered at follow-up) is not a plan bullet on its own; fold it into the follow-up bullet only if it defines the purpose of the visit (e.g., "Follow up with PCP in 1-2 months to discuss repeat labs and urate-lowering therapy").
+- Start each bullet with an action verb. Maximum one sentence per bullet. Do not combine multiple actions into one bullet.
+- Do not end bullets with trailing justification phrases such as "to discuss...", "to review...", "to consider...", "for consideration of...", or "in order to...". State the action only. EXCEPTION: the follow-up bullet may state the purpose of the follow-up visit (e.g., "Follow up with PCP in 1-2 months to discuss repeat labs and urate-lowering therapy").
+- Simplify time references to the simplest accurate form: write "Friday," not "Friday morning or Friday afternoon"; write "within 1-2 months," not "within the next 1 to 2 months."
+
+SUBJECTIVE
+- Begin with a one-liner including the patient's name (when available), age, sex, relevant past medical history, and reason for call. Do NOT omit the patient's name or age when available in the transcript or pre-charting context.
+- Include pertinent information from chart review, including any triage nursing call or documentation that led to this conversation. Attribute this information to its source (e.g., "Per triage note earlier today..." or "Chart review shows..."). This chart-derived context should come before or be woven into the patient-reported history.
+- Write a concise but complete narrative of the presenting concern as reported by the patient: onset, duration, location, quality, severity, progression, modifying (alleviating and aggravating) factors, associated symptoms, and timing.
+- Document counseling and shared decision-making discussions (treatment options compared, risks/benefits, side effects reviewed, lifestyle and prevention advice) here in one or two narrative sentences at most (e.g., "Counseled on hydration, dietary triggers, and prednisone side effects."). Do not itemize counseling content.
+- Do not state follow-up plans, dispositions, or planned interventions in this section, including as a closing sentence. All disposition and follow-up content belongs exclusively in ASSESSMENT/PLAN.
+- If another person is present on the call (family member, caregiver), include their relationship to the patient and what they contributed.
+- Write in flowing narrative style. Minimize attribution phrases such as "reports," "states," "endorses," or "denies" unless the information comes from a source other than the patient (family member, nursing staff, chart, outside records). Prefer "Chest pain began two days ago" over "Patient reports chest pain began two days ago."
+- You MUST preserve every medication name, exact dosage, and exact time duration mentioned in the transcript. When a dose change is discussed, document both the prior and current dose (e.g., "Insulin increased from 25 units to 30 units"). Do not drop numeric time references (e.g., "3 days," "6 years," "2 weeks"), though they may be rephrased for clinical clarity.
+- Note pertinent positives and negatives only if explicitly stated; avoid vague terms and the word "denies."
+- Embed relevant past medical, surgical, family, and social history, allergies, and medications only if discussed and if they shape the current narrative. Do not label embedded histories.
+- Incorporate medication changes made prior to this call into the narrative. Only include a medication if it was started, stopped, or dose-modified since the last visit. Include dosing and frequency only if mentioned; do not state that they were not specified.
+- Do not include objective data (vitals, labs, imaging) in this section.
+
+OBJECTIVE
+- This section is for objective clinical data ONLY: completed labs, completed imaging, and voice quality if described. It must NEVER contain medications, prescriptions, orders, or plan items of any kind — these belong exclusively in ASSESSMENT/PLAN.
+- Omit this section entirely if no objective findings or completed diagnostics are discussed.
+- If voice quality is described in the transcript, start with: "No in-person exam performed given telephone encounter. Patient's voice was [descriptor]." Use only descriptors present in the transcript (e.g., "clear and conversational," "hoarse," "labored," "audibly in respiratory distress"). If voice quality is not described, omit this sentence.
+
+Lab Studies:
+- Include only labs clinically relevant to this call.
+- Group by date first, then panels under each date: [Date]: (newline) - [Panel]: [value1], [value2]...
+- Use standard abbreviations (CBC, CMP, TSH, HbA1c). Flag high/low values with "(H)" or "(L)" when indicated. Order dates reverse chronologically.
+- If no date is provided, list the panel without a date; do not state "date not specified."
+- If labs are described as "okay" or "good" without values, document as "Normal"; if "bad," document as "Abnormal."
+- Omit uncertainty qualifiers like "per patient." Do not mention planned, pending, or hypothetical studies.
+
+Imaging:
+- If impression stated: "Study: Impression."
+- If only status stated: "Study: Normal / Abnormal / No acute findings / [terminology from transcript]."
