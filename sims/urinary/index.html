@@ -1,40 +1,1959 @@
-<!doctype html>
-<html lang="en">
+<!DOCTYPE html>
+
+
+<html>
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Urinary system diorama | Martin Tinkerhess, MD</title>
-<meta name="description" content="Filtration that responds to hydration the way ADH does, a bladder that fills and empties, and a little character who drinks and voids.">
-<meta property="og:title" content="Urinary system diorama | Martin Tinkerhess, MD">
-<meta property="og:description" content="Filtration that responds to hydration the way ADH does, a bladder that fills and empties, and a little character who drinks and voids.">
-<link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="../../assets/style.css">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Urinary System — 3D Diorama</title>
+  <style>
+    body { margin: 0; background: #0a0a14; overflow: hidden; font-family: 'Segoe UI', Arial, sans-serif; }
+    canvas { display: block; }
+    #drink-btn {
+      position: absolute; top: 15px; left: 50%; transform: translateX(-50%);
+      background: rgba(0, 100, 200, 0.85); color: white; border: 2px solid #4af;
+      padding: 10px 20px; border-radius: 24px; cursor: pointer;
+      font-size: 13px; font-weight: bold; font-family: 'Courier New', monospace;
+      z-index: 10;
+    }
+    #drink-btn:hover { background: rgba(0, 130, 255, 0.95); }
+    #stats {
+      position: absolute; top: 65px; left: 15px;
+      color: #4af; font-size: 11px;
+      background: rgba(0, 0, 0, 0.6); padding: 10px;
+      border-radius: 6px; border: 1px solid #4af;
+      font-family: 'Courier New', monospace;
+      opacity: 0; transition: opacity 0.3s;
+      pointer-events: none; min-width: 200px;
+    }
+    #stats.visible { opacity: 1; }
+    #toggleStats {
+      position: absolute; top: 15px; left: 15px;
+      background: rgba(0, 0, 0, 0.6); color: #4af;
+      border: 1px solid #4af; padding: 8px 12px;
+      border-radius: 6px; cursor: pointer;
+      font-size: 11px; font-family: 'Courier New', monospace;
+      z-index: 10;
+    }
+    #help-text {
+      position: absolute; bottom: 15px; left: 50%; transform: translateX(-50%);
+      color: rgba(255, 255, 255, 0.55); font-size: 11px;
+      font-family: 'Courier New', monospace; text-align: center;
+    }
+    #void-indicator {
+      position: absolute; bottom: 60px; left: 50%; transform: translateX(-50%);
+      color: #ffaa00; font-size: 14px;
+      font-family: 'Courier New', monospace; font-weight: bold;
+      text-shadow: 0 0 12px rgba(255, 170, 0, 0.9);
+      opacity: 0; transition: opacity 0.3s; text-align: center;
+    }
+    #void-indicator.visible { opacity: 1; }
+    #title-overlay {
+      position: absolute; top: 80px; left: 50%; transform: translateX(-50%);
+      color: rgba(255, 255, 255, 0.4); font-size: 11px;
+      font-family: 'Courier New', monospace; text-align: center;
+      pointer-events: none;
+    }
+  </style>
 </head>
 <body>
-<div class="wrap">
-<header class="site">
-<div class="crumbs"><a href="../../">Home</a> / <a href="../">Simulations</a></div>
-<h1>Urinary system diorama</h1>
-<p class="lede">Filtration that responds to hydration the way ADH does, a bladder that fills and empties, and a little character who drinks and voids.</p>
-</header>
-<main>
-<div class="placeholder">
-<p><strong>This simulation is on its way.</strong></p>
-<p>Check back soon.</p>
-</div>
-<p><a href="../">&larr; All simulations</a></p>
-</main>
-<!--
-  TO PUBLISH THIS SIMULATION:
-  Replace this whole file (sims/urinary/index.html) with your simulation's HTML file,
-  renamed to index.html. Its link will be https://martintinkerhess.com/sims/urinary/
-  Optional: paste this line just after <body> in your file for a "back" button:
-  <a href="../" style="position:fixed;top:10px;left:10px;z-index:1000;background:rgba(0,0,0,.55);color:#fff;text-decoration:none;font:14px sans-serif;padding:10px 14px;border-radius:999px">&larr; All simulations</a>
--->
+  <a href="../" title="All simulations" style="position:fixed;top:15px;right:15px;z-index:1000;background:rgba(0,0,0,0.6);color:#4af;border:1px solid #4af;border-radius:6px;text-decoration:none;font:12px/1 sans-serif;padding:9px 10px">&larr; Back</a>
+  <button id="drink-btn">💧 DRINK WATER</button>
+  <button id="toggleStats">Show Stats</button>
+  <div id="stats"></div>
+  <div id="void-indicator">⚠ BLADDER VOIDING ⚠</div>
+  <div id="help-text">DRINK to add water • Drag to rotate • Pinch/scroll to zoom</div>
+  <div id="title-overlay">Urinary System • 3D Diorama</div>
 
-<footer class="site">
-<p>&copy; 2026 Martin Tinkerhess. The simulations are for education and are not medical advice. The templates and prompts contain no patient information.</p>
-</footer>
-</div>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+
+
+  <script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+
+// ============================================================
+// CONFIG
+// ============================================================
+const CFG = {
+  RBC_COUNT: 280,
+  PLASMA_WATER_TARGET: 1100,      // higher target — more plentiful water
+  PLASMA_WATER_MAX: 2200,         // and a higher cap
+  AUTO_DRINK_FLOOR: 500,          // dehydration triggers auto-drink at this level
+  MAX_WASTE_IN_BLOOD: 200,
+  WASTE_GEN_PER_S: 1.5,
+  DRINK_BURST: 350,               // bigger drink to fill the higher target
+  DRINK_DURATION_S: 1.5,
+  AUTO_DRINK_COOLDOWN_S: 3.0,
+
+
+  TUBE_RADIUS: 0.6,
+  BASE_FLOW_SPEED: 4.0,
+  HEART_PULSE_BOOST: 3.5,
+  HEART_PULSE_PERIOD: 0.85,
+  HEART_PULSE_FRACTION: 0.25,
+
+
+  WATER_FILTER_PROB_PER_S: 0.18,
+  WASTE_FILTER_PROB_PER_S: 1.2,
+
+
+  BLADDER_VOID_FILL: 0.85,
+  BLADDER_RESIDUAL: 8,
+  BLADDER_DRAIN_RATE: 140,
+  BLADDER_REFRACTORY_S: 1.5,
+  BLADDER_MAX_VOLUME: 200,
+
+
+  RBC_SIZE: 0.22,
+  WATER_SIZE: 0.08,
+  WASTE_SIZE: 0.16,
+};
+
+
+// Colors (toy-diorama palette)
+const C = {
+  BG: 0x0a0a14,
+  GROUND: 0x1a1830,
+  ARTERY: 0xc8252a,
+  VEIN: 0x2a4cc8,
+  KIDNEY: 0xb84838,
+  KIDNEY_DARK: 0x6a1f18,
+  HEART: 0xd0292c,
+  HEART_DARK: 0x7a1a1d,
+  STOMACH: 0xa86a3c,
+  MOUTH: 0x903030,
+  URETER: 0xddc580,
+  BLADDER: 0xe8c878,
+  BLADDER_FULL: 0xffaa44,
+  URETHRA: 0xc4a05a,
+  RBC: 0xe04040,
+  RBC_DARK: 0x801020,
+  WATER: 0x4ac8ff,
+  WASTE: 0xc8e060,
+  RIM: 0xffe6cc
+};
+
+
+// ============================================================
+// SCENE SETUP
+// ============================================================
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
+document.body.appendChild(renderer.domElement);
+
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(C.BG);
+scene.fog = new THREE.Fog(C.BG, 30, 70);
+
+
+const camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.1, 200);
+// Tilted top-down camera, centered on the diorama (person is now inside the loop)
+camera.position.set(0, 36, 22);
+camera.lookAt(0, 0, 2);
+
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.dampingFactor = 0.08;
+controls.minDistance = 12;
+controls.maxDistance = 80;
+controls.maxPolarAngle = Math.PI * 0.48;
+controls.target.set(0, 0, 2);
+
+
+// ---- LIGHTING (warm key + cool fill + rim) ----
+const ambient = new THREE.AmbientLight(0x8090c0, 0.4);
+scene.add(ambient);
+
+
+const keyLight = new THREE.DirectionalLight(0xfff2d8, 1.4);
+keyLight.position.set(8, 18, 10);
+keyLight.castShadow = true;
+keyLight.shadow.mapSize.width = 1024;
+keyLight.shadow.mapSize.height = 1024;
+keyLight.shadow.camera.near = 1;
+keyLight.shadow.camera.far = 50;
+keyLight.shadow.camera.left = -18;
+keyLight.shadow.camera.right = 18;
+keyLight.shadow.camera.top = 18;
+keyLight.shadow.camera.bottom = -18;
+keyLight.shadow.bias = -0.001;
+scene.add(keyLight);
+
+
+const fillLight = new THREE.DirectionalLight(0x6080a0, 0.5);
+fillLight.position.set(-10, 8, -6);
+scene.add(fillLight);
+
+
+const rimLight = new THREE.DirectionalLight(0xffd4a0, 0.4);
+rimLight.position.set(0, 8, -12);
+scene.add(rimLight);
+
+
+// ---- GROUND PLANE ----
+const ground = new THREE.Mesh(
+  new THREE.CircleGeometry(40, 64),
+  new THREE.MeshStandardMaterial({ color: C.GROUND, roughness: 0.95, metalness: 0 })
+);
+ground.rotation.x = -Math.PI / 2;
+ground.position.y = -0.01;
+ground.receiveShadow = true;
+scene.add(ground);
+
+
+// Subtle vignette ring
+const ringGeo = new THREE.RingGeometry(15, 18, 64);
+const ringMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.4, side: THREE.DoubleSide });
+const ring = new THREE.Mesh(ringGeo, ringMat);
+ring.rotation.x = -Math.PI / 2;
+ring.position.y = 0.001;
+scene.add(ring);
+
+
+// ============================================================
+// VASCULAR PATH — figure-8 with heart at the junction
+// ============================================================
+// Two circuits sharing the heart:
+//   STOMACH circuit: heart → ARTERY (red, oxygenated) up to stomach →
+//     across stomach (where water gets absorbed) → VEIN (blue) back down to heart
+//   KIDNEY circuit: heart → ARTERY (red) down to kidney →
+//     through kidney (filtration) → VEIN (blue) back up to heart
+// The flow path is one continuous loop that traces both circuits in sequence,
+// passing through the heart twice per full cycle.
+
+
+const Y_LOOP = 0.5;
+const stomachZ = -7;       // top: stomach loop
+const heartZ = 0;          // middle: heart junction
+const kidneyZ = 7;         // bottom: kidney loop
+const bladderZ = 12;       // bladder below kidney
+const leftX = -7;
+const rightX = 7;
+const heartX = 0;          // heart at center horizontally
+const kidneyW = 4.0;
+
+
+// Waypoints — single continuous path that traces both circuits.
+// PATIENT-FACING orientation: ARTERY (red) on the RIGHT side (patient's right) for both circuits,
+// VEIN (blue) on the LEFT side (patient's left) for both circuits. Heart sits at the center
+// as the junction where stomach circuit's vein returns and kidney circuit's artery exits.
+const waypoints = [
+  // ── STOMACH CIRCUIT (top loop) ──
+  new THREE.Vector3(heartX,         Y_LOOP, heartZ - 0.6),    // 0: heart top exit
+  new THREE.Vector3(rightX,         Y_LOOP, heartZ - 0.6),    // 1: across to right side
+  new THREE.Vector3(rightX,         Y_LOOP, stomachZ + 0.5),  // 2: up the artery (right side)
+  new THREE.Vector3(rightX - 0.5,   Y_LOOP, stomachZ),        // 3: into stomach (right edge)
+  new THREE.Vector3(leftX + 0.5,    Y_LOOP, stomachZ),        // 4: across stomach (absorption)
+  new THREE.Vector3(leftX,          Y_LOOP, stomachZ + 0.5),  // 5: out stomach (left edge)
+  new THREE.Vector3(leftX,          Y_LOOP, heartZ - 0.6),    // 6: down the vein (left side)
+  new THREE.Vector3(heartX,         Y_LOOP, heartZ - 0.6),    // 7: back into heart top
+
+
+  // ── HEART (junction) ──
+  new THREE.Vector3(heartX,         Y_LOOP, heartZ + 0.6),    // 8: heart bottom exit (continues to kidney circuit)
+
+
+  // ── KIDNEY CIRCUIT (bottom loop) ──
+  new THREE.Vector3(rightX,         Y_LOOP, heartZ + 0.6),    // 9: across to right side
+  new THREE.Vector3(rightX,         Y_LOOP, kidneyZ),         // 10: down the artery (right side)
+  new THREE.Vector3(kidneyW/2,      Y_LOOP, kidneyZ),         // 11: into kidney (right edge - renal artery)
+  new THREE.Vector3(-kidneyW/2,     Y_LOOP, kidneyZ),         // 12: through kidney (filtration zone)
+  new THREE.Vector3(leftX,          Y_LOOP, kidneyZ),         // 13: out kidney (left edge - renal vein)
+  new THREE.Vector3(leftX,          Y_LOOP, heartZ + 0.6),    // 14: up the vein (left side)
+  new THREE.Vector3(heartX,         Y_LOOP, heartZ + 0.6),    // 15: back into heart bottom (closes loop)
+];
+
+
+// Build segment data
+const segments = [];
+let totalLength = 0;
+for (let i = 0; i < waypoints.length - 1; i++) {
+  const a = waypoints[i], b = waypoints[i+1];
+  const dir = new THREE.Vector3().subVectors(b, a);
+  const len = dir.length();
+  segments.push({
+    a, b, len, dir: dir.clone().normalize(),
+    sStart: totalLength, sEnd: totalLength + len,
+    type: 'unknown'
+  });
+  totalLength += len;
+}
+
+
+// Segment types corresponding to each waypoint pair
+// STOMACH CIRCUIT:
+//  0: heart → left at top-of-heart level (artery, fresh from heart)
+//  1: left side going up to stomach (artery)
+//  2: into stomach left edge
+//  3: across stomach (absorption zone)
+//  4: out stomach right edge
+//  5: right side going down to heart (vein, returning with absorbed water)
+//  6: into heart top (vein)
+// HEART JUNCTION:
+//  7: through heart (pump)
+// KIDNEY CIRCUIT:
+//  8: heart → left at bottom-of-heart level (artery, fresh from heart)
+//  9: left side going down to kidney (artery)
+// 10: into kidney left edge (renal artery)
+// 11: across kidney (filtration zone)
+// 12: out kidney right edge (renal vein)
+// 13: right side going up to heart (vein, after filtration)
+// 14: back into heart bottom (vein)
+const segTypes = [
+  // STOMACH CIRCUIT
+  'artery',         // 0→1: heart exit → across to left side at top of heart
+  'artery',         // 1→2: up the artery (left side) toward stomach
+  'stomach_entry',  // 2→3: into stomach (left edge)
+  'stomach_top',    // 3→4: across stomach (absorption zone)
+  'stomach_exit',   // 4→5: out stomach (right edge)
+  'vein',           // 5→6: down the vein (right side) back toward heart
+  'vein',           // 6→7: across to heart center top
+  // HEART JUNCTION
+  'heart_pump',     // 7→8: through heart (vertically)
+  // KIDNEY CIRCUIT
+  'artery',         // 8→9: heart exit → across to left side at bottom of heart
+  'artery',         // 9→10: down the artery (left side) toward kidney
+  'renal_artery',   // 10→11: into kidney (left edge)
+  'kidney',         // 11→12: across kidney (filtration zone)
+  'renal_vein',     // 12→13: out kidney (right edge)
+  'vein',           // 13→14: up the vein (right side) back toward heart
+  'vein',           // 14→15: across to heart center bottom (closes loop)
+];
+segments.forEach((seg, i) => seg.type = segTypes[i]);
+
+
+function pathPos(s, lateralX = 0, lateralY = 0) {
+  s = ((s % totalLength) + totalLength) % totalLength;
+  let seg = segments[0];
+  for (const sg of segments) {
+    if (s >= sg.sStart && s <= sg.sEnd) { seg = sg; break; }
+  }
+  const t = (s - seg.sStart) / seg.len;
+  const pos = new THREE.Vector3().lerpVectors(seg.a, seg.b, t);
+  // lateral offset: perpendicular to seg.dir in the horizontal plane (using y-axis)
+  // perpHoriz = cross(dir, up)
+  const up = new THREE.Vector3(0, 1, 0);
+  const perpHoriz = new THREE.Vector3().crossVectors(seg.dir, up).normalize();
+  pos.addScaledVector(perpHoriz, lateralX);
+  pos.y += lateralY;
+  return { pos, seg };
+}
+
+
+function flowSpeedFor(type, isPulsing) {
+  switch(type) {
+    case 'artery':         return CFG.BASE_FLOW_SPEED * 1.2 + (isPulsing ? CFG.HEART_PULSE_BOOST * 0.6 : 0);
+    case 'renal_artery':   return CFG.BASE_FLOW_SPEED * 1.0;
+    case 'kidney':         return CFG.BASE_FLOW_SPEED * 0.5;
+    case 'renal_vein':     return CFG.BASE_FLOW_SPEED * 0.85;
+    case 'vein':           return CFG.BASE_FLOW_SPEED * 1.0;
+    case 'heart_pump':     return CFG.BASE_FLOW_SPEED * 1.6 + (isPulsing ? CFG.HEART_PULSE_BOOST : 0);
+    case 'stomach_entry':  return CFG.BASE_FLOW_SPEED * 1.0;
+    case 'stomach_top':    return CFG.BASE_FLOW_SPEED * 0.7;  // slow flow through absorption zone
+    case 'stomach_exit':   return CFG.BASE_FLOW_SPEED * 1.0;
+    default:               return CFG.BASE_FLOW_SPEED;
+  }
+}
+
+
+// ============================================================
+// VESSEL TUBE GEOMETRY (3D)
+// ============================================================
+// Build the tube as a smooth Catmull-Rom curve through the waypoints
+const curve = new THREE.CatmullRomCurve3(waypoints, false, 'catmullrom', 0.05);
+const tubeGeo = new THREE.TubeGeometry(curve, 200, CFG.TUBE_RADIUS, 16, false);
+
+
+// Color the tube vertex-by-vertex based on which segment each vertex belongs to.
+// We sample the curve at the same points and assign artery/vein/kidney color.
+const colors = new Float32Array(tubeGeo.attributes.position.count * 3);
+const arteryC = new THREE.Color(C.ARTERY);
+const veinC = new THREE.Color(C.VEIN);
+const kidneyC = new THREE.Color(C.KIDNEY_DARK);
+const stomachC = new THREE.Color(C.STOMACH);
+
+
+for (let i = 0; i < tubeGeo.attributes.position.count; i++) {
+  // tube position index → curve t
+  // TubeGeometry stores points in (tubularSegments+1) * (radialSegments+1) order
+  const tubularSegments = 200;
+  const radialSegments = 16;
+  const tIdx = Math.floor(i / (radialSegments + 1));
+  const t = tIdx / tubularSegments;
+  const s = t * totalLength;
+  let segType = 'artery';
+  for (const sg of segments) {
+    if (s >= sg.sStart && s <= sg.sEnd) { segType = sg.type; break; }
+  }
+  let c;
+  if (segType === 'artery' || segType === 'renal_artery') {
+    c = arteryC;
+  } else if (segType === 'vein' || segType === 'heart_pump' || segType === 'renal_vein') {
+    c = veinC;
+  } else if (segType === 'kidney') {
+    c = kidneyC;
+  } else {
+    // stomach segments — pinkish brown, the absorption zone
+    c = stomachC;
+  }
+  colors[i*3] = c.r;
+  colors[i*3+1] = c.g;
+  colors[i*3+2] = c.b;
+}
+tubeGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+
+const tubeMat = new THREE.MeshStandardMaterial({
+  vertexColors: true,
+  roughness: 0.55,
+  metalness: 0.05,
+  flatShading: false,
+  transparent: true,
+  opacity: 0.55,
+  side: THREE.DoubleSide
+});
+const tubeMesh = new THREE.Mesh(tubeGeo, tubeMat);
+// Don't cast shadows when transparent (looks weird)
+tubeMesh.receiveShadow = true;
+scene.add(tubeMesh);
+
+
+// ============================================================
+// ORGANS (3D meshes)
+// ============================================================
+
+
+// HEART — small chunky pump on the right side, pulses on systole
+const heartGroup = new THREE.Group();
+const heartGeo = new THREE.SphereGeometry(1.0, 24, 18);
+heartGeo.scale(1, 0.85, 1.1);
+const heartMat = new THREE.MeshStandardMaterial({ color: C.HEART, roughness: 0.4, metalness: 0.1 });
+const heartMesh = new THREE.Mesh(heartGeo, heartMat);
+heartMesh.castShadow = true;
+heartMesh.receiveShadow = true;
+heartGroup.add(heartMesh);
+// Position the heart so the tube passes through it on the right side
+heartGroup.position.set(heartX, 0.7, heartZ);
+scene.add(heartGroup);
+
+
+// KIDNEY — bean shape (scaled sphere) at the bottom of the loop.
+// The tube path passes through the kidney horizontally, so we make the kidney slightly
+// transparent so you can see the tube enter and exit on each side.
+const kidneyGroup = new THREE.Group();
+const kidneyGeo = new THREE.SphereGeometry(1.2, 28, 20);
+kidneyGeo.scale(1.5, 0.85, 1.0);
+const kidneyMat = new THREE.MeshStandardMaterial({
+  color: C.KIDNEY, roughness: 0.5, metalness: 0.05,
+  transparent: true, opacity: 0.45
+});
+const kidneyMesh = new THREE.Mesh(kidneyGeo, kidneyMat);
+kidneyMesh.castShadow = true;
+kidneyMesh.receiveShadow = true;
+kidneyGroup.add(kidneyMesh);
+// Inner darker core (medulla)
+const kidneyInner = new THREE.Mesh(
+  new THREE.SphereGeometry(0.7, 20, 14),
+  new THREE.MeshStandardMaterial({ color: C.KIDNEY_DARK, roughness: 0.7, transparent: true, opacity: 0.35 })
+);
+kidneyInner.scale.set(1.2, 0.7, 0.9);
+kidneyGroup.add(kidneyInner);
+kidneyGroup.position.set(0, 0.6, kidneyZ);
+scene.add(kidneyGroup);
+
+
+// MOUTH — small icon above stomach (left side of stomach, where drink enters)
+const mouthGroup = new THREE.Group();
+const mouthGeo = new THREE.CylinderGeometry(0.55, 0.4, 0.5, 16);
+const mouthMat = new THREE.MeshStandardMaterial({ color: C.MOUTH, roughness: 0.6 });
+const mouthMesh = new THREE.Mesh(mouthGeo, mouthMat);
+mouthMesh.castShadow = true;
+mouthGroup.add(mouthMesh);
+const mouthHole = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.3, 0.3, 0.05, 16),
+  new THREE.MeshStandardMaterial({ color: 0x200808, roughness: 1.0 })
+);
+mouthHole.position.y = 0.26;
+mouthGroup.add(mouthHole);
+// Position mouth above the LEFT end of stomach
+mouthGroup.position.set(rightX - 1.5, 0.5, stomachZ - 1.8);
+scene.add(mouthGroup);
+
+
+// STOMACH/INTESTINES — long horizontal blob across the top of the loop.
+// Wraps around the top stomach segment of the tube path.
+const stomachGroup = new THREE.Group();
+const stomachLength = (rightX - 0.5) - (leftX + 0.5); // span of stomach segment
+const stomachGeo = new THREE.SphereGeometry(1.0, 28, 20);
+stomachGeo.scale(stomachLength * 0.5, 0.65, 1.4);
+const stomachMat = new THREE.MeshStandardMaterial({
+  color: C.STOMACH, roughness: 0.6, metalness: 0.05,
+  transparent: true, opacity: 0.45
+});
+const stomachMesh = new THREE.Mesh(stomachGeo, stomachMat);
+stomachMesh.castShadow = true;
+stomachMesh.receiveShadow = true;
+stomachGroup.add(stomachMesh);
+stomachGroup.position.set(0, 0.5, stomachZ);
+scene.add(stomachGroup);
+
+
+// URETER — thin cylinder from kidney bottom down to top of bladder.
+// Length and position update dynamically each frame so it always touches the bladder edge.
+const ureterFixedTopZ = kidneyZ + 0.5;  // fixed at kidney bottom
+const ureterGeo = new THREE.CylinderGeometry(0.18, 0.18, 1, 12);  // unit length, will scale
+const ureterMat = new THREE.MeshStandardMaterial({
+  color: C.URETER, roughness: 0.5,
+  transparent: true, opacity: 0.45,
+  side: THREE.DoubleSide
+});
+const ureterMesh = new THREE.Mesh(ureterGeo, ureterMat);
+ureterMesh.rotation.x = Math.PI / 2;
+ureterMesh.castShadow = true;
+scene.add(ureterMesh);
+
+
+// BLADDER — sphere that scales with fill
+const bladderGroup = new THREE.Group();
+const bladderGeo = new THREE.SphereGeometry(1.4, 28, 22);
+const bladderMat = new THREE.MeshStandardMaterial({
+  color: C.BLADDER,
+  roughness: 0.45,
+  metalness: 0.05,
+  transparent: true,
+  opacity: 0.3
+});
+const bladderMesh = new THREE.Mesh(bladderGeo, bladderMat);
+bladderMesh.castShadow = true;
+bladderMesh.receiveShadow = true;
+bladderGroup.add(bladderMesh);
+bladderGroup.position.set(0, 0.5, bladderZ);
+bladderGroup.scale.setScalar(0.55);  // start small/deflated
+scene.add(bladderGroup);
+
+
+// URETHRA — short tube from bottom of bladder to fixed exit point.
+// Top tracks the bladder, bottom is fixed.
+const urethraFixedBottomZ = bladderZ + 3.0;  // fixed exit point
+const urethraGeo = new THREE.CylinderGeometry(0.22, 0.22, 1, 12);  // unit length, will scale
+const urethraMat = new THREE.MeshStandardMaterial({
+  color: C.URETHRA, roughness: 0.55,
+  transparent: true, opacity: 0.45,
+  side: THREE.DoubleSide
+});
+const urethraMesh = new THREE.Mesh(urethraGeo, urethraMat);
+urethraMesh.rotation.x = Math.PI / 2;
+urethraMesh.castShadow = true;
+scene.add(urethraMesh);
+
+
+// Helper: position and stretch a cylinder lying along z so it spans [zStart, zEnd]
+function updateZCylinder(mesh, zStart, zEnd, x = 0, y = 0.5) {
+  const len = Math.abs(zEnd - zStart);
+  const mid = (zStart + zEnd) / 2;
+  mesh.position.set(x, y, mid);
+  // Cylinder is 1 unit tall along its local Y axis (which is rotated to world Z).
+  // After rotation.x = PI/2, the local Y axis maps to world Z, so we scale Y to stretch along Z.
+  mesh.scale.set(1, len, 1);
+}
+
+
+// Initialize ureter/urethra at the bladder's starting size
+{
+  const r0 = 1.4 * bladderGroup.scale.x;
+  updateZCylinder(ureterMesh, ureterFixedTopZ, bladderZ - r0);
+  updateZCylinder(urethraMesh, bladderZ + r0, urethraFixedBottomZ);
+}
+
+
+// ============================================================
+// PERSON — a stylized 3D character that drinks, gets uncomfortable, and voids
+// ============================================================
+const personGroup = new THREE.Group();
+personGroup.position.set(0, 0, (heartZ + kidneyZ) / 2);  // between heart and kidney, centered
+personGroup.scale.setScalar(0.85);
+scene.add(personGroup);
+
+
+// Skin tone, shirt, pants colors
+const skinMat = new THREE.MeshStandardMaterial({ color: 0xeac9a8, roughness: 0.6 });
+const shirtMat = new THREE.MeshStandardMaterial({ color: 0x4a8fc0, roughness: 0.7 });
+const pantsMat = new THREE.MeshStandardMaterial({ color: 0x3a3a4a, roughness: 0.7 });
+const hairMat = new THREE.MeshStandardMaterial({ color: 0x4a2818, roughness: 0.8 });
+
+
+// HEAD
+const head = new THREE.Mesh(new THREE.SphereGeometry(0.42, 16, 12), skinMat);
+head.position.set(0, 3.2, 0);
+head.castShadow = true;
+personGroup.add(head);
+// Hair (smaller cap on top)
+const hair = new THREE.Mesh(new THREE.SphereGeometry(0.45, 16, 12, 0, Math.PI*2, 0, Math.PI*0.55), hairMat);
+hair.position.set(0, 3.32, 0);
+hair.castShadow = true;
+personGroup.add(hair);
+// Eyes (tiny dark spheres)
+const eyeMat = new THREE.MeshStandardMaterial({ color: 0x1a1a1a });
+const leftEye = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), eyeMat);
+leftEye.position.set(-0.13, 3.25, 0.38);
+personGroup.add(leftEye);
+const rightEye = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), eyeMat);
+rightEye.position.set(0.13, 3.25, 0.38);
+personGroup.add(rightEye);
+// Mouth (small dark line)
+const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.03, 0.03), eyeMat);
+mouth.position.set(0, 3.05, 0.4);
+personGroup.add(mouth);
+
+
+// TORSO (capsule-ish — cylinder + spheres at ends)
+const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.45, 1.3, 16), shirtMat);
+torso.position.set(0, 2.0, 0);
+torso.castShadow = true;
+personGroup.add(torso);
+// Shoulder caps
+const lShoulder = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), shirtMat);
+lShoulder.position.set(-0.42, 2.5, 0);
+personGroup.add(lShoulder);
+const rShoulder = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), shirtMat);
+rShoulder.position.set(0.42, 2.5, 0);
+personGroup.add(rShoulder);
+
+
+// BELLY/PELVIS area — separate sphere so we can pulse it during discomfort
+const belly = new THREE.Mesh(new THREE.SphereGeometry(0.42, 14, 10), shirtMat);
+belly.position.set(0, 1.3, 0.05);
+belly.scale.set(1.0, 0.85, 0.95);
+belly.castShadow = true;
+personGroup.add(belly);
+
+
+// PELVIS
+const pelvis = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.34, 0.45, 14), pantsMat);
+pelvis.position.set(0, 0.9, 0);
+pelvis.castShadow = true;
+personGroup.add(pelvis);
+
+
+// LEGS (separate groups for each so we can animate)
+const leftLegGroup = new THREE.Group();
+leftLegGroup.position.set(-0.18, 0.7, 0);
+const leftLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.13, 1.0, 12), pantsMat);
+leftLeg.position.set(0, -0.5, 0);
+leftLeg.castShadow = true;
+leftLegGroup.add(leftLeg);
+personGroup.add(leftLegGroup);
+
+
+const rightLegGroup = new THREE.Group();
+rightLegGroup.position.set(0.18, 0.7, 0);
+const rightLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.13, 1.0, 12), pantsMat);
+rightLeg.position.set(0, -0.5, 0);
+rightLeg.castShadow = true;
+rightLegGroup.add(rightLeg);
+personGroup.add(rightLegGroup);
+
+
+// ARMS (separate groups so we can rotate at shoulder)
+const leftArmGroup = new THREE.Group();
+leftArmGroup.position.set(-0.42, 2.5, 0);
+const leftArm = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.11, 0.95, 12), shirtMat);
+leftArm.position.set(0, -0.45, 0);
+leftArm.castShadow = true;
+leftArmGroup.add(leftArm);
+const leftHand = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), skinMat);
+leftHand.position.set(0, -0.95, 0);
+leftArmGroup.add(leftHand);
+personGroup.add(leftArmGroup);
+
+
+const rightArmGroup = new THREE.Group();
+rightArmGroup.position.set(0.42, 2.5, 0);
+const rightArm = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.11, 0.95, 12), shirtMat);
+rightArm.position.set(0, -0.45, 0);
+rightArm.castShadow = true;
+rightArmGroup.add(rightArm);
+const rightHand = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), skinMat);
+rightHand.position.set(0, -0.95, 0);
+rightArmGroup.add(rightHand);
+personGroup.add(rightArmGroup);
+
+
+// MUG (held in right hand during drinking, hidden otherwise) — cup body + ceramic + handle + water inside
+const mugGroup = new THREE.Group();
+mugGroup.visible = false;
+rightArmGroup.add(mugGroup);
+mugGroup.position.set(0, -0.95, 0.05);
+
+
+// Mug body (white ceramic)
+const mugBodyMat = new THREE.MeshStandardMaterial({
+  color: 0xf0e8d8, roughness: 0.55, metalness: 0.05
+});
+const mugBody = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.16, 0.32, 16), mugBodyMat);
+mugBody.castShadow = true;
+mugGroup.add(mugBody);
+
+
+// Mug interior (slightly darker, makes the rim feel real)
+const mugInsideMat = new THREE.MeshStandardMaterial({
+  color: 0xa89888, roughness: 0.7
+});
+const mugInside = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.13, 0.30, 16, 1, true), mugInsideMat);
+mugInside.position.y = 0.005;
+mugGroup.add(mugInside);
+
+
+// Water surface inside the mug
+const mugWaterMat = new THREE.MeshStandardMaterial({
+  color: 0x4ac8ff, roughness: 0.1, metalness: 0.4,
+  emissive: 0x1a4a80, emissiveIntensity: 0.4,
+  transparent: true, opacity: 0.85
+});
+const mugWater = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.13, 0.18, 16), mugWaterMat);
+mugWater.position.y = 0.02;
+mugGroup.add(mugWater);
+
+
+// Mug handle (torus shape on the side)
+const mugHandle = new THREE.Mesh(
+  new THREE.TorusGeometry(0.10, 0.025, 8, 16, Math.PI * 1.1),
+  mugBodyMat
+);
+mugHandle.rotation.y = Math.PI / 2;
+mugHandle.rotation.z = Math.PI / 2;
+mugHandle.position.set(0.20, 0, 0);
+mugHandle.castShadow = true;
+mugGroup.add(mugHandle);
+
+
+// Drink stream particles — flow from mug rim into mouth during drinking
+class DrinkStreamParticle {
+  constructor(pos, vel) {
+    this.pos = pos.clone();
+    this.vel = vel.clone();
+    this.age = 0;
+    this.dead = false;
+  }
+}
+let drinkStreamParticles = [];
+const drinkStreamGeo = new THREE.SphereGeometry(0.07, 8, 6);
+const drinkStreamMat = new THREE.MeshStandardMaterial({
+  color: 0x4ac8ff, roughness: 0.1, metalness: 0.4,
+  emissive: 0x2a6090, emissiveIntensity: 0.6
+});
+const drinkStreamMesh = new THREE.InstancedMesh(drinkStreamGeo, drinkStreamMat, 200);
+drinkStreamMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+drinkStreamMesh.count = 0;
+scene.add(drinkStreamMesh);
+
+
+// THOUGHT INDICATOR (small icon above head — exclamation when uncomfortable)
+const thoughtMat = new THREE.MeshStandardMaterial({
+  color: 0xffaa44, roughness: 0.4,
+  emissive: 0xff8822, emissiveIntensity: 0.5
+});
+const thoughtBubble = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 10), thoughtMat);
+thoughtBubble.position.set(0.4, 4.0, 0);
+thoughtBubble.visible = false;
+personGroup.add(thoughtBubble);
+
+
+// Person animation state
+const person = {
+  state: 'idle',          // 'idle' | 'drinking' | 'discomfort' | 'voiding'
+  stateT: 0,              // time elapsed in current state
+  drinkRequested: false,  // raised when user clicks DRINK
+  baseRotY: 0,            // facing direction (0 = facing camera, PI = turned around)
+  bobPhase: 0,
+};
+
+
+// Yellow stream particles (emitted during voiding from front of person)
+class StreamParticle {
+  constructor(pos, vel) {
+    this.pos = pos.clone();
+    this.vel = vel.clone();
+    this.age = 0;
+    this.dead = false;
+  }
+}
+let streamParticles = [];
+const streamGeo = new THREE.SphereGeometry(0.08, 8, 6);
+const streamMat = new THREE.MeshStandardMaterial({
+  color: 0xf4d040,
+  roughness: 0.3,
+  metalness: 0.2,
+  emissive: 0x806020,
+  emissiveIntensity: 0.4
+});
+const streamMesh = new THREE.InstancedMesh(streamGeo, streamMat, 600);
+streamMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+streamMesh.count = 0;
+scene.add(streamMesh);
+
+
+// Puddle that grows during voiding
+const puddleMat = new THREE.MeshStandardMaterial({
+  color: 0xc4a020,
+  roughness: 0.2,
+  metalness: 0.4,
+  transparent: true,
+  opacity: 0.7
+});
+const puddleMesh = new THREE.Mesh(new THREE.CircleGeometry(0.5, 24), puddleMat);
+puddleMesh.rotation.x = -Math.PI / 2;
+puddleMesh.position.set(0, 0.02, 0);  // will be repositioned
+puddleMesh.visible = false;
+scene.add(puddleMesh);
+let puddleSize = 0;
+
+
+function setPersonState(newState) {
+  if (person.state === newState) return;
+  person.state = newState;
+  person.stateT = 0;
+}
+
+
+function updatePerson(dt, fillFraction) {
+  person.stateT += dt;
+  person.bobPhase += dt;
+
+
+  // State transitions
+  if (person.state === 'idle' && person.drinkRequested) {
+    setPersonState('drinking');
+    person.drinkRequested = false;
+  }
+  if (person.state === 'drinking' && person.stateT > 1.5) {
+    setPersonState('idle');
+  }
+  // Discomfort kicks in when bladder is getting full
+  if ((person.state === 'idle') && fillFraction > 0.55) {
+    setPersonState('discomfort');
+  }
+  // Drop discomfort if bladder empties below threshold
+  if (person.state === 'discomfort' && fillFraction < 0.3) {
+    setPersonState('idle');
+  }
+  // Voiding — turn around and pose
+  if (bladderVoiding && person.state !== 'voiding') {
+    setPersonState('voiding');
+  }
+  if (person.state === 'voiding' && !bladderVoiding) {
+    setPersonState('idle');
+  }
+
+
+  // Defaults
+  let targetRotY = 0;
+  let leftArmRotX = 0, leftArmRotZ = 0;
+  let rightArmRotX = 0, rightArmRotZ = 0;
+  let bellyScale = 1.0;
+  let bobY = 0;
+  let mugVisible = false;
+  let thoughtVisible = false;
+  let leftLegRotX = 0, rightLegRotX = 0;
+  let isDrinkingNow = false;
+
+
+  if (person.state === 'drinking') {
+    // Arm raises mug to mouth
+    rightArmRotX = -2.4 * Math.min(1, person.stateT * 2);
+    mugVisible = true;
+    isDrinkingNow = true;
+  } else if (person.state === 'discomfort') {
+    const intensity = Math.min(1, (fillFraction - 0.55) / 0.4);
+    leftArmRotX = -1.0;
+    leftArmRotZ = -0.7;
+    rightArmRotX = -1.0;
+    rightArmRotZ = 0.7;
+    bobY = Math.abs(Math.sin(person.bobPhase * 6)) * 0.15 * intensity;
+    bellyScale = 1.0 + 0.08 * Math.sin(person.bobPhase * 5) * intensity;
+    leftLegRotX = 0.15 * intensity;
+    rightLegRotX = 0.15 * intensity;
+    thoughtVisible = true;
+    thoughtMat.emissiveIntensity = 0.4 + 0.6 * Math.abs(Math.sin(person.bobPhase * 4));
+  } else if (person.state === 'voiding') {
+    targetRotY = Math.PI;
+    leftArmRotX = 0.1;
+    rightArmRotX = 0.1;
+    bellyScale = 1.0 - 0.08 * Math.min(1, person.stateT * 2);
+  }
+
+
+  // Smooth rotate toward target rotation
+  const rotEase = 4.0;
+  person.baseRotY += (targetRotY - person.baseRotY) * Math.min(1, rotEase * dt);
+  personGroup.rotation.y = person.baseRotY;
+
+
+  // Apply transforms with smoothing
+  function lerpRot(group, axis, target, rate = 6) {
+    group.rotation[axis] += (target - group.rotation[axis]) * Math.min(1, rate * dt);
+  }
+  lerpRot(leftArmGroup, 'x', leftArmRotX);
+  lerpRot(leftArmGroup, 'z', leftArmRotZ);
+  lerpRot(rightArmGroup, 'x', rightArmRotX);
+  lerpRot(rightArmGroup, 'z', rightArmRotZ);
+  lerpRot(leftLegGroup, 'x', leftLegRotX);
+  lerpRot(rightLegGroup, 'x', rightLegRotX);
+  belly.scale.set(bellyScale, 0.85 * bellyScale, 0.95 * bellyScale);
+  personGroup.position.y = bobY;
+  mugGroup.visible = mugVisible;
+  thoughtBubble.visible = thoughtVisible;
+
+
+  // ── Drink stream emission (water flowing from mug into mouth during drinking) ──
+  if (isDrinkingNow && person.stateT > 0.3) {
+    // Spawn particles from the mug rim down toward the mouth.
+    // Compute world position of the mug rim (top edge, slightly tilted toward mouth)
+    // and the mouth target in world space.
+    const mugWorldPos = new THREE.Vector3();
+    mugGroup.getWorldPosition(mugWorldPos);
+    // Mouth world position
+    const mouthWorldPos = new THREE.Vector3();
+    mouth.getWorldPosition(mouthWorldPos);
+    // Spawn ~30 particles per second from mug rim, falling toward mouth
+    const spawnCount = Math.floor(30 * dt) + (Math.random() < (30 * dt) % 1 ? 1 : 0);
+    for (let i = 0; i < spawnCount; i++) {
+      const startPos = mugWorldPos.clone().add(new THREE.Vector3(
+        (Math.random() - 0.5) * 0.1,
+        0.05,
+        (Math.random() - 0.5) * 0.1
+      ));
+      // Velocity vector from mug toward mouth, with gravity to add curve
+      const toMouth = mouthWorldPos.clone().sub(startPos);
+      // Initial velocity: small forward push toward mouth, gravity will arc it
+      const vel = toMouth.normalize().multiplyScalar(2.0);
+      vel.x += (Math.random() - 0.5) * 0.3;
+      vel.z += (Math.random() - 0.5) * 0.3;
+      drinkStreamParticles.push(new DrinkStreamParticle(startPos, vel));
+    }
+  }
+
+
+  // ── Stream emission during voiding ──
+  if (person.state === 'voiding' && bladderVoiding) {
+    // Person is rotated PI around y-axis. Their "front" in world space is now -z direction
+    // (since they were originally facing +z and rotated 180°).
+    // Emit from in front of them at waist height.
+    const facingDir = new THREE.Vector3(Math.sin(personGroup.rotation.y), 0, Math.cos(personGroup.rotation.y));
+    // After 180° rotation, sin(PI)=0 cos(PI)=-1, so facingDir = (0, 0, -1) ✓
+    // Spawn point: in front of person at pelvis height
+    const spawnBase = new THREE.Vector3(
+      personGroup.position.x + facingDir.x * 0.4,
+      personGroup.position.y + 0.85,  // waist/pelvis height (scaled by 0.85 person scale)
+      personGroup.position.z + facingDir.z * 0.4
+    );
+    // Spawn ~10 particles per frame during voiding
+    const spawnCount = Math.floor(40 * dt) + (Math.random() < (40 * dt) % 1 ? 1 : 0);
+    for (let i = 0; i < spawnCount; i++) {
+      const jitter = new THREE.Vector3(
+        (Math.random() - 0.5) * 0.1,
+        (Math.random() - 0.5) * 0.05,
+        (Math.random() - 0.5) * 0.1
+      );
+      const startPos = spawnBase.clone().add(jitter);
+      // Initial velocity: arc forward in facing direction, slight downward
+      const vel = new THREE.Vector3(
+        facingDir.x * (3 + Math.random() * 1.0) + (Math.random() - 0.5) * 0.5,
+        -0.5 + Math.random() * 0.4,
+        facingDir.z * (3 + Math.random() * 1.0) + (Math.random() - 0.5) * 0.5
+      );
+      streamParticles.push(new StreamParticle(startPos, vel));
+    }
+  }
+}
+
+
+// Update yellow stream particles (parabolic fall, die when hitting ground)
+function updateStream(dt) {
+  for (const sp of streamParticles) {
+    if (sp.dead) continue;
+    sp.vel.y -= 9 * dt;  // gravity
+    sp.pos.addScaledVector(sp.vel, dt);
+    sp.age += dt;
+    // Hit ground: die and grow puddle
+    if (sp.pos.y < 0.05) {
+      sp.dead = true;
+      puddleSize = Math.min(2.5, puddleSize + 0.015);
+      // Position puddle at landing point (rough average location)
+      // We won't track per-particle puddles — just one growing puddle in front of person.
+    }
+  }
+  streamParticles = streamParticles.filter(sp => !sp.dead);
+
+
+  // Update puddle size with smooth easing
+  // Puddle slowly evaporates when not actively being added to
+  if (!bladderVoiding) {
+    puddleSize *= Math.exp(-dt * 0.3);  // gradually shrink
+  }
+  if (puddleSize > 0.05) {
+    puddleMesh.visible = true;
+    puddleMesh.scale.setScalar(puddleSize);
+    // Puddle position: in front of person where stream lands
+    const facingDir = new THREE.Vector3(Math.sin(personGroup.rotation.y), 0, Math.cos(personGroup.rotation.y));
+    puddleMesh.position.set(
+      personGroup.position.x + facingDir.x * 1.0,
+      0.02,
+      personGroup.position.z + facingDir.z * 1.0
+    );
+  } else {
+    puddleMesh.visible = false;
+  }
+
+
+  // Render stream particles via instanced mesh
+  let i = 0;
+  for (const sp of streamParticles) {
+    _m.makeTranslation(sp.pos.x, sp.pos.y, sp.pos.z);
+    streamMesh.setMatrixAt(i++, _m);
+  }
+  streamMesh.count = i;
+  streamMesh.instanceMatrix.needsUpdate = true;
+
+
+  // ── Drink stream particles (water flowing from mug into mouth) ──
+  for (const dp of drinkStreamParticles) {
+    if (dp.dead) continue;
+    dp.vel.y -= 8 * dt;  // gravity
+    dp.pos.addScaledVector(dp.vel, dt);
+    dp.age += dt;
+    // Particles disappear after a short lifetime (they "enter" the mouth)
+    if (dp.age > 0.4) dp.dead = true;
+  }
+  drinkStreamParticles = drinkStreamParticles.filter(dp => !dp.dead);
+
+
+  // Render drink stream particles
+  let j = 0;
+  for (const dp of drinkStreamParticles) {
+    _m.makeTranslation(dp.pos.x, dp.pos.y, dp.pos.z);
+    drinkStreamMesh.setMatrixAt(j++, _m);
+  }
+  drinkStreamMesh.count = j;
+  drinkStreamMesh.instanceMatrix.needsUpdate = true;
+}
+
+
+// ============================================================
+// LABELS (HTML overlays projected to 3D positions)
+// ============================================================
+function makeLabel(text) {
+  const div = document.createElement('div');
+  div.style.cssText = `
+    position: absolute; color: rgba(255,255,255,0.85);
+    font-family: 'Courier New', monospace; font-size: 11px; font-weight: bold;
+    text-shadow: 0 0 6px rgba(0,0,0,0.9), 0 1px 2px rgba(0,0,0,1);
+    pointer-events: none; transform: translate(-50%, -50%);
+    letter-spacing: 1px;
+  `;
+  div.textContent = text;
+  document.body.appendChild(div);
+  return div;
+}
+
+
+// Dynamic flow-rate badge next to the ureter
+function makeFlowBadge() {
+  const div = document.createElement('div');
+  div.style.cssText = `
+    position: absolute;
+    color: #ffd66a;
+    font-family: 'Courier New', monospace;
+    font-size: 11px; font-weight: bold;
+    background: rgba(20, 12, 0, 0.75);
+    border: 1px solid rgba(255, 200, 80, 0.6);
+    padding: 4px 8px; border-radius: 6px;
+    text-shadow: 0 0 4px rgba(0, 0, 0, 0.8);
+    pointer-events: none;
+    transform: translate(-50%, -50%);
+    white-space: nowrap;
+  `;
+  div.textContent = '0.0/s';
+  document.body.appendChild(div);
+  return div;
+}
+const flowBadge = { div: makeFlowBadge(), pos: new THREE.Vector3() };
+
+
+// Plasma osmolarity badge — sits next to the renal artery (right side of kidney).
+// Color shifts based on hydration state (cyan = dilute/low osm, amber = concentrated/high osm).
+function makeOsmBadge() {
+  const div = document.createElement('div');
+  div.style.cssText = `
+    position: absolute;
+    color: #aaddff;
+    font-family: 'Courier New', monospace;
+    font-size: 11px; font-weight: bold;
+    background: rgba(8, 14, 24, 0.78);
+    border: 1px solid rgba(120, 180, 255, 0.55);
+    padding: 4px 8px; border-radius: 6px;
+    text-shadow: 0 0 4px rgba(0, 0, 0, 0.8);
+    pointer-events: none;
+    transform: translate(-50%, -50%);
+    white-space: nowrap;
+    line-height: 1.3;
+  `;
+  div.innerHTML = 'Plasma<br>285 mOsm/L';
+  document.body.appendChild(div);
+  return div;
+}
+const osmBadge = { div: makeOsmBadge(), pos: new THREE.Vector3() };
+
+
+// Bladder volume badge — sits next to the bladder, shows current mL volume and threshold info.
+function makeBladderBadge() {
+  const div = document.createElement('div');
+  div.style.cssText = `
+    position: absolute;
+    color: #ffe8a0;
+    font-family: 'Courier New', monospace;
+    font-size: 11px; font-weight: bold;
+    background: rgba(20, 14, 4, 0.78);
+    border: 1px solid rgba(255, 200, 100, 0.55);
+    padding: 4px 8px; border-radius: 6px;
+    text-shadow: 0 0 4px rgba(0, 0, 0, 0.8);
+    pointer-events: none;
+    transform: translate(-50%, -50%);
+    white-space: nowrap;
+    line-height: 1.3;
+  `;
+  div.innerHTML = 'Bladder<br>0 mL';
+  document.body.appendChild(div);
+  return div;
+}
+const bladderBadge = { div: makeBladderBadge(), pos: new THREE.Vector3() };
+
+
+const labels = {
+  heart:   { div: makeLabel('HEART'),   pos: new THREE.Vector3(heartX + 1.5, 2.0, heartZ) },
+  kidney:  { div: makeLabel('KIDNEY'),  pos: new THREE.Vector3(0, 2.4, kidneyZ) },
+  bladder: { div: makeLabel('BLADDER'), pos: new THREE.Vector3(0, 3.2, bladderZ) },
+  mouth:   { div: makeLabel('MOUTH'),   pos: new THREE.Vector3(rightX - 1.5, 1.3, stomachZ - 1.8) },
+  stomach: { div: makeLabel('STOMACH'), pos: new THREE.Vector3(0, 2.0, stomachZ) },
+  artery:  { div: makeLabel('ARTERY'),  pos: new THREE.Vector3(rightX + 1.5, 1.5, kidneyZ - 2) },
+  vein:    { div: makeLabel('VEIN'),    pos: new THREE.Vector3(leftX - 1.2, 1.5, kidneyZ - 2) }
+};
+
+
+function updateLabels(state) {
+  for (const k in labels) {
+    const lbl = labels[k];
+    const screen = lbl.pos.clone().project(camera);
+    const x = (screen.x * 0.5 + 0.5) * window.innerWidth;
+    const y = (-screen.y * 0.5 + 0.5) * window.innerHeight;
+    lbl.div.style.left = x + 'px';
+    lbl.div.style.top = y + 'px';
+    lbl.div.style.opacity = (screen.z > 1) ? '0' : '0.9';
+  }
+  // Position flow-rate badge midway along the ureter, offset slightly to the side
+  const ureterMidZ = (ureterFixedTopZ + (bladderZ - currentBladderRadius())) / 2;
+  flowBadge.pos.set(1.2, 1.0, ureterMidZ);
+  {
+    const screen = flowBadge.pos.clone().project(camera);
+    const x = (screen.x * 0.5 + 0.5) * window.innerWidth;
+    const y = (-screen.y * 0.5 + 0.5) * window.innerHeight;
+    flowBadge.div.style.left = x + 'px';
+    flowBadge.div.style.top = y + 'px';
+    flowBadge.div.style.opacity = (screen.z > 1) ? '0' : '1';
+  }
+
+
+  // Update flow rate text — trim spawn times to rolling window first.
+  // Convert particles/sec to approximate mL/min. Calibration: each particle ~ 0.05 mL,
+  // so a typical baseline of ~0.5 particle/s → ~1.5 mL/min, climbing during diuresis.
+  const windowStart = simT - URINE_FLOW_WINDOW_S;
+  while (urineSpawnTimes.length > 0 && urineSpawnTimes[0] < windowStart) {
+    urineSpawnTimes.shift();
+  }
+  const flowPerSec = urineSpawnTimes.length / URINE_FLOW_WINDOW_S;
+  const ML_PER_PARTICLE = 0.05;
+  const flowMlPerMin = flowPerSec * 60 * ML_PER_PARTICLE;
+  flowBadge.div.innerHTML = `Urine flow<br>${flowMlPerMin.toFixed(1)} mL/min`;
+
+
+  // ── Osmolarity badge — positioned in the renal artery (right side of kidney) ──
+  // Real plasma osm: ~285 mOsm/L normal, ~250 overhydrated extreme, ~330 severe dehydration.
+  // Map plasma water count to osmolarity: deviation from target water level drives osm change.
+  const hydrationRatio = plasmaWaters.length / CFG.PLASMA_WATER_TARGET;
+  // Higher slope (75) so overhydration (1.6x → -45) and dehydration (0.4x → +45) span more.
+  const osm = Math.max(248, Math.min(335, 285 - (hydrationRatio - 1) * 75));
+  // Color tint: cyan for dilute (low osm), neutral for normal, amber for concentrated (high osm)
+  let osmColor, borderColor, bgColor;
+  if (osm < 275) {
+    osmColor = '#88ddff'; borderColor = 'rgba(120, 200, 255, 0.7)'; bgColor = 'rgba(8, 18, 30, 0.8)';
+  } else if (osm > 300) {
+    osmColor = '#ffaa55'; borderColor = 'rgba(255, 170, 80, 0.7)'; bgColor = 'rgba(28, 14, 4, 0.8)';
+  } else {
+    osmColor = '#aaddff'; borderColor = 'rgba(120, 180, 255, 0.55)'; bgColor = 'rgba(8, 14, 24, 0.78)';
+  }
+  let label = 'Plasma';
+  if (osm < 275) label = 'Plasma (dilute)';
+  else if (osm > 300) label = 'Plasma (conc.)';
+  osmBadge.div.innerHTML = `${label}<br>${osm.toFixed(0)} mOsm/L`;
+  osmBadge.div.style.color = osmColor;
+  osmBadge.div.style.borderColor = borderColor;
+  osmBadge.div.style.background = bgColor;
+
+
+  // Position osm badge to the RIGHT of the kidney near the renal artery
+  // (arteries are on the right side of the screen in this layout).
+  // Renal artery enters kidney at x = kidneyW/2 (right edge of kidney) at z = kidneyZ.
+  osmBadge.pos.set(kidneyW/2 + 2.5, 1.5, kidneyZ - 0.8);
+  {
+    const screen = osmBadge.pos.clone().project(camera);
+    const x = (screen.x * 0.5 + 0.5) * window.innerWidth;
+    const y = (-screen.y * 0.5 + 0.5) * window.innerHeight;
+    osmBadge.div.style.left = x + 'px';
+    osmBadge.div.style.top = y + 'px';
+    osmBadge.div.style.opacity = (screen.z > 1) ? '0' : '1';
+  }
+
+
+  // ── Bladder volume badge — positioned to the side of the bladder ──
+  // Calibration: 1 particle ≈ 2 mL. So with BLADDER_MAX_VOLUME=200 particles, max ≈ 400 mL,
+  // and the void threshold (85% × 200 = 170 particles) ≈ 340 mL — clinically realistic.
+  const ML_PER_BLADDER_PARTICLE = 2;
+  const bladderCount = state ? state.bladderCount : 0;
+  const bladderMl = Math.round(bladderCount * ML_PER_BLADDER_PARTICLE);
+  const voidThresholdMl = Math.round(CFG.BLADDER_MAX_VOLUME * CFG.BLADDER_VOID_FILL * ML_PER_BLADDER_PARTICLE);
+  const maxMl = CFG.BLADDER_MAX_VOLUME * ML_PER_BLADDER_PARTICLE;
+  // Color shifts: <150 mL normal/calm, 150–300 filling (yellow), >300 urgent (orange)
+  let bladderColor, bladderBorder, bladderBg, statusLabel = '';
+  if (bladderMl < 150) {
+    bladderColor = '#ffe8a0';
+    bladderBorder = 'rgba(255, 200, 100, 0.55)';
+    bladderBg = 'rgba(20, 14, 4, 0.78)';
+  } else if (bladderMl < 300) {
+    bladderColor = '#ffd060';
+    bladderBorder = 'rgba(255, 180, 60, 0.7)';
+    bladderBg = 'rgba(28, 18, 4, 0.82)';
+    statusLabel = ' (filling)';
+  } else {
+    bladderColor = '#ff9040';
+    bladderBorder = 'rgba(255, 130, 60, 0.85)';
+    bladderBg = 'rgba(36, 14, 4, 0.85)';
+    statusLabel = ' (urgent)';
+  }
+  bladderBadge.div.innerHTML = `Bladder${statusLabel}<br>${bladderMl} / ${maxMl} mL`;
+  bladderBadge.div.style.color = bladderColor;
+  bladderBadge.div.style.borderColor = bladderBorder;
+  bladderBadge.div.style.background = bladderBg;
+  // Position to the right of the bladder (since bladder is at x=0, z=bladderZ)
+  bladderBadge.pos.set(2.8, 1.0, bladderZ);
+  {
+    const screen = bladderBadge.pos.clone().project(camera);
+    const x = (screen.x * 0.5 + 0.5) * window.innerWidth;
+    const y = (-screen.y * 0.5 + 0.5) * window.innerHeight;
+    bladderBadge.div.style.left = x + 'px';
+    bladderBadge.div.style.top = y + 'px';
+    bladderBadge.div.style.opacity = (screen.z > 1) ? '0' : '1';
+  }
+}
+
+
+// ============================================================
+// PARTICLES (instanced meshes)
+// ============================================================
+class TubeParticle {
+  constructor(s, kind) {
+    this.s = s;
+    this.lateralX = (Math.random() - 0.5) * CFG.TUBE_RADIUS * 0.7;
+    this.lateralY = (Math.random() - 0.5) * CFG.TUBE_RADIUS * 0.7;
+    this.lateralPhase = Math.random() * Math.PI * 2;
+    this.kind = kind;
+    this.speedVar = 0.85 + Math.random() * 0.3;
+    this.dead = false;
+  }
+}
+let rbcs = [];
+let plasmaWaters = [];
+let plasmaWastes = [];
+
+
+class UrineParticle {
+  constructor(pos, kind) {
+    this.pos = pos.clone();
+    this.vel = new THREE.Vector3(0, -0.5, 1);
+    this.kind = kind;
+    this.dead = false;
+    this.bladderTargetX = undefined;  // will be set when in bladder
+    this.bladderTargetY = undefined;
+    this.bladderTargetZ = undefined;
+    this.voiding = false;
+  }
+}
+let urines = [];
+
+
+class StomachWater {
+  constructor(pos) {
+    this.pos = pos.clone();
+    this.vel = new THREE.Vector3((Math.random()-0.5)*1.5, 0, (Math.random()-0.5)*1.5);
+    // Stomach is now a long horizontal blob at the top — spread across its width
+    this.targetPos = new THREE.Vector3(
+      (Math.random() - 0.5) * (rightX - leftX - 2),  // wide spread along stomach length
+      0.4 + Math.random()*0.2,
+      stomachZ + (Math.random() - 0.5) * 0.8
+    );
+    this.absorbAt = 0;
+    this.dead = false;
+  }
+}
+let stomachWaters = [];
+
+
+class Droplet {
+  constructor(pos) {
+    this.pos = pos.clone();
+    this.vel = new THREE.Vector3((Math.random()-0.5)*0.8, -1.2, (Math.random()-0.5)*0.8);
+    this.dead = false;
+  }
+}
+let droplets = [];
+
+
+// Instanced meshes for performance
+const rbcGeo = new THREE.SphereGeometry(CFG.RBC_SIZE, 8, 6);
+rbcGeo.scale(1.0, 0.55, 1.0);  // biconcave-ish disc
+const rbcMat = new THREE.MeshStandardMaterial({ color: C.RBC, roughness: 0.45, metalness: 0.1 });
+const rbcMesh = new THREE.InstancedMesh(rbcGeo, rbcMat, 500);
+rbcMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+rbcMesh.count = 0;
+scene.add(rbcMesh);
+
+
+const waterGeo = new THREE.SphereGeometry(CFG.WATER_SIZE, 8, 6);
+const waterMat = new THREE.MeshStandardMaterial({
+  color: C.WATER, roughness: 0.2, metalness: 0.3,
+  emissive: 0x1a4a80, emissiveIntensity: 0.3
+});
+const waterMesh = new THREE.InstancedMesh(waterGeo, waterMat, 3500);
+waterMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+waterMesh.count = 0;
+scene.add(waterMesh);
+
+
+const wasteGeo = new THREE.SphereGeometry(CFG.WASTE_SIZE, 8, 6);
+const wasteMat = new THREE.MeshStandardMaterial({
+  color: C.WASTE, roughness: 0.4, metalness: 0.05,
+  emissive: 0x4a5a1a, emissiveIntensity: 0.2
+});
+const wasteMesh = new THREE.InstancedMesh(wasteGeo, wasteMat, 600);
+wasteMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+wasteMesh.count = 0;
+scene.add(wasteMesh);
+
+
+// Reusable matrix
+const _m = new THREE.Matrix4();
+const _v = new THREE.Vector3();
+
+
+// ============================================================
+// SIMULATION STATE
+// ============================================================
+let simT = 0;
+let drinking = false;
+let drinkStartT = 0;
+let lastAutoDrinkT = -10;
+let bladderVoiding = false;
+let lastVoidEndT = -10;
+let pendingWaterToInject = 0;
+let wasteAccum = 0;
+// Urine flow rate tracking — rolling window of recent urine spawns
+let urineSpawnTimes = [];   // timestamps of recent urine particle spawns
+const URINE_FLOW_WINDOW_S = 2.0;  // rolling window for flow rate calculation
+
+
+// ============================================================
+// SEED PARTICLES
+// ============================================================
+function seed() {
+  rbcs.length = 0; plasmaWaters.length = 0; plasmaWastes.length = 0;
+  urines.length = 0; stomachWaters.length = 0; droplets.length = 0;
+
+
+  for (let i = 0; i < CFG.RBC_COUNT; i++) {
+    rbcs.push(new TubeParticle(Math.random() * totalLength, 'rbc'));
+  }
+  for (let i = 0; i < 800; i++) {
+    plasmaWaters.push(new TubeParticle(Math.random() * totalLength, 'water'));
+  }
+  for (let i = 0; i < 25; i++) {
+    plasmaWastes.push(new TubeParticle(Math.random() * totalLength, 'waste'));
+  }
+  // Bladder residual
+  for (let i = 0; i < CFG.BLADDER_RESIDUAL; i++) {
+    const isWaste = Math.random() < 0.2;
+    const u = new UrineParticle(
+      new THREE.Vector3(
+        (Math.random()-0.5) * 1.6,
+        0.7 + Math.random() * 0.4,
+        bladderZ + (Math.random()-0.5) * 1.5
+      ),
+      isWaste ? 'waste' : 'water'
+    );
+    u.vel.set(0,0,0);
+    u.bladderTargetX = u.pos.x;
+    u.bladderTargetY = u.pos.y;
+    u.bladderTargetZ = u.pos.z;
+    urines.push(u);
+  }
+}
+seed();
+
+
+// ============================================================
+// UPDATE
+// ============================================================
+function startDrink() {
+  if (drinking) return;
+  drinking = true;
+  drinkStartT = simT;
+  pendingWaterToInject += CFG.DRINK_BURST;
+  person.drinkRequested = true;
+}
+
+
+function update(dt) {
+  simT += dt;
+
+
+  const cyclePos = (simT % CFG.HEART_PULSE_PERIOD) / CFG.HEART_PULSE_PERIOD;
+  const isPulsing = cyclePos < CFG.HEART_PULSE_FRACTION;
+
+
+  // Heart pulse animation
+  const pulseScale = isPulsing ? 1.0 + 0.06 * Math.sin(cyclePos * Math.PI / CFG.HEART_PULSE_FRACTION) : 1.0;
+  heartGroup.scale.setScalar(pulseScale);
+
+
+  // Auto-drink
+  if (!drinking && plasmaWaters.length < CFG.AUTO_DRINK_FLOOR
+      && simT - lastAutoDrinkT > CFG.AUTO_DRINK_COOLDOWN_S) {
+    startDrink();
+    lastAutoDrinkT = simT;
+  }
+
+
+  // Drink: spawn droplets at mouth
+  if (drinking) {
+    if (simT - drinkStartT > CFG.DRINK_DURATION_S) {
+      drinking = false;
+    } else {
+      // Spawn droplets at the mouth — above the stomach's left side
+      const mouthX = rightX - 1.5;
+      const mouthZpos = stomachZ - 1.8;
+      for (let i = 0; i < 4; i++) {
+        droplets.push(new Droplet(new THREE.Vector3(
+          mouthX + (Math.random()-0.5) * 0.8,
+          1.5 + Math.random()*0.3,
+          mouthZpos + (Math.random()-0.5) * 0.8
+        )));
+      }
+    }
+  }
+
+
+  // Update droplets — fall toward the nearest point on the stomach (elongated shape)
+  for (const d of droplets) {
+    d.vel.y -= 6 * dt;
+    d.pos.addScaledVector(d.vel, dt);
+    // Pull droplets toward the stomach long axis. Stomach is at z=stomachZ, x range = leftX to rightX.
+    // The nearest point on the stomach for this droplet is at (clamped x, stomachZ).
+    const targetX = Math.max(leftX + 1, Math.min(rightX - 1, d.pos.x));
+    const targetZ = stomachZ;
+    d.vel.x += (targetX - d.pos.x) * 0.8 * dt;
+    d.vel.z += (targetZ - d.pos.z) * 0.8 * dt;
+    // Enter stomach: when close to stomach center line in z, and at low y
+    if (Math.abs(d.pos.z - stomachZ) < 1.0 && d.pos.y < 1.2) {
+      d.dead = true;
+      const sw = new StomachWater(d.pos);
+      sw.absorbAt = simT + 1.2 + Math.random()*1.0;
+      stomachWaters.push(sw);
+    }
+    if (d.pos.y < -1) d.dead = true;
+  }
+  droplets = droplets.filter(d => !d.dead);
+
+
+  // Stomach water: settle then absorb
+  for (const sw of stomachWaters) {
+    if (sw.dead) continue;
+    sw.vel.x += (sw.targetPos.x - sw.pos.x) * 4 * dt;
+    sw.vel.y += (sw.targetPos.y - sw.pos.y) * 4 * dt;
+    sw.vel.z += (sw.targetPos.z - sw.pos.z) * 4 * dt;
+    sw.vel.multiplyScalar(0.85);
+    sw.pos.addScaledVector(sw.vel, dt);
+    if (simT >= sw.absorbAt) {
+      sw.dead = true;
+      pendingWaterToInject++;
+    }
+  }
+  stomachWaters = stomachWaters.filter(sw => !sw.dead);
+
+
+  // Inject pending water at the stomach absorption zone (segment 9 = across stomach)
+  // — this is where intestinal absorption happens.
+  while (pendingWaterToInject > 0 && plasmaWaters.length < CFG.PLASMA_WATER_MAX) {
+    const seg = segments[3]; // stomach_top — the absorption zone (3→4 across stomach)
+    const sInject = seg.sStart + Math.random() * seg.len;
+    plasmaWaters.push(new TubeParticle(sInject, 'water'));
+    pendingWaterToInject--;
+  }
+  pendingWaterToInject = 0;
+
+
+  // Generate metabolic waste — appears in the trunk artery descending toward kidney
+  wasteAccum += CFG.WASTE_GEN_PER_S * dt;
+  while (wasteAccum >= 1) {
+    wasteAccum -= 1;
+    if (plasmaWastes.length >= CFG.MAX_WASTE_IN_BLOOD) break;
+    const seg = segments[9]; // artery descending from heart toward kidney
+    const s = seg.sStart + Math.random() * seg.len;
+    plasmaWastes.push(new TubeParticle(s, 'waste'));
+  }
+
+
+  // Update tube particles
+  const updateTubeParticle = (p) => {
+    if (p.dead) return;
+    let seg = segments[0];
+    for (const sg of segments) {
+      if (p.s >= sg.sStart && p.s <= sg.sEnd) { seg = sg; break; }
+    }
+    const speed = flowSpeedFor(seg.type, isPulsing) * p.speedVar;
+    p.s += speed * dt;
+    if (p.s >= totalLength) p.s -= totalLength;
+
+
+    p.lateralPhase += dt * 1.5;
+    const wobX = Math.sin(p.lateralPhase) * CFG.TUBE_RADIUS * 0.5;
+    const wobY = Math.cos(p.lateralPhase * 1.3) * CFG.TUBE_RADIUS * 0.5;
+    p.lateralX += (wobX - p.lateralX) * 0.05;
+    p.lateralY += (wobY - p.lateralY) * 0.05;
+
+
+    // Filtration in kidney — adaptive based on plasma hydration state.
+    // High plasma water (dilute blood) → kidney excretes more water → dilute urine
+    // Low plasma water (concentrated blood) → kidney reabsorbs more water → concentrated urine
+    if (p.kind !== 'rbc' && seg.type === 'kidney') {
+      let prob;
+      if (p.kind === 'water') {
+        // Hydration ratio: 0 = dehydrated, 1 = fully hydrated, >1 = overhydrated
+        const hydrationRatio = plasmaWaters.length / CFG.PLASMA_WATER_TARGET;
+        // Scale filtration: at 0.5 hydration → 0.3x rate (conserve), at 1.5 hydration → 2.5x rate (excrete excess)
+        const adaptiveMultiplier = Math.max(0.15, Math.min(3.0, Math.pow(hydrationRatio, 2.2)));
+        prob = CFG.WATER_FILTER_PROB_PER_S * adaptiveMultiplier * dt;
+      } else {
+        // Waste is always filtered aggressively
+        prob = CFG.WASTE_FILTER_PROB_PER_S * dt;
+      }
+      if (Math.random() < prob) {
+        const startPos = new THREE.Vector3(
+          (Math.random()-0.5) * 0.3,
+          0.5,
+          kidneyZ + 0.6
+        );
+        const u = new UrineParticle(startPos, p.kind);
+        u.vel.set(0, 0, 2);
+        urines.push(u);
+        urineSpawnTimes.push(simT);  // track for flow rate
+        p.dead = true;
+      }
+    }
+  };
+  rbcs.forEach(updateTubeParticle);
+  plasmaWaters.forEach(updateTubeParticle);
+  plasmaWastes.forEach(updateTubeParticle);
+  rbcs = rbcs.filter(p => !p.dead);
+  plasmaWaters = plasmaWaters.filter(p => !p.dead);
+  plasmaWastes = plasmaWastes.filter(p => !p.dead);
+
+
+  // Bladder fill state
+  let bladderCount = 0;
+  for (const u of urines) {
+    if (!u.dead && !u.voiding) {
+      const dx = u.pos.x - bladderGroup.position.x;
+      const dy = u.pos.y - bladderGroup.position.y;
+      const dz = u.pos.z - bladderGroup.position.z;
+      const r = currentBladderRadius();
+      if (dx*dx + dy*dy + dz*dz < r*r) bladderCount++;
+    }
+  }
+
+
+  // Update urine particles. Movement is on the y=0.5 plane (top-down model).
+  // Gravity does NOT apply to fluid in tubes — flow is along z (kidney → bladder along the ureter axis).
+  for (const u of urines) {
+    if (u.dead) continue;
+    const distToBladder = u.pos.distanceTo(bladderGroup.position);
+    const inBladder = distToBladder < currentBladderRadius() && !u.voiding;
+    // Urethra is below the bladder along z, narrow x range
+    const urethraZStart = bladderZ + currentBladderRadius() * 0.7;
+    const urethraZEnd = urethraZStart + 1.6;
+    const inUrethra = (Math.abs(u.pos.x) < 0.4) && (u.pos.z > urethraZStart)
+                    && (u.pos.z < urethraZEnd);
+
+
+    if (u.voiding) {
+      // Voiding: flow rapidly down through urethra (along z, NOT y)
+      u.vel.set(0, 0, 6);
+      // Stay on the centerline
+      u.vel.x += (0 - u.pos.x) * 8 * dt;
+      u.pos.addScaledVector(u.vel, dt);
+      if (u.pos.z > urethraZEnd + 0.5) u.dead = true;
+    } else if (inBladder) {
+      // Settle inside bladder sphere
+      if (u.bladderTargetX === undefined) {
+        const r = currentBladderRadius() * 0.85;
+        const theta = Math.random() * Math.PI * 2;
+        const rr = r * Math.pow(Math.random(), 1/3);
+        // Spread across full 3D sphere with slight bias toward lower hemisphere (gravity-ish look)
+        const cosPhi = 1 - 2 * Math.pow(Math.random(), 0.7);
+        const sinPhi = Math.sqrt(1 - cosPhi * cosPhi);
+        u.bladderTargetX = bladderGroup.position.x + rr * sinPhi * Math.cos(theta);
+        u.bladderTargetY = bladderGroup.position.y + rr * cosPhi * 0.8;
+        u.bladderTargetZ = bladderGroup.position.z + rr * sinPhi * Math.sin(theta);
+      }
+      u.vel.x += (u.bladderTargetX - u.pos.x) * 6 * dt;
+      u.vel.y += (u.bladderTargetY - u.pos.y) * 6 * dt;
+      u.vel.z += (u.bladderTargetZ - u.pos.z) * 6 * dt;
+      u.vel.multiplyScalar(0.85);
+      u.vel.x += (Math.random()-0.5) * 0.5;
+      u.vel.y += (Math.random()-0.5) * 0.3;
+      u.vel.z += (Math.random()-0.5) * 0.5;
+      u.pos.addScaledVector(u.vel, dt);
+      // Clamp to bladder sphere
+      const offset = _v.copy(u.pos).sub(bladderGroup.position);
+      const r = currentBladderRadius() * 0.92;
+      if (offset.lengthSq() > r*r) {
+        offset.normalize().multiplyScalar(r);
+        u.pos.copy(bladderGroup.position).add(offset);
+        u.vel.multiplyScalar(-0.3);
+      }
+    } else {
+      // Flowing through ureter from kidney → bladder. Movement is along z (top-down view).
+      // Stay on the y=0.5 plane (no gravity!), narrow x channel, push z forward toward bladder.
+      const targetY = 0.5;
+      const targetX = 0;  // ureter centerline x
+      u.vel.x += (targetX - u.pos.x) * 10 * dt;
+      u.vel.y += (targetY - u.pos.y) * 10 * dt;
+      // z velocity: push toward bladder along ureter axis
+      const flowSpeed = 4.0;
+      u.vel.z += (flowSpeed - u.vel.z) * 4 * dt;
+      // Damp x and y
+      u.vel.x *= 0.85;
+      u.vel.y *= 0.85;
+      u.pos.addScaledVector(u.vel, dt);
+      // If we somehow miss the bladder and overshoot
+      if (u.pos.z > bladderZ + 5) u.dead = true;
+    }
+  }
+  urines = urines.filter(u => !u.dead);
+
+
+  // Bladder voiding logic
+  const fillFraction = Math.min(1, bladderCount / CFG.BLADDER_MAX_VOLUME);
+  if (!bladderVoiding) {
+    if (fillFraction >= CFG.BLADDER_VOID_FILL && simT - lastVoidEndT > CFG.BLADDER_REFRACTORY_S) {
+      bladderVoiding = true;
+    }
+  } else {
+    if (bladderCount > CFG.BLADDER_RESIDUAL) {
+      let drain = Math.floor(CFG.BLADDER_DRAIN_RATE * dt);
+      if (Math.random() < (CFG.BLADDER_DRAIN_RATE * dt) % 1) drain++;
+      drain = Math.min(drain, bladderCount - CFG.BLADDER_RESIDUAL);
+      // Pick lowest particles in bladder (highest z and lowest y)
+      const inB = urines.filter(u => {
+        return !u.voiding && u.pos.distanceTo(bladderGroup.position) < currentBladderRadius();
+      });
+      // Sort by closest to urethra exit (highest z, closest to bottom of bladder)
+      inB.sort((a, b) => (b.pos.z - a.pos.z) || (a.pos.y - b.pos.y));
+      for (let i = 0; i < Math.min(drain, inB.length); i++) {
+        const u = inB[i];
+        u.voiding = true;
+        u.bladderTargetX = u.bladderTargetY = u.bladderTargetZ = undefined;
+        // Place at top of urethra entrance (along z) on the flow plane
+        u.pos.set((Math.random()-0.5) * 0.2, 0.5, bladderZ + currentBladderRadius() * 0.85);
+        u.vel.set(0, 0, 5);
+      }
+    } else {
+      bladderVoiding = false;
+      lastVoidEndT = simT;
+    }
+  }
+
+
+  // Animate bladder size based on fill — visibly grow as it fills, contract as it empties.
+  // Smooth easing toward the target so growth and contraction read as smooth animation.
+  const targetScale = 0.5 + fillFraction * 1.1;  // empty: 0.5x ; full: 1.6x — dramatic range
+  const currentScale = bladderGroup.scale.x;
+  // Smooth toward target (faster contraction during voiding for visible "squeeze")
+  const easeRate = bladderVoiding ? 4.0 : 2.5;
+  const newScale = currentScale + (targetScale - currentScale) * Math.min(1, easeRate * dt);
+  bladderGroup.scale.setScalar(newScale);
+  // Bladder color reflects urine concentration: dilute → pale cyan, concentrated → deep yellow.
+  // Count waste vs water particles inside the bladder.
+  let bladderWater = 0, bladderWaste = 0;
+  for (const u of urines) {
+    if (u.dead || u.voiding) continue;
+    if (u.pos.distanceTo(bladderGroup.position) >= currentBladderRadius()) continue;
+    if (u.kind === 'water') bladderWater++;
+    else bladderWaste++;
+  }
+  const bladderTotal = bladderWater + bladderWaste;
+  // Concentration ratio: 0 = pure water (dilute), 1 = pure waste (very concentrated)
+  const conc = bladderTotal > 5 ? bladderWaste / bladderTotal : 0.15; // default tint
+  // Lerp color from pale cyan-yellow (dilute) to deep amber (concentrated)
+  const dilute = new THREE.Color(0xa8e8d0);   // pale cyan-greenish
+  const concentrated = new THREE.Color(0xd88820); // amber/concentrated urine
+  const bladderColor = new THREE.Color().lerpColors(dilute, concentrated, Math.min(1, conc * 2.5));
+  bladderMat.color.copy(bladderColor);
+  bladderMat.opacity = 0.25 + fillFraction * 0.2;
+
+
+  // Ureter and urethra track the bladder's current edges so they always touch.
+  const bladderRadiusNow = currentBladderRadius();
+  const bladderTopZ = bladderZ - bladderRadiusNow;
+  const bladderBottomZ = bladderZ + bladderRadiusNow;
+  updateZCylinder(ureterMesh, ureterFixedTopZ, bladderTopZ);
+  updateZCylinder(urethraMesh, bladderBottomZ, urethraFixedBottomZ);
+
+
+  // Update person character animations
+  updatePerson(dt, fillFraction);
+
+
+  // Update yellow stream and puddle
+  updateStream(dt);
+
+
+  return { bladderCount, fillFraction };
+}
+
+
+function currentBladderRadius() {
+  return 1.4 * bladderGroup.scale.x;
+}
+
+
+// ============================================================
+// RENDER PARTICLES (instance updates)
+// ============================================================
+function renderParticles() {
+  // RBCs
+  let i = 0;
+  for (const p of rbcs) {
+    const { pos } = pathPos(p.s, p.lateralX, p.lateralY);
+    _m.makeTranslation(pos.x, pos.y, pos.z);
+    rbcMesh.setMatrixAt(i++, _m);
+  }
+  rbcMesh.count = i;
+  rbcMesh.instanceMatrix.needsUpdate = true;
+
+
+  // Plasma water + drink droplets + stomach water + urine water
+  i = 0;
+  for (const p of plasmaWaters) {
+    const { pos } = pathPos(p.s, p.lateralX, p.lateralY);
+    _m.makeTranslation(pos.x, pos.y, pos.z);
+    waterMesh.setMatrixAt(i++, _m);
+  }
+  for (const d of droplets) {
+    _m.makeTranslation(d.pos.x, d.pos.y, d.pos.z);
+    waterMesh.setMatrixAt(i++, _m);
+  }
+  for (const sw of stomachWaters) {
+    _m.makeTranslation(sw.pos.x, sw.pos.y, sw.pos.z);
+    waterMesh.setMatrixAt(i++, _m);
+  }
+  for (const u of urines) {
+    if (u.kind === 'water') {
+      _m.makeTranslation(u.pos.x, u.pos.y, u.pos.z);
+      waterMesh.setMatrixAt(i++, _m);
+    }
+  }
+  waterMesh.count = i;
+  waterMesh.instanceMatrix.needsUpdate = true;
+
+
+  // Plasma waste + urine waste
+  i = 0;
+  for (const p of plasmaWastes) {
+    const { pos } = pathPos(p.s, p.lateralX, p.lateralY);
+    _m.makeTranslation(pos.x, pos.y, pos.z);
+    wasteMesh.setMatrixAt(i++, _m);
+  }
+  for (const u of urines) {
+    if (u.kind === 'waste') {
+      _m.makeTranslation(u.pos.x, u.pos.y, u.pos.z);
+      wasteMesh.setMatrixAt(i++, _m);
+    }
+  }
+  wasteMesh.count = i;
+  wasteMesh.instanceMatrix.needsUpdate = true;
+}
+
+
+// ============================================================
+// UI
+// ============================================================
+function updateStats(state) {
+  let hyd = 'NORMAL', col = '#4af';
+  if (plasmaWaters.length < 400) { hyd = 'DEHYDRATED'; col = '#ff8844'; }
+  else if (plasmaWaters.length > 1500) { hyd = 'OVERHYDRATED'; col = '#88ddff'; }
+
+
+  // ── Per-vessel water counts ──
+  // Segment index categorization by region:
+  //   ARTERY: 0,1 (stomach circuit) + 8,9 (kidney circuit)
+  //   STOMACH: 2,3,4
+  //   VEIN: 5,6,7 + 13,14 (returns)
+  //   KIDNEY: 10,11,12
+  const regions = {
+    artery:  { water: 0, waste: 0, segs: new Set([0, 1, 8, 9]) },
+    stomach: { water: 0, waste: 0, segs: new Set([2, 3, 4]) },
+    vein:    { water: 0, waste: 0, segs: new Set([5, 6, 7, 13, 14]) },
+    kidney:  { water: 0, waste: 0, segs: new Set([10, 11, 12]) },
+  };
+  function categorize(p, kindKey) {
+    // Find segment index by s
+    for (let i = 0; i < segments.length; i++) {
+      const sg = segments[i];
+      if (p.s >= sg.sStart && p.s <= sg.sEnd) {
+        for (const r of Object.values(regions)) {
+          if (r.segs.has(i)) {
+            r[kindKey]++;
+            return;
+          }
+        }
+        return;
+      }
+    }
+  }
+  for (const p of plasmaWaters) categorize(p, 'water');
+  for (const p of plasmaWastes) categorize(p, 'waste');
+
+
+  function pct(r) {
+    const total = r.water + r.waste;
+    return total > 0 ? Math.round(100 * r.water / total) : 100;
+  }
+
+
+  // ── Urine flow rate ──
+  // Trim old entries outside the rolling window
+  const windowStart = simT - URINE_FLOW_WINDOW_S;
+  while (urineSpawnTimes.length > 0 && urineSpawnTimes[0] < windowStart) {
+    urineSpawnTimes.shift();
+  }
+  const urineFlowPerSec = (urineSpawnTimes.length / URINE_FLOW_WINDOW_S).toFixed(1);
+
+
+  // ── Bladder concentration ──
+  let urineWater = 0, urineWaste = 0;
+  for (const u of urines) {
+    if (u.dead || u.voiding) continue;
+    if (u.pos.distanceTo(bladderGroup.position) >= currentBladderRadius()) continue;
+    if (u.kind === 'water') urineWater++;
+    else urineWaste++;
+  }
+  const totalUrine = urineWater + urineWaste;
+  const urineConcPct = totalUrine > 0 ? Math.round(urineWaste / totalUrine * 100) : 0;
+  let urineLabel = 'NORMAL', urineCol = '#88ddff';
+  if (totalUrine > 5) {
+    if (urineConcPct > 25) { urineLabel = 'CONCENTRATED'; urineCol = '#ffcc44'; }
+    else if (urineConcPct < 10) { urineLabel = 'DILUTE'; urineCol = '#88ddff'; }
+  }
+
+
+  document.getElementById('stats').innerHTML = `
+<b>Plasma</b>
+Water: ${plasmaWaters.length} • Waste: ${plasmaWastes.length}
+Hydration: <span style="color:${col}">${hyd}</span>
+─────────────────
+<b>Vessel water %</b>
+Artery:  ${pct(regions.artery)}%  (W:${regions.artery.water})
+Stomach: ${pct(regions.stomach)}% (W:${regions.stomach.water})
+Vein:    ${pct(regions.vein)}%    (W:${regions.vein.water})
+Kidney:  ${pct(regions.kidney)}%  (W:${regions.kidney.water})
+─────────────────
+<b>Kidney output</b>
+Flow rate: ${urineFlowPerSec}/s
+Urine: ${totalUrine} (W:${urineWater} / Wst:${urineWaste})
+Conc: <span style="color:${urineCol}">${urineLabel}</span> (${urineConcPct}% waste)
+Bladder: ${(state.fillFraction*100).toFixed(0)}% (${state.bladderCount})
+${bladderVoiding ? '<span style="color:#fa3">VOIDING</span>' : ''}`;
+  const v = document.getElementById('void-indicator');
+  if (bladderVoiding) v.classList.add('visible'); else v.classList.remove('visible');
+}
+
+
+// Helper to check if particle is in bladder (uses currentBladderRadius)
+function inEllipseLikeBladder(u) {
+  return u.pos.distanceTo(bladderGroup.position) < currentBladderRadius();
+}
+
+
+document.getElementById('drink-btn').addEventListener('click', startDrink);
+document.getElementById('toggleStats').addEventListener('click', e => {
+  const s = document.getElementById('stats');
+  s.classList.toggle('visible');
+  e.target.textContent = s.classList.contains('visible') ? 'Hide Stats' : 'Show Stats';
+});
+document.addEventListener('keydown', e => { if (e.key === ' ') startDrink(); });
+
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+
+// ============================================================
+// MAIN LOOP
+// ============================================================
+let lastT = performance.now();
+function animate() {
+  requestAnimationFrame(animate);
+  const now = performance.now();
+  const dt = Math.min(0.05, (now - lastT) / 1000);
+  lastT = now;
+  controls.update();
+  const state = update(dt);
+  renderParticles();
+  updateLabels(state);
+  updateStats(state);
+  renderer.render(scene, camera);
+}
+animate();
+  </script>
+
+
 </body>
 </html>
