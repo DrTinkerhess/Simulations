@@ -1,0 +1,1806 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Breathing Grove</title>
+<style>
+  /* ------------------------------------------------------------------
+     BREATHING GROVE — palette
+     night indigo  #0b1026   grove teal    #071a14
+     firefly gold  #ffd97a   chartreuse    #d8f26b
+     moon mist     #b8c7e0   journal slate #6d7482 (muted past)
+  ------------------------------------------------------------------ */
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body {
+    width:100%; height:100%; overflow:hidden;
+    background:#0b1026;
+    font-family:'Karla', -apple-system, sans-serif;
+    touch-action:none;
+    user-select:none; -webkit-user-select:none;
+    color:#b8c7e0;
+  }
+  #stage { position:fixed; inset:0; }
+  canvas { display:block; }
+
+
+  /* soft vignette that tightens during overhold (air hunger) */
+  #vignette {
+    position:fixed; inset:0; pointer-events:none;
+    background:radial-gradient(ellipse at 50% 55%, transparent 62%, rgba(4,6,16,0.85) 100%);
+    opacity:0; transition:opacity .25s ease;
+  }
+  /* hyperventilation haze */
+  #haze {
+    position:fixed; inset:0; pointer-events:none;
+    backdrop-filter:blur(0px); -webkit-backdrop-filter:blur(0px);
+    transition:backdrop-filter 1.2s ease, -webkit-backdrop-filter 1.2s ease;
+  }
+  #haze.on { backdrop-filter:blur(3px) saturate(.7); -webkit-backdrop-filter:blur(3px) saturate(.7); }
+
+
+  /* the vessel — a bar of liquid light at the top, filling toward the next awakening */
+  #vessel {
+    position:fixed; bottom:calc(env(safe-area-inset-bottom, 10px) + 12px);
+    left:6%; right:6%; pointer-events:none; text-align:center; z-index:4;
+  }
+  #vessel svg { display:block; width:100%; filter:drop-shadow(0 0 5px rgba(216,242,107,.15)); transition:filter 1.2s ease; }
+  #vessel.brim svg { filter:drop-shadow(0 0 14px rgba(255,217,122,.6)); }
+  #shimmerNum {
+    margin-bottom:3px; font-family:'Cormorant Garamond', Georgia, serif;
+    font-size:15px; letter-spacing:.08em; color:rgba(255,217,122,.7);
+    text-shadow:0 0 10px rgba(255,217,122,.25);
+  }
+  /* chakra roll-call bloom during exhale */
+  .chakra .core { transition:box-shadow .35s ease, transform .35s ease; }
+  .chakra.bloom .core { transform:scale(1.9); }
+
+
+  /* first-run whisper */
+  #hint {
+    position:fixed; bottom:19%; left:0; right:0; text-align:center; pointer-events:none;
+    font-family:'Cormorant Garamond', Georgia, serif; font-style:italic;
+    font-size:19px; color:rgba(184,199,224,.75); letter-spacing:.08em;
+    animation:hintbreathe 4.2s ease-in-out infinite;
+    transition:opacity 1.6s ease;
+  }
+  @keyframes hintbreathe { 0%,100%{opacity:.35} 50%{opacity:.85} }
+  #hint.gone { opacity:0 !important; animation:none; }
+
+
+  /* chakra seeds — worn on the meditator's own body, root to crown */
+  #chakras { position:fixed; inset:0; pointer-events:none; z-index:5; }
+  .chakra {
+    position:fixed; left:0; top:0; width:30px; height:30px; border-radius:50%;
+    display:flex; align-items:center; justify-content:center;
+    background:rgba(10,14,30,.4); border:1px solid rgba(184,199,224,.14);
+    transition:box-shadow .4s ease, border-color .4s ease, opacity .4s ease;
+    cursor:pointer; pointer-events:auto; will-change:transform;
+  }
+  .chakra .core { width:11px; height:11px; border-radius:50%; transition:all .4s ease; }
+
+
+  /* the call to awaken — unselectable words beneath the sitter, in the chakra's color */
+  #awakenText {
+    position:fixed; left:0; top:0; z-index:6; pointer-events:none;
+    transform:translateX(-50%);
+    font-family:'Cormorant Garamond', Georgia, serif; font-style:italic;
+    font-size:17px; letter-spacing:.08em; white-space:nowrap;
+    opacity:0; transition:opacity .8s ease;
+    text-shadow:0 0 14px currentColor;
+  }
+  #awakenText.show { opacity:1; animation:hintbreathe 3.8s ease-in-out infinite; }
+  /* flourish — the ready chakra announces itself with rings of its own color */
+  .chakra.flourish::after {
+    content:''; position:absolute; inset:-7px; border-radius:50%;
+    border:1.5px solid currentColor; opacity:0;
+    animation:flourish 1.9s ease-out infinite;
+  }
+  @keyframes flourish {
+    0%   { transform:scale(.55); opacity:.95; }
+    70%  { transform:scale(1.3);  opacity:0;  }
+    100% { transform:scale(1.3);  opacity:0;  }
+  }
+
+
+  /* the threshold — a card that diffuses away when the grove wakes */
+  #intro {
+    position:fixed; inset:0; z-index:30; display:flex; align-items:center; justify-content:center;
+    background:rgba(6,8,18,.5); backdrop-filter:blur(2px); -webkit-backdrop-filter:blur(2px);
+    transition:opacity .8s ease;
+  }
+  #introCard {
+    background:rgba(10,14,30,.85); border:1px solid rgba(184,199,224,.22);
+    border-radius:22px; padding:28px 36px; text-align:center; max-width:78vw;
+    box-shadow:0 0 50px 10px rgba(216,242,107,.05);
+    transition:filter .7s ease, transform .7s ease, opacity .7s ease;
+  }
+  #introCard h1 { font-family:'Cormorant Garamond', Georgia, serif; font-weight:500;
+    font-size:22px; letter-spacing:.22em; color:#dfe8f5; margin-bottom:10px; }
+  #introCard p { font-family:'Cormorant Garamond', Georgia, serif; font-style:italic;
+    font-size:15px; color:rgba(184,199,224,.75); line-height:1.7; }
+  #introCard .cta { margin-top:14px; color:rgba(255,217,122,.85);
+    animation:hintbreathe 3.6s ease-in-out infinite; }
+  #intro.diffuse { opacity:0; pointer-events:none; }
+  #intro.diffuse #introCard { filter:blur(18px); transform:scale(1.1); opacity:0; }
+  .chakra.locked { opacity:.28; }
+  .chakra.afford { border-color:rgba(255,217,122,.55); }
+
+
+  /* a whisper of cost when the body cannot yet afford an awakening */
+  .costWhisper {
+    position:fixed; z-index:7; pointer-events:none;
+    font-family:'Cormorant Garamond', Georgia, serif; font-style:italic;
+    font-size:14px; letter-spacing:.05em; white-space:nowrap;
+    text-shadow:0 0 10px rgba(0,0,0,.6);
+  }
+
+
+  /* journal — the muted past, framed in mist */
+  #journalBtn {
+    position:fixed; left:14px; bottom:calc(env(safe-area-inset-bottom, 10px) + 62px); z-index:5;
+    width:44px; height:44px; border-radius:50%;
+    background:rgba(10,14,30,.55); border:1px solid rgba(184,199,224,.16);
+    display:flex; align-items:center; justify-content:center; font-size:19px;
+    color:rgba(184,199,224,.7); cursor:pointer;
+  }
+  #journal {
+    position:fixed; inset:0; z-index:20; display:none;
+    background:rgba(9,11,20,.55);
+  }
+  #journal.open { display:block; }
+  #journalPanel {
+    position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
+    width:min(86vw, 340px); max-height:72vh; overflow-y:auto;
+    background:linear-gradient(180deg, rgba(38,42,54,.96), rgba(28,31,42,.96));
+    border-radius:18px; padding:22px 20px 18px;
+    /* deliberately desaturated — the past is inert */
+    filter:saturate(.45);
+    box-shadow:0 0 60px 20px rgba(160,170,190,.06);
+    border:1px solid rgba(184,199,224,.12);
+  }
+  #journalPanel::before { /* mist edge */
+    content:''; position:absolute; inset:-14px; border-radius:26px; pointer-events:none;
+    background:radial-gradient(ellipse at center, transparent 74%, rgba(150,160,180,.10) 100%);
+  }
+  #journalPanel h2 { font-family:'Cormorant Garamond', serif; font-weight:500; font-size:21px;
+    letter-spacing:.1em; color:#9aa3b5; text-align:center; margin-bottom:4px; }
+  #journalPanel .sub { text-align:center; font-size:11px; font-style:italic;
+    color:rgba(154,163,181,.6); margin-bottom:16px; }
+  .jEntry { display:flex; gap:12px; align-items:center; padding:9px 4px;
+    border-bottom:1px solid rgba(184,199,224,.07); }
+  .jEntry .glyph { font-size:22px; width:34px; text-align:center; }
+  .jEntry.unknown .glyph { filter:brightness(0) opacity(.45); }
+  .jEntry .name { font-family:'Cormorant Garamond', serif; font-size:16px; color:#aab2c4; }
+  .jEntry .note { font-size:11px; color:rgba(154,163,181,.65); line-height:1.4; }
+  .jEntry.unknown .name { color:rgba(154,163,181,.5); font-style:italic; }
+  #journalClose { display:block; margin:14px auto 0; background:none; border:none;
+    color:rgba(154,163,181,.7); font-family:'Cormorant Garamond', serif; font-size:14px;
+    font-style:italic; letter-spacing:.06em; }
+
+
+  /* soft toast for grove moments — states what IS, never what was missed */
+  #moment {
+    position:fixed; bottom:12%; left:0; right:0; text-align:center; pointer-events:none;
+    font-family:'Cormorant Garamond', serif; font-style:italic; font-size:16px;
+    color:rgba(216,242,107,.85); text-shadow:0 0 12px rgba(216,242,107,.25);
+    opacity:0; transition:opacity 1s ease;
+  }
+  #moment.show { opacity:1; }
+</style>
+</head>
+<body>
+<a href="../" onpointerdown="event.stopPropagation()" style="position:fixed;top:calc(env(safe-area-inset-top, 0px) + 12px);left:14px;z-index:40;background:rgba(11,16,38,.6);color:#b8c7e0;border:1px solid rgba(184,199,224,.3);border-radius:999px;text-decoration:none;font:13px/1 -apple-system,sans-serif;padding:9px 13px">&larr; All games</a>
+<div id="stage"></div>
+<div id="vignette"></div>
+<div id="haze"></div>
+
+
+<div id="intro">
+  <div id="introCard">
+    <h1>BREATHING GROVE</h1>
+    <p>the grove is sleeping.<br>only breath will wake it.</p>
+    <p class="cta">touch, to begin</p>
+  </div>
+</div>
+
+
+<div id="vessel">
+  <div id="shimmerNum"><span id="shimmerVal">0</span></div>
+  <svg height="26" viewBox="0 0 300 26" preserveAspectRatio="none">
+    <defs>
+      <linearGradient id="liq" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stop-color="#d8f26b" stop-opacity="0.7"/>
+        <stop offset="0.86" stop-color="#ffe9a8" stop-opacity="0.9"/>
+        <stop offset="1" stop-color="#fff6d8" stop-opacity="1"/>
+      </linearGradient>
+      <clipPath id="trackClip"><rect x="2" y="8" width="296" height="10" rx="5"/></clipPath>
+    </defs>
+    <g clip-path="url(#trackClip)">
+      <g id="liquid"><rect id="liqRect" x="2" y="8" width="0" height="10" fill="url(#liq)"/></g>
+      <rect id="ghostRect" x="2" y="8" width="0" height="10" opacity="0"/>
+    </g>
+    <rect x="2" y="8" width="296" height="10" rx="5" fill="none" stroke="rgba(184,199,224,.4)" stroke-width="1.2"/>
+  </svg>
+</div>
+<div id="awakenText"></div>
+<div id="hint">press and hold, to breathe</div>
+<div id="moment"></div>
+
+
+<div id="chakras"></div>
+<div id="journalBtn">☾</div>
+<div id="journal">
+  <div id="journalPanel">
+    <h2>J O U R N A L</h2>
+    <div class="sub">impressions of what has been, and hints of what may be</div>
+    <div id="jList"></div>
+    <button id="journalClose">a long exhale, to return</button>
+  </div>
+</div>
+
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+<script>
+'use strict';
+/* =====================================================================
+   BREATHING GROVE — v1 draft
+   The only enemy is dysregulation; the only strategy is homeostasis.
+   ---------------------------------------------------------------------
+   NOTE ON PERSISTENCE: this draft is session-only by design (the
+   claude.ai preview cannot use localStorage). When you run this file
+   locally / in JSAnywhere, search for "PERSIST" to wire up saving.
+   ===================================================================== */
+
+
+/* ------------------------------ STATE ------------------------------ */
+const S = {
+  started: false,
+  restUntil: 0,     // the quiet moment after a completed exhale
+  shimmer: 0,
+  // physiology
+  capacity: 3.0,        // seconds of comfortable breath-hold (trainable)
+  capacityMax: 8.0,
+  holdStart: 0,
+  holding: false,
+  refractory: 0,        // breaths remaining at reduced capacity
+  recentExhales: [],    // timestamps, for hyperventilation detection
+  hazeUntil: 0,
+  startleUntil: 0,
+  // presence
+  absorption: 0,        // 0..1, never explained in UI
+  // discovery
+  discovered: {},
+  firstBreathDone: false,
+  lastMoth: 0,
+  mothActive: null,
+};
+
+
+const CHAKRAS = [
+  { key:'root',   name:'Root · Moss',        color:'#c0504d', base:30,   growth:1.38, lvl:0,
+    desc:'Soft moss remembers every rain. Generates shimmer on its own.' },
+  { key:'sacral', name:'Sacral · Creek',     color:'#e08a3c', base:70,   growth:1.5,  lvl:0,
+    desc:'Water finds the low way. Everything flows a little richer.' },
+  { key:'solar',  name:'Solar · Swarm',      color:'#e6c84f', base:160,  growth:1.42, lvl:0,
+    desc:'More fireflies gather at dusk.' },
+  { key:'heart',  name:'Heart · Ferns',      color:'#5da05f', base:400,  growth:1.45, lvl:0,
+    desc:'Ferns unfurl and join the web of living things.' },
+  { key:'throat', name:'Throat · Birdsong',  color:'#4f86c6', base:1000, growth:1.6,  lvl:0,
+    desc:'The grove learns to answer. Song chains carry further.' },
+  { key:'eye',    name:'Third Eye · Stars',  color:'#6b5b9a', base:2600, growth:1.7,  lvl:0,
+    desc:'The veil thins. Rare visitors find their way more often.' },
+  { key:'crown',  name:'Crown · Aurora',     color:'#a06bb0', base:7000, growth:1.8,  lvl:0,
+    desc:'Light moves through the web without being asked.' },
+];
+
+
+const CREATURES = [
+  { key:'firefly', glyph:'✦', name:'Firefly',  hint:'—',
+    note:'It glows because it can.', found:true },
+  { key:'moss',    glyph:'❃', name:'Moss',     hint:'something waits beneath the roots…',
+    note:'Older than the trees it climbs.' },
+  { key:'frog',    glyph:'◉', name:'Frog',     hint:'something listens near the water…',
+    note:'It arrived when the creek did. It sings after your exhale.' },
+  { key:'fern',    glyph:'❦', name:'Fern',     hint:'something green is coiled, waiting…',
+    note:'Unfurls in spirals, like a slow breath.' },
+  { key:'wren',    glyph:'❥', name:'Wren',     hint:'something small clears its throat…',
+    note:'First voice of the grove.' },
+  { key:'moth',    glyph:'✧', name:'Luna Moth',hint:'something pale crosses the dark…',
+    note:'It cannot be kept. It was never yours to keep.' },
+  { key:'owl',     glyph:'☉', name:'Owl',      hint:'something watches from the high branch…',
+    note:'It leaves a feather sometimes, where you will find it.' },
+];
+
+
+/* ------------------------------ AUDIO ------------------------------ */
+const AudioEngine = (() => {
+  let ready = false;
+  let reverb, chime, pad, breathNoise, breathFilter, padGain, pluck, low, birdSynth, cricketLoop, heart, tapNoise;
+  const PENTA = ['C4','D4','E4','G4','A4','C5','D5','E5','G5','A5'];
+  let lastTapSound = 0;
+  function tapGate(){
+    const n = Tone.now();
+    if (n - lastTapSound < 0.09) return false;
+    lastTapSound = n; return true;
+  }
+
+
+  async function init() {
+    if (ready) return;
+    await Tone.start();
+    reverb = new Tone.Reverb({ decay: 6, wet: 0.45 }).toDestination();
+    const limiter = new Tone.Limiter(-6).connect(reverb);
+
+
+    chime = new Tone.PolySynth({ voice: Tone.FMSynth, maxPolyphony: 64, options: {
+      harmonicity: 2.5, modulationIndex: 6,
+      envelope: { attack: 0.004, decay: 0.9, sustain: 0, release: 1.0 },
+      modulationEnvelope: { attack: 0.01, decay: 0.3, sustain: 0 },
+      volume: -16,
+    }}).connect(limiter);
+
+
+    pluck = new Tone.PolySynth({ voice: Tone.AMSynth, maxPolyphony: 48, options: {
+      envelope: { attack: 0.002, decay: 0.35, sustain: 0, release: 0.5 },
+      volume: -18,
+    }}).connect(limiter);
+
+
+    low = new Tone.PolySynth({ voice: Tone.Synth, maxPolyphony: 32, options: {
+      oscillator: { type: 'sine' },
+      envelope: { attack: 0.03, decay: 1.2, sustain: 0, release: 0.9 },
+      volume: -14,
+    }}).connect(limiter);
+
+
+    // inhale: filtered noise swell + rising sine
+    breathFilter = new Tone.Filter(300, 'lowpass').connect(limiter);
+    breathNoise = new Tone.Noise('pink').connect(breathFilter);
+    breathNoise.volume.value = -60;
+    breathNoise.start();
+    pad = new Tone.Oscillator(110, 'sine').connect(limiter);
+    padGain = pad.volume; pad.volume.value = -60; pad.start();
+
+
+    // crickets: tiny filtered noise pulses
+    const cricketNoise = new Tone.Noise('white');
+    const cricketFilt = new Tone.Filter(4200, 'bandpass', -24).connect(limiter);
+    const cricketEnv = new Tone.AmplitudeEnvelope({ attack:0.005, decay:0.05, sustain:0, release:0.02 });
+    cricketNoise.connect(cricketEnv); cricketEnv.connect(cricketFilt);
+    cricketNoise.volume.value = -30; cricketNoise.start();
+    cricketLoop = new Tone.Loop((t) => {
+      if (Math.random() < 0.55) cricketEnv.triggerAttackRelease(0.04, t);
+    }, 0.13).start(0);
+
+
+    heart = new Tone.MembraneSynth({
+      pitchDecay: 0.03, octaves: 1.6, volume: -18,
+      envelope: { attack: 0.001, decay: 0.22, sustain: 0 },
+    }).connect(limiter);
+
+
+    tapNoise = new Tone.NoiseSynth({
+      noise: { type: 'pink' },
+      envelope: { attack: 0.005, decay: 0.13, sustain: 0 },
+      volume: -22,
+    }).connect(limiter);
+
+
+    birdSynth = new Tone.Synth({
+      oscillator: { type: 'triangle' },
+      envelope: { attack: 0.01, decay: 0.15, sustain: 0.1, release: 0.2 },
+      portamento: 0.04, volume: -20,
+    }).connect(limiter);
+
+
+    Tone.Transport.start();
+    ready = true;
+  }
+
+
+  return {
+    init,
+    get ready(){ return ready; },
+    inhale(fill /*0..1+*/, over) {
+      if (!ready) return;
+      breathNoise.volume.rampTo(-34 + fill * 8, 0.1);
+      breathFilter.frequency.rampTo(300 + fill * 1400, 0.1);
+      pad.frequency.rampTo(110 + fill * 130 + (over ? Math.sin(performance.now()/60)*14 : 0), 0.08);
+      pad.volume.rampTo(-34 + fill * 6 + (over ? 4 : 0), 0.1);
+    },
+    inhaleStop() {
+      if (!ready) return;
+      breathNoise.volume.rampTo(-60, 0.25);
+      pad.volume.rampTo(-60, 0.3);
+    },
+    exhale(strength /*0..1*/, absorption, dur = 1.6 /*seconds*/) {
+      if (!ready) return;
+      const n = 3 + Math.floor(strength * 5 + absorption * 3);
+      const now = Tone.now();
+      const spread = Math.max(0.12, (dur * 0.85) / n);
+      for (let i = 0; i < n; i++) {
+        const note = PENTA[Math.min(PENTA.length - 1, Math.floor(Math.random()*3) + i)];
+        chime.triggerAttackRelease(note, 0.8, now + i * spread, 0.45 + strength * 0.35);
+      }
+      // the long falling breath under the chimes
+      breathNoise.volume.rampTo(-32 + strength * 4, 0.18);
+      breathFilter.frequency.rampTo(1500, 0.1);
+      breathNoise.volume.rampTo(-60, dur);
+      breathFilter.frequency.rampTo(220, dur);
+    },
+    cascade(step) { // web hop — rising
+      if (!ready) return;
+      const note = PENTA[Math.min(PENTA.length - 1, 2 + step)];
+      chime.triggerAttackRelease(note, 0.4, Tone.now(), 0.35);
+    },
+    tapNote() {
+      if (!ready || !tapGate()) return;
+      pluck.triggerAttackRelease(PENTA[Math.floor(Math.random()*5)+2], 0.3, Tone.now(), 0.5);
+    },
+    tapVariant(kind) {
+      if (!ready || !tapGate()) return;
+      const n = Tone.now();
+      if (kind === 'moss'){
+        low.triggerAttackRelease('C3', 0.25, n, 0.3);            // soft earthen thump
+      } else if (kind === 'creek'){
+        pluck.triggerAttackRelease('A5', 0.15, n, 0.5);          // water plink
+        pluck.triggerAttackRelease('E5', 0.2, n + 0.07, 0.35);
+        if (Math.random() < 0.25)                                 // sometimes the frog answers
+          setTimeout(()=> frogCroak(), 260);
+      } else if (kind === 'fern'){
+        tapNoise.triggerAttackRelease(0.12, n, 0.5);              // leaf rustle
+      } else {
+        pluck.triggerAttackRelease(PENTA[Math.floor(Math.random()*5)+2], 0.3, n, 0.5);
+      }
+    },
+    breakChord() {
+      if (!ready) return;
+      const now = Tone.now();
+      low.triggerAttackRelease(['C2','C#2','G2'], 1.2, now, 0.7);
+      breathNoise.volume.rampTo(-60, 0.1);
+      pad.volume.rampTo(-60, 0.1);
+    },
+    bird() {
+      if (!ready) return;
+      const now = Tone.now();
+      const seq = ['E5','G5','E5','C5'];
+      seq.forEach((n,i)=> birdSynth.triggerAttackRelease(n, 0.09, now + i*0.11));
+    },
+    croak() {
+      if (!ready) return;
+      const n = Tone.now();
+      low.triggerAttackRelease('E2', 0.12, n, 0.5);
+      low.triggerAttackRelease('G2', 0.1,  n + 0.14, 0.4);
+    },
+    hoot() {
+      if (!ready) return;
+      const n = Tone.now();
+      birdSynth.triggerAttackRelease('G3', 0.25, n, 0.7);
+      birdSynth.triggerAttackRelease('E3', 0.35, n + 0.32, 0.6);
+    },
+    heartbeat(strength = 0.4) {
+      if (!ready) return;
+      const n = Tone.now();
+      heart.triggerAttackRelease('C2', 0.1, n, strength);        // lub
+      heart.triggerAttackRelease('G1', 0.08, n + 0.14, strength * 0.7); // dub
+    },
+    departBell() {
+      if (!ready) return;
+      low.triggerAttackRelease('G2', 2.2, Tone.now(), 0.4);
+    },
+  };
+})();
+</script>
+<script>
+/* ------------------------------ SCENE ------------------------------ */
+const stage = document.getElementById('stage');
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+stage.appendChild(renderer.domElement);
+
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color('#0b1026');
+scene.fog = new THREE.FogExp2('#0b1026', 0.045);
+
+
+const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 200);
+camera.position.set(0, 3.1, 12.5);
+camera.lookAt(0, 2.2, 0);
+
+
+const amb = new THREE.AmbientLight('#33405f', 1.25); scene.add(amb);
+const moonLight = new THREE.DirectionalLight('#b8c7e0', 0.5);
+moonLight.position.set(-6, 12, -4); scene.add(moonLight);
+
+
+/* --- sprite texture helper (radial glow) --- */
+function glowTexture(inner, outer) {
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(32,32,2, 32,32,30);
+  grad.addColorStop(0, inner); grad.addColorStop(0.4, outer); grad.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = grad; g.fillRect(0,0,64,64);
+  const tex = new THREE.CanvasTexture(c); return tex;
+}
+const fireflyTex = glowTexture('rgba(255,240,180,1)', 'rgba(216,242,107,0.55)');
+const softTex    = glowTexture('rgba(200,215,255,0.9)', 'rgba(120,140,200,0.3)');
+
+
+/* --- ground --- */
+const ground = new THREE.Mesh(
+  new THREE.CircleGeometry(60, 40),
+  new THREE.MeshLambertMaterial({ color:'#0a1712' })
+);
+ground.rotation.x = -Math.PI/2; scene.add(ground);
+
+
+/* --- moon --- */
+const moon = new THREE.Mesh(
+  new THREE.CircleGeometry(1.6, 32),
+  new THREE.MeshBasicMaterial({ color:'#dfe8f5', fog:false })
+);
+moon.position.set(-7.5, 14, -34); scene.add(moon);
+const moonHalo = new THREE.Sprite(new THREE.SpriteMaterial({ map:softTex, transparent:true, opacity:0.5, fog:false }));
+moonHalo.scale.set(9,9,1); moonHalo.position.copy(moon.position); scene.add(moonHalo);
+
+
+/* --- tree silhouettes: rings of cones/trunks --- */
+const treeMat = new THREE.MeshLambertMaterial({ color:'#0d2018' });
+const trunkMat = new THREE.MeshLambertMaterial({ color:'#0a141d' });
+function tree(x, z, s) {
+  const g = new THREE.Group();
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.12*s, 0.2*s, 2.4*s, 6), trunkMat);
+  trunk.position.y = 1.2*s; g.add(trunk);
+  for (let i = 0; i < 3; i++) {
+    const cone = new THREE.Mesh(new THREE.ConeGeometry((1.5 - i*0.35)*s, 2.1*s, 7), treeMat);
+    cone.position.y = (2.2 + i*1.15)*s; g.add(cone);
+  }
+  g.position.set(x, 0, z); scene.add(g); return g;
+}
+const rng = (a,b)=> a + Math.random()*(b-a);
+for (let i=0;i<26;i++){
+  const ang = rng(0, Math.PI*2), r = rng(9, 26);
+  const x = Math.sin(ang)*r, z = -Math.abs(Math.cos(ang))*r - 3;
+  tree(x, z, rng(0.7, 1.7));
+}
+tree(-6.5, -5, 1.3); tree(6.8, -6, 1.5); tree(-8.5, -9, 1.8); tree(8.9, -10, 1.2);
+
+
+/* --- stars (bloom with third eye + absorption) --- */
+const starGeo = new THREE.BufferGeometry();
+const starN = 260, starPos = new Float32Array(starN*3);
+for (let i=0;i<starN;i++){
+  starPos[i*3] = rng(-50,50); starPos[i*3+1] = rng(8,40); starPos[i*3+2] = rng(-45,-20);
+}
+starGeo.setAttribute('position', new THREE.BufferAttribute(starPos,3));
+const starMat = new THREE.PointsMaterial({ color:'#b8c7e0', size:0.16, transparent:true, opacity:0.35, fog:false });
+scene.add(new THREE.Points(starGeo, starMat));
+
+
+/* --- the seated figure --- */
+const figure = new THREE.Group();
+figure.userData.slump = 0;
+const figMat = new THREE.MeshLambertMaterial({ color:'#0c1327', emissive:'#070d1e' });
+const torso = new THREE.Mesh(new THREE.SphereGeometry(0.62, 18, 14), figMat);
+torso.scale.set(1, 1.25, 0.7); torso.position.y = 1.15; figure.add(torso);
+const head = new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 12), figMat);
+head.position.y = 2.15; figure.add(head);
+const legs = new THREE.Mesh(new THREE.SphereGeometry(0.72, 16, 12), figMat);
+legs.scale.set(1.25, 0.42, 0.9); legs.position.y = 0.32; figure.add(legs);
+/* moonlit backlight halo — the silhouette reads against the dark */
+const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map:softTex, transparent:true, opacity:0.55, depthWrite:false }));
+halo.scale.set(4.8, 5.4, 1); halo.position.set(0, 1.4, -0.7); figure.add(halo);
+/* soft pool of light beneath the sitter */
+const seatGlow = new THREE.Mesh(new THREE.CircleGeometry(1.7, 24),
+  new THREE.MeshBasicMaterial({ color:'#24334f', transparent:true, opacity:0.55 }));
+seatGlow.scale.setScalar(1.3);
+seatGlow.rotation.x = -Math.PI/2; seatGlow.position.set(0, 0.03, 2.5); scene.add(seatGlow);
+const chestGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map:fireflyTex, transparent:true, opacity:0.0, depthWrite:false }));
+chestGlow.position.set(0, 1.35, 0.5); figure.add(chestGlow);
+const FIG_SCALE = 1.45;
+figure.scale.setScalar(FIG_SCALE);
+figure.position.set(0, 0, 2.5); scene.add(figure);
+const BREATH_CENTER = new THREE.Vector3(0, 1.95, 3.2);
+
+
+/* --- fireflies --- */
+const FF_BASE = 34;
+let fireflies = [];
+const ffGeo = new THREE.BufferGeometry();
+let ffPositions = new Float32Array(0);
+const ffMat = new THREE.PointsMaterial({
+  map: fireflyTex, size: 0.42, transparent: true, depthWrite: false,
+  blending: THREE.AdditiveBlending, color: '#fff2c0', sizeAttenuation: true,
+});
+const ffPoints = new THREE.Points(ffGeo, ffMat); scene.add(ffPoints);
+
+
+function spawnFireflies(n) {
+  for (let i=0;i<n;i++) {
+    fireflies.push({
+      p: new THREE.Vector3(rng(-7,7), rng(0.4,5.5), rng(-6,6)),
+      v: new THREE.Vector3(rng(-.1,.1), rng(-.05,.05), rng(-.1,.1)),
+      phase: rng(0, Math.PI*2), scatter: 0,
+    });
+  }
+  ffPositions = new Float32Array(fireflies.length*3);
+  ffGeo.setAttribute('position', new THREE.BufferAttribute(ffPositions, 3));
+}
+spawnFireflies(FF_BASE);
+
+
+/* --- pulse rings --- */
+const rings = [];
+const ringMat = (color) => new THREE.MeshBasicMaterial({ color, transparent:true, opacity:0.7, side:THREE.DoubleSide });
+function emitRing(strength, dur = 1.2, pos = null, color = '#d8f26b') {
+  const m = new THREE.Mesh(new THREE.RingGeometry(0.1, 0.16, 48), ringMat(color));
+  m.rotation.x = -Math.PI/2;
+  if (pos) m.position.set(pos.x, 0.06, pos.z); else m.position.set(0, 0.06, 2.5);
+  m.userData = { t:0, strength, dur };
+  scene.add(m); rings.push(m);
+}
+/* colored motes that ride the exhale outward — one per contributing chakra */
+const radialMotes = [];
+function emitRadialMote(color, dur) {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: softTex, color, transparent:true, opacity:0.95,
+    depthWrite:false, blending:THREE.AdditiveBlending }));
+  s.scale.set(0.8,0.8,1);
+  const ang = rng(0, Math.PI*2);
+  s.position.set(0, 0.6, 2.5);
+  s.userData = { t:0, dur, dir:new THREE.Vector3(Math.sin(ang), 0.12, Math.cos(ang)*0.6) };
+  scene.add(s); radialMotes.push(s);
+}
+
+
+/* --- web of living things --- */
+const webNodes = [];  // {pos:Vector3, kind}
+let webLines = null;
+const webMat = new THREE.LineBasicMaterial({ color:'#7fd4a0', transparent:true, opacity:0.0 });
+function addWebNode(pos, kind) {
+  webNodes.push({ pos: pos.clone(), kind });
+  rebuildWeb();
+}
+function rebuildWeb() {
+  if (webLines) { scene.remove(webLines); webLines.geometry.dispose(); }
+  if (webNodes.length < 1) return;
+  const pts = [];
+  const all = [{pos: BREATH_CENTER.clone().setY(0.9)}].concat(webNodes);
+  for (let i=1;i<all.length;i++){
+    // connect each node to its nearest earlier node — organic mycelial look
+    let best = 0, bd = 1e9;
+    for (let j=0;j<i;j++){
+      const d = all[i].pos.distanceTo(all[j].pos);
+      if (d < bd){ bd = d; best = j; }
+    }
+    pts.push(all[i].pos.clone().setY(0.15), all[best].pos.clone().setY(0.15));
+  }
+  const g = new THREE.BufferGeometry().setFromPoints(pts);
+  webLines = new THREE.LineSegments(g, webMat);
+  scene.add(webLines);
+}
+/* pulses traveling the web */
+const webPulses = [];
+function emitWebPulse() {
+  if (webNodes.length === 0) return;
+  let step = 0;
+  const visit = (idx, delay) => {
+    setTimeout(() => {
+      const node = webNodes[idx]; if (!node) return;
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map:fireflyTex, transparent:true, opacity:0.9, depthWrite:false, blending:THREE.AdditiveBlending }));
+      s.scale.set(0.9,0.9,1); s.position.copy(node.pos).setY(0.35);
+      s.userData = { life: 0 };
+      scene.add(s); webPulses.push(s);
+      if (step < 12) AudioEngine.cascade(step);   // large webs stay musical, not clogged
+      gainShimmer(1 + step, node.pos);  // cascade bonus grows per hop
+      step++;
+    }, delay);
+  };
+  webNodes.forEach((n, i) => visit(i, 240 + i * 190));
+}
+
+
+/* everything planted must be seen: half-width of the visible frame at depth z */
+function visibleHalfWidthAtZ(z){
+  const dist = camera.position.z - z;
+  return Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * dist * camera.aspect;
+}
+
+
+/* --- moss patches / ferns / creek (chakra visuals) --- */
+const grown = new THREE.Group(); scene.add(grown);
+const mossPatches = [], fernGroups = [];
+const tapTargets = [];  // meshes the fingers can touch
+function growMoss() {
+  const m = new THREE.Mesh(new THREE.CircleGeometry(rng(0.5,0.9), 10),
+    new THREE.MeshLambertMaterial({ color:'#1d3a24' }));
+  m.rotation.x = -Math.PI/2;
+  const mz = rng(-3, 6);
+  let mx = rng(-1, 1) * visibleHalfWidthAtZ(mz) * 0.8;
+  if (Math.abs(mx) < 1.5 && mz > 0.5) mx = Math.sign(mx || 1) * rng(1.5, 2.2); // not under the sitter
+  const p = new THREE.Vector3(mx, 0.02, mz);
+  m.position.copy(p); grown.add(m);
+  m.userData.kind = 'moss';
+  mossPatches.push(m); tapTargets.push(m);
+  addWebNode(p, 'moss');
+  discover('moss');
+}
+let creek = null, creekPoints = [];
+function growCreek() {
+  if (creek) { creek.material.opacity = Math.min(0.85, creek.material.opacity + 0.1); return; }
+  /* winding ribbon strip built directly in world XZ — no rotations to degenerate */
+  const way = [];
+  for (let i = 0; i <= 14; i++){
+    const wz = 8 - i * (24 / 14);
+    way.push(new THREE.Vector3(
+      -visibleHalfWidthAtZ(wz) * 0.72 + Math.sin(i * 0.72) * 0.5,
+      0,
+      wz
+    ));
+  }
+  const curve = new THREE.CatmullRomCurve3(way);
+  creekPoints = [0.25, 0.45, 0.65].map(u => curve.getPoint(u).clone().setY(0.15));
+  const SEG = 60;
+  const pos = new Float32Array((SEG + 1) * 2 * 3);
+  const idx = [];
+  for (let i = 0; i <= SEG; i++){
+    const u = i / SEG;
+    const pt = curve.getPoint(u), tg = curve.getTangent(u);
+    const nx = -tg.z, nz = tg.x;                       // perpendicular in the ground plane
+    const w = 0.75 * (0.72 + 0.28 * Math.sin(u * 9));  // gentle width variation
+    pos[i*6]   = pt.x + nx*w; pos[i*6+1] = 0.04; pos[i*6+2] = pt.z + nz*w;
+    pos[i*6+3] = pt.x - nx*w; pos[i*6+4] = 0.04; pos[i*6+5] = pt.z - nz*w;
+    if (i < SEG){
+      const a = i*2, b = i*2+1, c = i*2+2, d = i*2+3;
+      idx.push(a, b, c, b, d, c);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  creek = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+    color:'#2a5a80', transparent:true, opacity:0.6, side:THREE.DoubleSide, depthWrite:false }));
+  creek.userData.kind = 'creek';
+  scene.add(creek); tapTargets.push(creek);
+  discover('frog');
+  buildFrog();
+  moment('a creek murmurs at the grove edge');
+}
+function growFern() {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshLambertMaterial({ color:'#2c5a35' });
+  for (let i=0;i<5;i++){
+    const blade = new THREE.Mesh(new THREE.ConeGeometry(0.06, rng(0.7,1.2), 5), mat);
+    blade.position.y = blade.geometry.parameters.height/2;
+    blade.rotation.z = rng(-0.7,0.7); blade.rotation.x = rng(-0.4,0.1);
+    g.add(blade);
+  }
+  const fz = rng(-4, 5.5);
+  let fx = rng(-1, 1) * visibleHalfWidthAtZ(fz) * 0.8;
+  if (Math.abs(fx) < 1.5 && fz > 0.5) fx = Math.sign(fx || 1) * rng(1.5, 2.2);
+  const p = new THREE.Vector3(fx, 0, fz);
+  g.position.copy(p); grown.add(g);
+  g.userData.kind = 'fern';
+  fernGroups.push(g); tapTargets.push(g);
+  addWebNode(p, 'fern');
+  discover('fern');
+}
+let aurora = null;
+function growAurora() {
+  if (aurora) return;
+  aurora = new THREE.Mesh(new THREE.PlaneGeometry(46, 7, 24, 1),
+    new THREE.MeshBasicMaterial({ color:'#7fd4a0', transparent:true, opacity:0.12, side:THREE.DoubleSide, fog:false }));
+  aurora.position.set(0, 22, -38); scene.add(aurora);
+  moment('light moves along the sky, unasked');
+}
+
+
+/* --- creatures: the grove's visible citizens --- */
+const creatures = { frog:null, wren:null, owl:null };
+const cre = { frogHop:null, nextHop:0, croak:0, nextSong:0, sing:0,
+              nextBlink:0, blinkUntil:0, nextTurn:0, owlRot:0, nextHoot:0 };
+
+
+function buildFrog(){
+  if (creatures.frog || !creekPoints.length) return;
+  const g = new THREE.Group();
+  const skin = new THREE.MeshLambertMaterial({ color:'#2f5238' });
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), skin);
+  body.scale.set(1.15, 0.8, 1.3); body.position.y = 0.16; g.add(body);
+  const eyeMat = new THREE.MeshBasicMaterial({ color:'#e8f2d8' });
+  [-0.09, 0.09].forEach(x => {
+    const e = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), eyeMat);
+    e.position.set(x, 0.33, 0.16); g.add(e);
+  });
+  const home = creekPoints[0].clone(); home.x += 0.7; home.y = 0;
+  g.position.copy(home);
+  g.userData = { kind:'frog', home };
+  scene.add(g); tapTargets.push(g);
+  creatures.frog = g;
+  cre.nextHop = performance.now() + 5000;
+}
+function buildWren(){
+  if (creatures.wren) return;
+  const g = new THREE.Group();
+  const feathers = new THREE.MeshLambertMaterial({ color:'#5a4a3a' });
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), feathers);
+  body.scale.set(1, 0.95, 1.35); g.add(body);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), feathers);
+  head.position.set(0, 0.12, 0.12); g.add(head);
+  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.09, 6),
+    new THREE.MeshLambertMaterial({ color:'#c9a15a' }));
+  beak.rotation.x = Math.PI/2; beak.position.set(0, 0.12, 0.24); g.add(beak);
+  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.2, 6), feathers);
+  tail.rotation.x = -Math.PI/2 - 0.5; tail.position.set(0, 0.05, -0.2); g.add(tail);
+  const branch = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 1.4, 6), trunkMat);
+  branch.rotation.z = Math.PI/2 - 0.15; branch.position.set(4.1, 3.05, -5.4);
+  scene.add(branch);
+  g.position.set(3.55, 3.22, -5.4);
+  g.rotation.y = -0.7;
+  g.userData = { kind:'wren', perchY: 3.22 };
+  scene.add(g); tapTargets.push(g);
+  creatures.wren = g;
+  cre.nextSong = performance.now() + 8000;
+}
+function buildOwl(){
+  if (creatures.owl) return;
+  const g = new THREE.Group();
+  const feathers = new THREE.MeshLambertMaterial({ color:'#3a3348' });
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 10), feathers);
+  body.scale.set(1, 1.3, 0.9); g.add(body);
+  const head = new THREE.Group();
+  head.add(new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), feathers));
+  [-0.12, 0.12].forEach(x => {
+    const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.14, 5), feathers);
+    tuft.position.set(x, 0.2, 0); head.add(tuft);
+  });
+  const eyeMat = new THREE.MeshBasicMaterial({ color:'#ffd97a', fog:false });
+  const eyes = [];
+  [-0.08, 0.08].forEach(x => {
+    const e = new THREE.Mesh(new THREE.CircleGeometry(0.045, 10), eyeMat);
+    e.position.set(x, 0.03, 0.185); head.add(e); eyes.push(e);
+  });
+  head.position.set(0, 0.42, 0.02); g.add(head);
+  const branch = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 1.8, 6), trunkMat);
+  branch.rotation.z = Math.PI/2 + 0.12; branch.position.set(-4.6, 4.35, -8.4);
+  scene.add(branch);
+  g.position.set(-4.05, 4.75, -8.4);
+  g.rotation.y = 0.55;
+  g.userData = { kind:'owl', head, eyes };
+  scene.add(g); tapTargets.push(g);
+  creatures.owl = g;
+  const bnow = performance.now();
+  cre.nextBlink = bnow + 3000; cre.nextTurn = bnow + 5000; cre.nextHoot = bnow + 20000;
+}
+function frogCroak(){
+  if (!creatures.frog) return;
+  AudioEngine.croak();
+  cre.croak = 1;
+}
+function wrenSing(){
+  if (!creatures.wren) return;
+  AudioEngine.bird();
+  cre.sing = 1;
+  for (let i = 0; i < 2; i++)
+    setTimeout(()=> glowAt(creatures.wren.position, CHAKRAS[4].color), i * 200);
+}
+function owlHoot(){
+  if (!creatures.owl) return;
+  AudioEngine.hoot();
+  glowAt(creatures.owl.position, CHAKRAS[5].color);
+}
+function creatureTick(now, dt, t){
+  const f = creatures.frog;
+  if (f){
+    if (!cre.frogHop && now > cre.nextHop){
+      const to = f.userData.home.clone().add(new THREE.Vector3(rng(-0.9,0.9), 0, rng(-0.9,0.9)));
+      cre.frogHop = { from: f.position.clone().setY(0), to, t:0, dur:0.55 };
+      cre.nextHop = now + rng(6000, 15000);
+    }
+    if (cre.frogHop){
+      const h = cre.frogHop; h.t += dt;
+      const k = Math.min(1, h.t / h.dur);
+      f.position.lerpVectors(h.from, h.to, k);
+      f.position.y = Math.sin(k * Math.PI) * 0.4;
+      f.rotation.y = Math.atan2(h.to.x - h.from.x, h.to.z - h.from.z);
+      if (k >= 1){ f.position.y = 0; cre.frogHop = null; }
+    }
+    cre.croak = Math.max(0, cre.croak - dt * 3);
+    f.scale.y = 1 + cre.croak * 0.35;   // the throat swells with the call
+  }
+  const wr = creatures.wren;
+  if (wr){
+    if (now > cre.nextSong){ wrenSing(); cre.nextSong = now + rng(22000, 45000); }
+    cre.sing = Math.max(0, cre.sing - dt * 2);
+    wr.position.y = wr.userData.perchY + cre.sing * Math.abs(Math.sin(t * 18)) * 0.12;
+    wr.rotation.z = cre.sing * Math.sin(t * 14) * 0.15;
+  }
+  const o = creatures.owl;
+  if (o){
+    if (now > cre.nextBlink){ cre.blinkUntil = now + 140; cre.nextBlink = now + rng(4500, 9000); }
+    const blink = now < cre.blinkUntil ? 0.12 : 1;
+    o.userData.eyes.forEach(e => e.scale.y = blink);
+    if (now > cre.nextTurn){ cre.owlRot = rng(-0.5, 0.5); cre.nextTurn = now + rng(7000, 16000); }
+    o.userData.head.rotation.y += (cre.owlRot - o.userData.head.rotation.y) * dt * 2.5;
+    if (now > cre.nextHoot){ owlHoot(); cre.nextHoot = now + rng(35000, 70000); }
+  }
+}
+
+
+/* --- luna moth (transient — can never be kept) --- */
+function trySpawnMoth(now) {
+  if (S.mothActive) return;
+  const eyeLvl = CHAKRAS[5].lvl;
+  const interval = Math.max(45, 140 - eyeLvl * 18) * 1000;
+  if (now - S.lastMoth < interval) return;
+  if (Math.random() < 0.006) {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map:softTex, color:'#cdf5e0', transparent:true, opacity:0.95, depthWrite:false, blending:THREE.AdditiveBlending }));
+    s.scale.set(1.4,1.4,1);
+    const fromLeft = Math.random() < 0.5;
+    s.position.set(fromLeft ? -10 : 10, rng(2.5,5), rng(-1,3));
+    s.userData = { vx: (fromLeft?1:-1) * rng(0.9,1.3), t:0 };
+    scene.add(s); S.mothActive = s; S.lastMoth = now;
+    discover('moth');
+    moment('something pale crosses the dark');
+  }
+}
+</script>
+<script>
+/* --------------------------- GAME LOGIC ---------------------------- */
+const $ = id => document.getElementById(id);
+const shimmerVal = $('shimmerVal');
+
+
+function fmt(n){
+  if (n < 1000) return Math.floor(n).toString();
+  if (n < 1e6) return (n/1e3).toFixed(1).replace(/\.0$/,'') + 'k';
+  return (n/1e6).toFixed(2) + 'm';
+}
+function absorbMult(){ return 1 + S.absorption * 1.5; }
+function breathMult(){ let m = 1; CHAKRAS.forEach(c => m += c.lvl * 0.12); return m; }
+function creekMult(){ return Math.pow(1.25, CHAKRAS[1].lvl); }
+function globalMult(){ return absorbMult() * creekMult(); }
+
+
+/* floating gain motes */
+const motes = [];
+function gainShimmer(amount, at) {
+  const v = amount * globalMult();
+  S.shimmer += v;
+  shimmerVal.textContent = fmt(S.shimmer);
+  if (at) {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map:fireflyTex, transparent:true, opacity:0.9, depthWrite:false, blending:THREE.AdditiveBlending }));
+    s.scale.set(0.5,0.5,1); s.position.copy(at);
+    s.userData = { life:0 };
+    scene.add(s); motes.push(s);
+  }
+  refreshChakraUI();
+}
+
+
+/* pre-multiplied stream (used by the exhale payout, mult frozen at release) */
+function gainShimmerRaw(v){
+  S.shimmer += v;
+  shimmerVal.textContent = fmt(S.shimmer);
+}
+
+
+/* passive generation */
+function passivePerSecond(){
+  let g = 0;
+  g += CHAKRAS[0].lvl * 0.5;         // moss
+  g += CHAKRAS[3].lvl * 2.0;         // ferns
+  return g * globalMult();
+}
+
+
+/* discovery + journal */
+function discover(key){
+  if (S.discovered[key]) return;
+  S.discovered[key] = true;
+  const c = CREATURES.find(c=>c.key===key);
+  if (c) moment(`the journal remembers: ${c.name.toLowerCase()}`);
+  renderJournal();
+}
+S.discovered.firefly = true;
+
+
+function renderJournal(){
+  const list = $('jList'); list.innerHTML = '';
+  CREATURES.forEach(c => {
+    const known = !!S.discovered[c.key];
+    const div = document.createElement('div');
+    div.className = 'jEntry' + (known ? '' : ' unknown');
+    div.innerHTML = `<div class="glyph">${c.glyph}</div>
+      <div><div class="name">${known ? c.name : '. . .'}</div>
+      <div class="note">${known ? c.note : c.hint}</div></div>`;
+    list.appendChild(div);
+  });
+}
+renderJournal();
+
+
+/* moments — always stated as what IS */
+let momentTimer = null;
+function moment(text){
+  const el = $('moment');
+  el.textContent = text; el.classList.add('show');
+  clearTimeout(momentTimer);
+  momentTimer = setTimeout(()=> el.classList.remove('show'), 4200);
+}
+
+
+/* ----------------------------- CHAKRAS ----------------------------- */
+const chakraEls = [];
+const chakraWrap = $('chakras');
+CHAKRAS.forEach((ch, i) => {
+  const el = document.createElement('div');
+  el.className = 'chakra locked';
+  el.style.color = ch.color;
+  el.innerHTML = `<div class="core" style="background:${ch.color}; box-shadow:0 0 8px ${ch.color}55"></div>`;
+  el.addEventListener('pointerdown', (e)=>{
+    e.stopPropagation();
+    /* one press, always: awaken it, deepen it, or hear why not yet */
+    if (!chakraUnlocked(i)){
+      costWhisper(el, 'still sleeping', 'rgba(184,199,224,.85)');
+    } else if (S.shimmer >= chakraCost(i)){
+      buyChakra(i);
+    } else {
+      costWhisper(el, fmt(chakraCost(i)) + ' shimmer', ch.color);
+      /* the bar rescales to this wish and shows, in this color, how far remains */
+      barPreview = { cost: chakraCost(i), color: ch.color, until: performance.now() + 2600 };
+    }
+  });
+  chakraWrap.appendChild(el);
+  chakraEls.push(el);
+});
+/* local-space anchors on the body, root ascending to crown */
+const SPINE = [
+  [0, 0.30, 0.62],  // root — base of the seat
+  [0, 0.64, 0.64],  // sacral — low belly
+  [0, 0.98, 0.64],  // solar plexus
+  [0, 1.35, 0.58],  // heart
+  [0, 1.76, 0.44],  // throat
+  [0, 2.15, 0.30],  // third eye — brow
+  [0, 2.58, 0.00],  // crown — above the head
+];
+const _spineV = new THREE.Vector3();
+function chakraCost(i){ const c = CHAKRAS[i]; return Math.ceil(c.base * Math.pow(c.growth, c.lvl)); }
+function chakraUnlocked(i){ return i === 0 || CHAKRAS[i-1].lvl > 0; }
+function refreshChakraUI(){
+  CHAKRAS.forEach((ch, i) => {
+    const el = chakraEls[i];
+    const unlocked = chakraUnlocked(i);
+    el.classList.toggle('locked', !unlocked);
+    el.classList.toggle('owned', ch.lvl > 0);
+    el.classList.toggle('afford', unlocked && S.shimmer >= chakraCost(i));
+    const core = el.querySelector('.core');
+    const d = 11 + Math.min(ch.lvl, 6) * 1.5;      // the core swells with depth
+    core.style.width = core.style.height = d + 'px';
+    if (ch.lvl > 0){
+      const alphas = ['55','40','30','22'];
+      let sh = `0 0 ${8 + ch.lvl * 3}px ${ch.color}`;
+      for (let r = 0; r < Math.min(ch.lvl - 1, 4); r++)   // one ring of light per deepening
+        sh += `, 0 0 0 ${4 + r * 3.5}px ${ch.color}${alphas[r]}`;
+      core.style.boxShadow = sh;
+    } else {
+      core.style.boxShadow = `0 0 8px ${ch.color}55`;
+    }
+  });
+  if (typeof updateAwakenBtn === 'function') updateAwakenBtn();
+}
+function costWhisper(el, text, color){
+  const r = el.getBoundingClientRect();
+  const d = document.createElement('div');
+  d.className = 'costWhisper';
+  d.textContent = text;
+  d.style.color = color;
+  d.style.left = (r.right + 10) + 'px';
+  d.style.top = (r.top + 4) + 'px';
+  if (r.right + 120 > window.innerWidth){ d.style.left = 'auto'; d.style.right = (window.innerWidth - r.left + 10) + 'px'; }
+  document.body.appendChild(d);
+  d.animate([
+    { opacity: 0, transform: 'translateY(4px)' },
+    { opacity: 1, transform: 'translateY(0)', offset: 0.2 },
+    { opacity: 1, transform: 'translateY(-2px)', offset: 0.7 },
+    { opacity: 0, transform: 'translateY(-8px)' },
+  ], { duration: 1400, easing: 'ease-out', fill: 'forwards' }).onfinish = () => d.remove();
+}
+const awakenTextEl = $('awakenText');
+function updateAwakenBtn(){
+  const i = frontierIndex();
+  const can = S.shimmer >= chakraCost(i);
+  chakraEls.forEach((el, k)=> el.classList.toggle('flourish', can && k === i));
+  awakenTextEl.classList.toggle('show', can);
+  if (can){
+    const nm = CHAKRAS[i].name.split(' ·')[0].toLowerCase();
+    awakenTextEl.textContent = (CHAKRAS[i].lvl === 0 ? 'awaken the ' : 'deepen the ') + nm;
+    awakenTextEl.style.color = CHAKRAS[i].color;
+  }
+}
+function buyChakra(i){
+  const cost = chakraCost(i);
+  if (S.shimmer < cost) return;
+  S.shimmer -= cost; CHAKRAS[i].lvl++;
+  shimmerVal.textContent = fmt(S.shimmer);
+  applyChakra(i);
+  /* the vessel pours its color down into the body */
+  _spineV.set(SPINE[i][0], SPINE[i][1], SPINE[i][2]);
+  figure.localToWorld(_spineV);
+  streamFromBar(_spineV, CHAKRAS[i].color);
+  refreshChakraUI();
+}
+function applyChakra(i){
+  const k = CHAKRAS[i].key;
+  if (k==='root')  growMoss();
+  if (k==='sacral')growCreek();
+  if (k==='solar') spawnFireflies(12);
+  if (k==='heart') growFern();
+  if (k==='throat'){ discover('wren'); buildWren(); wrenSing(); moment('a small voice tries the morning, early'); }
+  if (k==='eye')  { starMat.opacity = Math.min(0.9, 0.35 + CHAKRAS[5].lvl*0.15); discover('owl'); buildOwl(); }
+  if (k==='crown'){ growAurora(); }
+}
+
+
+/* ----------------------------- JOURNAL ----------------------------- */
+$('journalBtn').addEventListener('pointerdown', (e)=>{ e.stopPropagation(); $('journal').classList.add('open'); });
+/* any touch, anywhere, returns to the now */
+$('journal').addEventListener('pointerdown', (e)=>{
+  e.stopPropagation();
+  $('journal').classList.remove('open');
+  AudioEngine.exhale(0.3, S.absorption); // the release gesture: a long exhale, to return
+});
+
+
+/* ------------------------- VESSEL + SLOSH -------------------------- */
+const vesselEl = $('vessel');
+const vesselSvg = vesselEl.querySelector('svg');
+const liquidG  = document.getElementById('liquid');
+const liqRect  = document.getElementById('liqRect');
+const ghostRect = document.getElementById('ghostRect');
+let vFillNow = 0;
+let barPreview = null;   // { cost, color, until } — set when a too-costly orb is pressed
+
+
+/* ---- attribution streams: colored light flows from its source to the bar ---- */
+function worldToScreen(worldPos){
+  const v = worldPos.clone().project(camera);
+  return { x:(v.x*0.5+0.5)*window.innerWidth, y:(-v.y*0.5+0.5)*window.innerHeight };
+}
+function streamToBar(worldPos, color, delay = 0){
+  const from = worldToScreen(worldPos);
+  if (from.y < 0 || from.y > window.innerHeight) return;
+  from.x = Math.max(10, Math.min(window.innerWidth - 10, from.x));
+  const rect = vesselEl.getBoundingClientRect();
+  const to = { x: rect.left + rect.width * Math.min(1, vFillNow), y: rect.top + rect.height/2 };
+  const el = document.createElement('div');
+  el.style.cssText = `position:fixed; left:0; top:0; width:9px; height:9px; border-radius:50%;
+    pointer-events:none; z-index:8; background:radial-gradient(circle, #fff 0%, ${color} 45%, transparent 72%);
+    transform:translate(${from.x}px,${from.y}px);`;
+  document.body.appendChild(el);
+  // curved flight: a sideways drift as the light settles down into the bar
+  const midX = (from.x + to.x)/2 + (Math.random()-0.5)*70;
+  const midY = from.y + (to.y - from.y) * 0.45;
+  el.animate([
+    { transform:`translate(${from.x}px,${from.y}px) scale(1)`,   opacity:0.95 },
+    { transform:`translate(${midX}px,${midY}px) scale(0.85)`,    opacity:0.9  },
+    { transform:`translate(${to.x}px,${to.y}px) scale(0.4)`,     opacity:0    },
+  ], { duration: 950 + Math.random()*250, delay, easing:'cubic-bezier(.4,.1,.6,1)', fill:'forwards' })
+    .onfinish = () => el.remove();
+}
+const slosh = { a:0, v:0, target:0, sensor:false, asked:false };
+function sloshImpulse(deg){ slosh.v += deg; }
+function requestMotion(){
+  if (slosh.asked) return; slosh.asked = true;
+  try {
+    if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission){
+      // iOS: must be inside a user gesture
+      DeviceOrientationEvent.requestPermission()
+        .then(state => { if (state === 'granted') attachOrientation(); })
+        .catch(()=>{ /* preview iframes often deny — the vessel sways on its own */ });
+    } else {
+      attachOrientation();
+    }
+  } catch(e){}
+}
+function attachOrientation(){
+  window.addEventListener('deviceorientation', (e)=>{
+    if (e.gamma == null) return;
+    slosh.sensor = true;
+    slosh.target = Math.max(-24, Math.min(24, -e.gamma * 0.8));
+  });
+}
+function frontierIndex(){
+  // the next chakra not yet awakened; once all seven live, the cheapest deepening
+  for (let i = 0; i < CHAKRAS.length; i++){
+    if (chakraUnlocked(i) && CHAKRAS[i].lvl === 0) return i;
+  }
+  let bi = 0, bc = Infinity;
+  CHAKRAS.forEach((c,i)=>{ const cost = chakraCost(i); if (cost < bc){ bc = cost; bi = i; } });
+  return bi;
+}
+function nextAwakeningCost(){ return chakraCost(frontierIndex()); }
+function streamFromBar(worldPos, color){
+  const to = worldToScreen(worldPos);
+  const rect = vesselEl.getBoundingClientRect();
+  const from = { x: rect.left + rect.width * Math.min(1, vFillNow), y: rect.top + rect.height/2 };
+  const el = document.createElement('div');
+  el.style.cssText = `position:fixed; left:0; top:0; width:11px; height:11px; border-radius:50%;
+    pointer-events:none; z-index:8; background:radial-gradient(circle, #fff 0%, ${color} 45%, transparent 72%);
+    transform:translate(${from.x}px,${from.y}px);`;
+  document.body.appendChild(el);
+  el.animate([
+    { transform:`translate(${from.x}px,${from.y}px) scale(0.5)`, opacity:0.95 },
+    { transform:`translate(${to.x}px,${to.y}px) scale(1.3)`,     opacity:0    },
+  ], { duration: 850, easing:'cubic-bezier(.3,.1,.5,1)', fill:'forwards' })
+    .onfinish = () => el.remove();
+}
+
+
+/* --------------------- CHAKRA ROLL-CALL (exhale) -------------------- */
+const flash = { creek:0, stars:0, aurora:0, swarm:0 };
+const CREEK_BLUE = new THREE.Color('#20415f'), CREEK_GOLD = new THREE.Color('#e08a3c');
+function glowAt(pos, color){
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: softTex, color, transparent:true, opacity:0.85,
+    depthWrite:false, blending:THREE.AdditiveBlending }));
+  s.scale.set(1.3, 1.3, 1);
+  s.position.copy(pos); s.position.y += 0.3;
+  s.userData = { life:0 };
+  scene.add(s); motes.push(s);
+}
+function orbBurst(el, color){
+  const r = el.getBoundingClientRect();
+  const cx = r.left + r.width/2, cy = r.top + r.height/2;
+  /* two expanding rings of the chakra's color */
+  for (let n = 0; n < 2; n++){
+    const d = document.createElement('div');
+    d.style.cssText = `position:fixed; left:${cx}px; top:${cy}px; width:30px; height:30px;
+      margin:-15px 0 0 -15px; border-radius:50%; pointer-events:none; z-index:9;
+      border:2px solid ${color}; box-shadow:0 0 12px ${color};`;
+    document.body.appendChild(d);
+    d.animate([
+      { transform:'scale(0.5)', opacity:0.95 },
+      { transform:`scale(${2.8 + n*1.5})`, opacity:0 },
+    ], { duration: 950 + n*250, delay: n*140, easing:'cubic-bezier(.2,.6,.4,1)', fill:'forwards' })
+      .onfinish = () => d.remove();
+  }
+  /* white-hot core flash at the moment the breath passes through */
+  const c = document.createElement('div');
+  c.style.cssText = `position:fixed; left:${cx}px; top:${cy}px; width:20px; height:20px;
+    margin:-10px 0 0 -10px; border-radius:50%; pointer-events:none; z-index:9;
+    background:radial-gradient(circle, #fff 0%, ${color} 55%, transparent 78%);`;
+  document.body.appendChild(c);
+  c.animate([
+    { transform:'scale(1)',   opacity:1 },
+    { transform:'scale(2.4)', opacity:0 },
+  ], { duration: 700, easing:'ease-out', fill:'forwards' }).onfinish = () => c.remove();
+}
+function chakraFlash(i){
+  const ch = CHAKRAS[i], el = chakraEls[i];
+  orbBurst(el, ch.color);
+  el.classList.add('bloom');
+  el.querySelector('.core').style.boxShadow = `0 0 26px 7px ${ch.color}`;
+  setTimeout(()=>{ el.classList.remove('bloom'); refreshChakraUI(); }, 650);
+  emitRadialMote(ch.color, 1.7);
+  const k = ch.key;
+  /* every object of this tier releases its color and it climbs to the bar */
+  const homes = [];
+  if (k==='root'){
+    mossPatches.forEach(m => { glowAt(m.position, ch.color); homes.push(m.position); });
+  }
+  if (k==='sacral'){
+    flash.creek = 1;
+    creekPoints.forEach(p => homes.push(p));
+  }
+  if (k==='solar'){
+    flash.swarm = 1;
+    for (let n = 0; n < 3 && fireflies.length; n++)
+      homes.push(fireflies[Math.floor(Math.random()*fireflies.length)].p.clone());
+  }
+  if (k==='heart'){
+    fernGroups.forEach(g => { const fp = g.position.clone().setY(0.8); glowAt(fp, ch.color); homes.push(fp); });
+  }
+  if (k==='throat'){
+    if (Math.random() < 0.6) wrenSing();
+    homes.push(new THREE.Vector3(-6.5, 5.5, -5), new THREE.Vector3(6.8, 6.2, -6), new THREE.Vector3(3, 4.5, -3));
+  }
+  if (k==='eye'){
+    flash.stars = 1;
+    for (let n = 0; n < 3; n++){
+      const si = Math.floor(Math.random()*starN);
+      homes.push(new THREE.Vector3(starPos[si*3], starPos[si*3+1], starPos[si*3+2]));
+    }
+  }
+  if (k==='crown'){
+    flash.aurora = 1;
+    homes.push(new THREE.Vector3(-8, 20, -36), new THREE.Vector3(0, 22, -38), new THREE.Vector3(8, 20, -36));
+  }
+  if (!homes.length) homes.push(BREATH_CENTER);
+  homes.slice(0, 6).forEach((h, n) => streamToBar(h, ch.color, n * 110));
+}
+
+
+/* ------------------------------ INPUT ------------------------------ */
+/* hold = breathe; short touch = tap a firefly */
+let pointerDownAt = 0, pointerPos = { x:0, y:0 };
+const raycaster = new THREE.Raycaster();
+
+
+function screenToWorldDir(x, y){
+  const v = new THREE.Vector2((x/window.innerWidth)*2-1, -(y/window.innerHeight)*2+1);
+  raycaster.setFromCamera(v, camera);
+  return raycaster;
+}
+
+
+async function onDown(e){
+  if (!S.started){
+    S.started = true;
+    $('intro').classList.add('diffuse');
+    setTimeout(()=> { const el = $('intro'); if (el) el.remove(); }, 950);
+    requestMotion();
+    AudioEngine.init();
+    return; // this first touch only wakes the grove — the next one breathes
+  }
+  if (e.target.closest && (e.target.closest('#chakras') ||
+      e.target.closest('#journal') || e.target.closest('#journalBtn'))) return;
+  requestMotion();
+  await AudioEngine.init();
+  pointerDownAt = performance.now();
+  pointerPos.x = e.clientX; pointerPos.y = e.clientY;
+  // begin potential hold — confirmed after 180ms in the loop
+}
+function onUp(e){
+  const now = performance.now();
+  const dur = now - pointerDownAt;
+  if (S.holding) endBreath(now);
+  else if (pointerDownAt && dur < 200) tryTap(pointerPos.x, pointerPos.y);
+  pointerDownAt = 0;
+}
+window.addEventListener('pointerdown', onDown);
+window.addEventListener('pointerup', onUp);
+window.addEventListener('pointercancel', onUp);
+window.addEventListener('touchmove', e => e.preventDefault(), { passive:false });
+
+
+function tryTap(x, y){
+  const ray = screenToWorldDir(x, y);
+  /* fireflies first — the nearest, liveliest layer */
+  let best = -1, bd = 1.4;
+  fireflies.forEach((f, i) => {
+    const d = ray.ray.distanceToPoint(f.p);
+    if (d < bd){ bd = d; best = i; }
+  });
+  if (best >= 0){
+    const f = fireflies[best];
+    gainShimmer(1, f.p);
+    f.v.add(new THREE.Vector3(rng(-1,1), rng(0.5,1.5), rng(-1,1)).multiplyScalar(0.8));
+    AudioEngine.tapNote();
+    return;
+  }
+  /* then the grove itself */
+  const hits = ray.intersectObjects(tapTargets, true);
+  if (!hits.length) return;
+  let o = hits[0].object, kind = null;
+  while (o && !kind){ kind = o.userData.kind; o = o.parent; }
+  const pt = hits[0].point.clone();
+  if (kind === 'moss'){
+    gainShimmer(2, pt);
+    glowAt(pt, CHAKRAS[0].color);
+    AudioEngine.tapVariant('moss');
+  } else if (kind === 'creek'){
+    gainShimmer(3, pt);
+    emitRing(0.3, 0.9, pt, '#7fb8e0');               // ripple where the finger touched
+    flash.creek = Math.max(flash.creek, 0.7);
+    AudioEngine.tapVariant('creek');
+  } else if (kind === 'fern'){
+    pt.y = 0.8;
+    gainShimmer(2, pt);
+    glowAt(pt, CHAKRAS[3].color);
+    AudioEngine.tapVariant('fern');
+  } else if (kind === 'frog'){
+    gainShimmer(3, pt);
+    frogCroak();
+  } else if (kind === 'wren'){
+    gainShimmer(4, pt);
+    wrenSing();
+  } else if (kind === 'owl'){
+    gainShimmer(5, pt);
+    owlHoot();
+  }
+}
+
+
+/* --------------------------- BREATH MODEL --------------------------- */
+function effectiveCapacity(){
+  return S.capacity * (S.refractory > 0 ? 0.6 : 1);
+}
+function beginBreath(now){
+  S.holding = true; S.holdStart = now;
+}
+function endBreath(now){
+  S.holding = false;
+  AudioEngine.inhaleStop();
+  const held = (now - S.holdStart) / 1000;
+  const cap = effectiveCapacity();
+  const sweetLo = cap * 0.6;
+
+
+  if (S.refractory > 0) S.refractory--;
+
+
+  // hyperventilation check
+  S.recentExhales.push(now);
+  S.recentExhales = S.recentExhales.filter(t => now - t < 4000);
+  if (S.recentExhales.length >= 4){
+    S.hazeUntil = now + 5000;
+    $('haze').classList.add('on');
+    S.absorption = Math.max(0, S.absorption - 0.2);
+    moment('the grove softens; one slow breath brings it back');
+    setTimeout(()=> $('haze').classList.remove('on'), 5000);
+  }
+
+
+  const inSweet = held >= sweetLo && held <= cap;
+  let strength = Math.min(held / cap, 1);
+  let gain = Math.pow(held, 1.3) * 6 * (inSweet ? 2 : 1);
+  gain *= breathMult();   // an awakened body draws more from every breath
+  if (performance.now() < S.hazeUntil) gain *= 0.5;
+
+
+  // presence responds to the quality of the breath
+  if (inSweet){
+    S.absorption = Math.min(1, S.absorption + 0.08);
+    S.capacity = Math.min(S.capacityMax, S.capacity + 0.02); // trainable
+  } else if (held < sweetLo * 0.5){
+    S.absorption = Math.max(0, S.absorption - 0.02); // shallow grasping
+  }
+
+
+  /* the exhale is a phase, not an event — duration follows the depth of the inhale */
+  const dur = Math.min(4.5, Math.max(1.5, held * 1.15)); // seconds
+  const owned = CHAKRAS.map((c,i)=> c.lvl>0 ? i : -1).filter(i=> i>=0);
+  S.exhalePhase = {
+    start: now, dur: dur*1000,
+    total: gain * globalMult(),   // multiplier frozen at the moment of release
+    paid: 0, strength,
+    glowStart: chestGlow.material.opacity,
+    rollcall: owned.map((idx,k)=> ({ idx, t: dur*1000 * (k+1)/(owned.length+1), fired:false })),
+  };
+  AudioEngine.exhale(strength, S.absorption, dur);
+  emitRing(strength, dur * 0.8);
+  sloshImpulse((Math.random()<0.5?-1:1) * (4 + strength*7));
+  emitWebPulse();
+  if (creatures.frog && Math.random() < 0.4)
+    setTimeout(frogCroak, dur * 500);   // the frog answers mid-exhale
+
+
+  if (!S.firstBreathDone){ S.firstBreathDone = true; $('hint').classList.add('gone'); }
+}
+function involuntaryBreak(now){
+  S.holding = false; pointerDownAt = 0;
+  AudioEngine.inhaleStop(); AudioEngine.breakChord();
+  // the gathered light scatters — nothing is gained
+  scatterFrom(BREATH_CENTER, 6, 2.2);
+  S.startleUntil = now + 4000;
+  S.refractory = 2;
+  S.absorption = Math.max(0, S.absorption - 0.3);
+  $('vignette').style.opacity = 0;
+  chestGlow.material.opacity = 0;
+  // figure slumps briefly
+  figure.userData.slump = 1;
+  moment('the body knows its edge');
+}
+function scatterFrom(center, radius, force){
+  fireflies.forEach(f => {
+    const d = f.p.distanceTo(center);
+    if (d < radius + 4){
+      const dir = f.p.clone().sub(center).normalize();
+      f.v.add(dir.multiplyScalar(force * (1 - Math.min(d/(radius+4),1))));
+      f.scatter = 1;
+    }
+  });
+}
+
+
+/* ------------------------------ LOOP ------------------------------- */
+let lastT = performance.now();
+let lastBeat = 0, heartPulse = 0, lastUiSync = 0;
+function loop(){
+  requestAnimationFrame(loop);
+  const now = performance.now();
+  const dt = Math.min((now - lastT)/1000, 0.05);
+  lastT = now;
+  const t = now / 1000;
+
+
+  /* hold detection + inhale physiology — a new breath waits for the last to finish settling */
+  const exhaleTail = !S.exhalePhase || (now - S.exhalePhase.start) / S.exhalePhase.dur > 0.66;
+  if (pointerDownAt && !S.holding && now - pointerDownAt > 180 &&
+      now > S.restUntil && exhaleTail) beginBreath(now);
+  if (S.holding){
+    const held = (now - S.holdStart)/1000;
+    const cap = effectiveCapacity();
+    const fill = held / cap;
+    const over = fill > 1;
+    AudioEngine.inhale(Math.min(fill,1.3), over);
+    chestGlow.material.opacity = Math.min(0.85, fill * 0.75);
+    chestGlow.scale.setScalar(1.2 + fill * 1.6 + (over ? Math.sin(t*26)*0.25 : 0)); // quiver past limit
+    $('vignette').style.opacity = over ? Math.min(0.95, (fill-1)*2.6) : 0;
+    if (fill > 1.35) involuntaryBreak(now); // the diaphragm wins
+  } else {
+    $('vignette').style.opacity = 0;
+  }
+
+
+  /* the extended exhale — payout streams, chakras answer in sequence */
+  if (S.exhalePhase){
+    const ep = S.exhalePhase;
+    const k = Math.min(1, (now - ep.start) / ep.dur);
+    const due = ep.total * k;
+    if (due > ep.paid){ gainShimmerRaw(due - ep.paid); ep.paid = due; }
+    if (!S.holding){
+      chestGlow.material.opacity = ep.glowStart * (1 - k);
+      chestGlow.scale.setScalar(1.2 + (1 - k) * 1.6);
+    }
+    ep.rollcall.forEach(r => {
+      if (!r.fired && (now - ep.start) >= r.t){ r.fired = true; chakraFlash(r.idx); }
+    });
+    // gold rises from the chest to the bar for the length of the exhale
+    if (!ep.lastStream || now - ep.lastStream > 320){
+      ep.lastStream = now;
+      streamToBar(BREATH_CENTER, '#ffd97a');
+    }
+    if (k >= 1){
+      S.exhalePhase = null;
+      S.restUntil = now + 550;   // the breath settles before the next can begin
+      refreshChakraUI();
+    }
+  }
+
+
+  /* absorption: slow decay — presence cannot be stored */
+  S.absorption = Math.max(0, S.absorption - dt * 0.008);
+
+
+  /* heartbeat — the grove's passive life arrives with each beat, never a silent drip */
+  const beatInterval = (1.25 - S.absorption * 0.18) * 1000; // deepens slightly with presence
+  if (now - lastBeat > beatInterval){
+    lastBeat = now;
+    heartPulse = 1;
+    const p = passivePerSecond() * (beatInterval / 1000);
+    if (p > 0){
+      gainShimmerRaw(p);
+      AudioEngine.heartbeat(0.32 + Math.min(0.28, p * 0.01));
+      // the income is visible: light leaves the moss and ferns and climbs to the bar
+      const sources = [];
+      mossPatches.forEach(m => sources.push({ p:m.position, c:CHAKRAS[0].color }));
+      fernGroups.forEach(g => sources.push({ p:g.position.clone().setY(0.8), c:CHAKRAS[3].color }));
+      sources.sort(()=> Math.random()-0.5).slice(0, 4)
+        .forEach((src,k)=> streamToBar(src.p, src.c, k*90));
+      if (Math.random() < 0.15) refreshChakraUI();
+    }
+  }
+
+
+  /* fireflies */
+  const startled = now < S.startleUntil;
+  const inhalePull = S.holding ? Math.min((now - S.holdStart)/1000 / effectiveCapacity(), 1.2) : 0;
+  const exhalePush = (S.exhalePhase && !S.holding)
+    ? (1 - Math.min(1, (now - S.exhalePhase.start)/S.exhalePhase.dur)) * S.exhalePhase.strength : 0;
+  for (let i=0;i<fireflies.length;i++){
+    const f = fireflies[i];
+    // wander
+    f.v.x += Math.sin(t*0.7 + f.phase) * 0.012;
+    f.v.y += Math.cos(t*0.9 + f.phase*1.3) * 0.008;
+    f.v.z += Math.sin(t*0.5 + f.phase*0.7) * 0.012;
+    if (startled){
+      const away = f.p.clone().sub(BREATH_CENTER).normalize();
+      f.v.add(away.multiplyScalar(0.03));
+    } else if (inhalePull > 0){
+      const toward = BREATH_CENTER.clone().sub(f.p);
+      const d = toward.length();
+      if (d > 1.1) f.v.add(toward.normalize().multiplyScalar(0.05 * inhalePull));
+      else f.v.add(new THREE.Vector3(-toward.z, 0.2, toward.x).normalize().multiplyScalar(0.04)); // slow spiral
+    } else if (exhalePush > 0){
+      const away = f.p.clone().sub(BREATH_CENTER);
+      if (away.length() < 8) f.v.add(away.normalize().multiplyScalar(0.018 * exhalePush)); // carried on the breath
+    }
+    f.v.multiplyScalar(0.965);
+    f.p.add(f.v.clone().multiplyScalar(dt*60*0.016));
+    // soft bounds
+    if (f.p.y < 0.3) { f.p.y = 0.3; f.v.y = Math.abs(f.v.y)*0.4; }
+    if (f.p.y > 7)   f.v.y -= 0.02;
+    if (Math.abs(f.p.x) > 9) f.v.x -= Math.sign(f.p.x)*0.03;
+    if (f.p.z > 8)  f.v.z -= 0.03;
+    if (f.p.z < -8) f.v.z += 0.03;
+    ffPositions[i*3] = f.p.x; ffPositions[i*3+1] = f.p.y; ffPositions[i*3+2] = f.p.z;
+  }
+  ffGeo.attributes.position.needsUpdate = true;
+  // twinkle + absorption saturation
+  ffMat.opacity = 0.7 + Math.sin(t*2.4)*0.12 + S.absorption*0.18;
+  ffMat.size = 0.42 + S.absorption * 0.14 + flash.swarm * 0.3;
+
+
+  /* rings — expansion paced to the exhale */
+  for (let i=rings.length-1;i>=0;i--){
+    const r = rings[i]; r.userData.t += dt;
+    const prog = Math.min(1, r.userData.t / r.userData.dur);
+    r.scale.setScalar(1 + prog * (6 + r.userData.strength*7));
+    r.material.opacity = Math.max(0, 0.7 * (1 - prog));
+    if (prog >= 1){ scene.remove(r); r.geometry.dispose(); rings.splice(i,1); }
+  }
+
+
+  /* chakra motes riding outward on the breath */
+  for (let i=radialMotes.length-1;i>=0;i--){
+    const s = radialMotes[i]; s.userData.t += dt;
+    const p = s.userData.t / s.userData.dur;
+    s.position.add(s.userData.dir.clone().multiplyScalar(dt * 3.4));
+    s.material.opacity = Math.max(0, 0.95 * (1 - p));
+    if (p >= 1){ scene.remove(s); radialMotes.splice(i,1); }
+  }
+
+
+  /* roll-call scene pulses decay */
+  flash.creek  = Math.max(0, flash.creek  - dt * 1.1);
+  flash.stars  = Math.max(0, flash.stars  - dt * 1.1);
+  flash.aurora = Math.max(0, flash.aurora - dt * 1.1);
+  flash.swarm  = Math.max(0, flash.swarm  - dt * 1.1);
+  if (creek) creek.material.color.copy(CREEK_BLUE).lerp(CREEK_GOLD, flash.creek * 0.8);
+
+
+  /* vessel: slosh physics + fill toward the next awakening */
+  if (!slosh.sensor) slosh.target = Math.sin(t * 0.55) * 2.2; // idle sway fallback
+  const sacc = (slosh.target - slosh.a) * 6 - slosh.v * 2.4;
+  slosh.v += sacc * dt; slosh.a += slosh.v * dt;
+  const previewOn = barPreview && now < barPreview.until;
+  if (!previewOn) barPreview = null;
+  const targetCost = nextAwakeningCost();   // scale is fixed by the highest awakening
+  const rawFill = S.shimmer / targetCost;
+  const vFill = Math.min(1, rawFill);
+  vFillNow = vFill;
+  const w = vFill * 296;
+  /* overflow: past the brim, the bar radiates outward instead of stopping cold */
+  const over = Math.max(0, rawFill - 1);
+  if (over > 0){
+    const glow = Math.min(26, 8 + over * 10);
+    vesselSvg.style.filter =
+      `drop-shadow(0 0 ${glow.toFixed(0)}px rgba(255,217,122,${Math.min(0.85, 0.45 + over*0.15).toFixed(2)}))`;
+  } else {
+    vesselSvg.style.filter = '';
+  }
+  /* tilt pools the liquid toward the low end — a spirit level of light */
+  const lean = Math.max(-30, Math.min(30, slosh.a)) * 1.1 * Math.min(1, vFill * 3) * (1 - vFill * 0.7);
+  liqRect.setAttribute('width', w.toFixed(1));
+  liquidG.setAttribute('transform', `translate(${lean.toFixed(1)},0)`);
+  if (previewOn){
+    /* the wished-for cost marked on the same fixed scale: fill -> cost */
+    const costPos = Math.min(296, (barPreview.cost / targetCost) * 296);
+    ghostRect.setAttribute('x', (2 + w).toFixed(1));
+    ghostRect.setAttribute('width', Math.max(0, costPos - w).toFixed(1));
+    ghostRect.setAttribute('fill', barPreview.color);
+    ghostRect.setAttribute('opacity', (0.2 + 0.14 * Math.sin(t * 5)).toFixed(2));
+  } else {
+    ghostRect.setAttribute('opacity', '0');
+  }
+  vesselEl.classList.toggle('brim', vFill >= 1);
+
+
+  /* motes + web pulses fade */
+  const fade = (arr) => {
+    for (let i=arr.length-1;i>=0;i--){
+      const s = arr[i]; s.userData.life += dt;
+      s.position.y += dt * 0.7;
+      s.material.opacity = Math.max(0, 0.9 - s.userData.life*1.1);
+      if (s.material.opacity <= 0){ scene.remove(s); arr.splice(i,1); }
+    }
+  };
+  fade(motes); fade(webPulses);
+
+
+  /* web visibility breathes with absorption */
+  webMat.opacity = 0.05 + S.absorption * 0.4 + heartPulse * 0.12;
+
+
+  /* aurora drift */
+  if (aurora){
+    aurora.material.opacity = 0.08 + S.absorption*0.15 + Math.sin(t*0.3)*0.03 + flash.aurora*0.28;
+    aurora.position.x = Math.sin(t*0.07)*3;
+  }
+  /* crown tier: light moves without being asked */
+  if (CHAKRAS[6].lvl > 0 && Math.random() < dt * 0.05) emitWebPulse();
+
+
+  /* stars breathe with presence */
+  starMat.opacity = (0.35 + CHAKRAS[5].lvl*0.12) * (0.8 + S.absorption*0.5) + flash.stars*0.45;
+
+
+  /* figure: heartbeat pulse + slump recovery */
+  heartPulse = Math.max(0, heartPulse - dt * 2.2);
+  if (figure.userData.slump > 0) figure.userData.slump = Math.max(0, figure.userData.slump - dt * 0.6);
+  const beatScale = (1 + heartPulse * 0.035) * FIG_SCALE;
+  figure.scale.set(beatScale, (1 - figure.userData.slump * 0.12) * beatScale, beatScale);
+  if (!S.holding && !S.exhalePhase){
+    chestGlow.material.opacity = heartPulse * 0.4;   // the chest blips with each beat
+    chestGlow.scale.setScalar(1.1 + heartPulse * 0.5);
+  }
+
+
+  /* the grove's citizens go about their lives */
+  creatureTick(now, dt, t);
+
+
+  /* moth — transient by nature */
+  trySpawnMoth(now);
+  if (S.mothActive){
+    const m = S.mothActive;
+    m.userData.t += dt;
+    m.position.x += m.userData.vx * dt;
+    m.position.y += Math.sin(m.userData.t*3)*dt*0.8;
+    // caught in an exhale ring?
+    for (const r of rings){
+      if (r.userData.t / r.userData.dur < 0.6 && m.position.distanceTo(new THREE.Vector3(0, m.position.y, 2.5)) < r.scale.x * 0.16 + 2.2){
+        gainShimmer(60, m.position);
+        moment('for a moment, it circles you');
+        m.userData.vx *= 1.8; // then it leaves — it was never yours to keep
+      }
+    }
+    if (Math.abs(m.position.x) > 11){
+      scene.remove(m); S.mothActive = null;
+      AudioEngine.departBell();
+      moment('the grove is quiet where it passed');
+    }
+  }
+
+
+  /* afford-glow and awaken button track streamed income */
+  if (now - lastUiSync > 500){ lastUiSync = now; refreshChakraUI(); }
+
+
+  /* chakra orbs ride the figure's anatomy */
+  figure.updateMatrixWorld();
+  for (let i = 0; i < 7; i++){
+    _spineV.set(SPINE[i][0], SPINE[i][1], SPINE[i][2]);
+    figure.localToWorld(_spineV);
+    const sc = worldToScreen(_spineV);
+    chakraEls[i].style.transform = `translate(${(sc.x - 15).toFixed(1)}px, ${(sc.y - 15).toFixed(1)}px)`;
+  }
+  _spineV.set(0, -0.3, 0.8);
+  figure.localToWorld(_spineV);
+  const below = worldToScreen(_spineV);
+  awakenTextEl.style.left = below.x.toFixed(1) + 'px';
+  awakenTextEl.style.top  = (below.y + 6).toFixed(1) + 'px';
+
+
+  /* scene saturation with absorption — the now deepens */
+  const bg = scene.background;
+  bg.setHSL(0.66, 0.42 + S.absorption*0.15, 0.098 + S.absorption*0.02);
+  scene.fog.color.copy(bg);
+
+
+  renderer.render(scene, camera);
+}
+loop();
+
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+
+refreshChakraUI();
+/* PERSIST: add save/load of S + CHAKRAS levels here when running locally */
+</script>
+</body>
+</html>

@@ -1,40 +1,2020 @@
-<!doctype html>
-<html lang="en">
+<!DOCTYPE html>
+<html>
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Circulation, breathing and kidneys | Martin Tinkerhess, MD</title>
-<meta name="description" content="One connected model. Red cells pick up oxygen in the lungs and carry it to the body, carbon dioxide comes back, and the kidneys clear water and waste from the plasma.">
-<meta property="og:title" content="Circulation, breathing and kidneys | Martin Tinkerhess, MD">
-<meta property="og:description" content="One connected model. Red cells pick up oxygen in the lungs and carry it to the body, carbon dioxide comes back, and the kidneys clear water and waste from the plasma.">
-<link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="../../assets/style.css">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Unified Physiology — Circulatory · Respiratory · Urinary</title>
+<style>
+  body { margin:0; background:#08101c; overflow:hidden; font-family:'Segoe UI',Arial,sans-serif; }
+  canvas { display:block; touch-action:none; }
+  #ui {
+    position:absolute; top:50px; left:12px;
+    color:#cfe; background:rgba(10,20,35,0.82);
+    padding:10px 14px; border:1px solid #3a5a78; border-radius:6px;
+    font-size:11px; line-height:1.5;
+    pointer-events:none;
+    text-shadow: 1px 1px 2px #000;
+    font-family:'Courier New',monospace;
+    min-width: 200px;
+    opacity: 0;
+    transition: opacity 0.25s;
+    visibility: hidden;
+  }
+  #ui.visible { opacity: 1; visibility: visible; }
+  #breath {
+    position:absolute; bottom:60px; left:50%; transform:translateX(-50%);
+    color:#fff; font-size:14px; font-weight:bold;
+    font-family:'Courier New',monospace; text-align:center;
+    text-shadow: 0 0 8px rgba(0,0,0,0.9);
+    pointer-events:none;
+  }
+  #help {
+    position:absolute; bottom:12px; left:50%; transform:translateX(-50%);
+    color:rgba(200,220,240,0.5); font-size:11px;
+    font-family:'Courier New',monospace; pointer-events:none;
+    text-shadow: 1px 1px 2px #000; text-align:center;
+  }
+  .ctrlBtn {
+    position:absolute;
+    background:rgba(10,20,35,0.82); color:#cfe;
+    border:1px solid #3a5a78; padding:8px 12px;
+    border-radius:6px; cursor:pointer; font-size:11px;
+    font-family:'Courier New',monospace;
+    user-select: none;
+  }
+  .ctrlBtn:active { background:rgba(30,50,80,0.95); }
+  .ctrlBtn.on { background:rgba(120, 60, 40, 0.9); border-color:#c87050; color:#fff; }
+  #drinkBtn  { top:12px; right:12px; }
+  #exerciseBtn { top:48px; right:12px; }
+  #rotateBtn  { top:84px; right:12px; }
+  #statsBtn   { top:12px; left:12px; padding:6px 10px; font-size:14px; }
+  #voidIndicator {
+    position:absolute; bottom:90px; left:50%; transform:translateX(-50%);
+    color:#ffaa00; font-size:13px;
+    font-family:'Courier New',monospace; font-weight:bold;
+    text-shadow: 0 0 12px rgba(255,170,0,0.9);
+    opacity:0; transition:opacity 0.3s; text-align:center;
+    pointer-events:none;
+  }
+  #voidIndicator.visible { opacity:1; }
+</style>
 </head>
 <body>
-<div class="wrap">
-<header class="site">
-<div class="crumbs"><a href="../../">Home</a> / <a href="../">Simulations</a></div>
-<h1>Circulation, breathing and kidneys</h1>
-<p class="lede">One connected model. Red cells pick up oxygen in the lungs and carry it to the body, carbon dioxide comes back, and the kidneys clear water and waste from the plasma.</p>
-</header>
-<main>
-<div class="placeholder">
-<p><strong>This simulation is on its way.</strong></p>
-<p>Check back soon.</p>
+<a href="../" style="position:fixed;top:12px;left:58px;z-index:1000;background:rgba(10,20,35,0.82);color:#cfe;border:1px solid #3a5a78;border-radius:6px;text-decoration:none;font:12px/1 sans-serif;padding:9px 11px">&larr; All simulations</a>
+<button id="statsBtn"    class="ctrlBtn">ⓘ</button>
+<div id="ui">
+  <div style="font-weight:bold; color:#7cc; margin-bottom:4px;">Unified Physiology</div>
+  <div id="stats">Loading...</div>
 </div>
-<p><a href="../">&larr; All simulations</a></p>
-</main>
-<!--
-  TO PUBLISH THIS SIMULATION:
-  Replace this whole file (sims/circulation/index.html) with your simulation's HTML file,
-  renamed to index.html. Its link will be https://martintinkerhess.com/sims/circulation/
-  Optional: paste this line just after <body> in your file for a "back" button:
-  <a href="../" style="position:fixed;top:10px;left:10px;z-index:1000;background:rgba(0,0,0,.55);color:#fff;text-decoration:none;font:14px sans-serif;padding:10px 14px;border-radius:999px">&larr; All simulations</a>
--->
+<div id="breath"><div id="breathLabel"></div></div>
+<button id="drinkBtn"    class="ctrlBtn">💧 DRINK</button>
+<button id="exerciseBtn" class="ctrlBtn">🏃 EXERCISE: OFF</button>
+<button id="rotateBtn"   class="ctrlBtn">⟳ Rotate: OFF</button>
+<div id="voidIndicator">⚠ BLADDER VOIDING ⚠</div>
+<div id="help">Drag to rotate • Pinch/scroll to zoom • Space = drink</div>
 
-<footer class="site">
-<p>&copy; 2026 Martin Tinkerhess. The simulations are for education and are not medical advice. The templates and prompts contain no patient information.</p>
-</footer>
-</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.module.min.js"
+  }
+}
+</script>
+
+
+<script type="module">
+import * as THREE from 'three';
+
+
+// ============================================================
+// CONFIG
+// ============================================================
+const CFG = {
+  // Breath
+  BREATH_CYCLE_S: 5.5, INHALE_S: 1.5, HOLD_AFTER_INHALE_S: 1.5,
+  EXHALE_S: 2.0, HOLD_AFTER_EXHALE_S: 0.5,
+  // Heart
+  HEART_CYCLE_S: 0.85, ATRIA_KICK_S: 0.18, VENTR_KICK_S: 0.20,
+  // RBCs
+  HEMO_COUNT: 380,
+  // Gas
+  MAX_O2: 380, MAX_CO2: 380, GAS_SPAWN_BURST: 11,
+  PICKUP_RATE_PER_S: 8.0, PICKUP_RADIUS_SQ: 36,
+  // Plasma water (carried in circulation)
+  PLASMA_WATER_TARGET: 900,
+  PLASMA_WATER_MAX: 1800,
+  AUTO_DRINK_FLOOR: 450,
+  DRINK_BURST: 320, DRINK_DURATION_S: 1.4,
+  AUTO_DRINK_COOLDOWN_S: 4.0,
+  // Waste
+  MAX_WASTE_IN_BLOOD: 180,
+  WASTE_GEN_PER_S: 1.4,
+  // Kidney filtration
+  WATER_FILTER_PROB_PER_S: 0.20,
+  WASTE_FILTER_PROB_PER_S: 1.4,
+  // Bladder
+  BLADDER_VOID_FILL: 0.85,
+  BLADDER_RESIDUAL: 6,
+  BLADDER_DRAIN_RATE: 130,
+  BLADDER_REFRACTORY_S: 1.5,
+  BLADDER_MAX_VOLUME: 180,
+  // Exercise multipliers
+  EXERCISE_HEART_MULT: 1.8,
+  EXERCISE_BREATH_MULT: 1.7,
+  EXERCISE_WASTE_MULT: 3.0,
+  EXERCISE_PICKUP_MULT: 1.4,
+  // Colors
+  C: {
+    BG: 0x08101c, GROUND: 0x18223a,
+    LUNG: 0x88aacc, LUNG_GLOW: 0x4488ff, TRACHEA: 0x9aaabc,
+    HEART_R: 0x4060a0, HEART_L: 0xc04040,
+    VEIN: 0x2848a0, ARTERY: 0xa83030,
+    KIDNEY: 0xb84838, KIDNEY_DARK: 0x6a1f18,
+    STOMACH: 0xa86a3c, MOUTH_TUBE: 0x903030,
+    URETER: 0xddc580, BLADDER: 0xe8c878, URETHRA: 0xc4a05a,
+    MUSCLE: 0xb04848,
+    RBC_OXY: 0xff3838, RBC_DEOXY: 0x3858c0,
+    O2: 0x40a0ff, CO2: 0x8c928e,
+    WATER: 0x4ac8ff, WASTE: 0xc8e060,
+    VALVE: 0x44dd66,
+  }
+};
+const GAS = { O2: 'O2', CO2: 'CO2' };
+
+
+// ============================================================
+// SCENE
+// ============================================================
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(CFG.C.BG);
+scene.fog = new THREE.Fog(CFG.C.BG, 80, 220);
+
+
+const camera = new THREE.PerspectiveCamera(52, innerWidth/innerHeight, 0.1, 500);
+const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false });
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+document.body.appendChild(renderer.domElement);
+renderer.domElement.addEventListener('webglcontextlost', e => e.preventDefault());
+
+
+scene.add(new THREE.AmbientLight(0x6080a0, 0.7));
+const key = new THREE.DirectionalLight(0xffffff, 0.9);
+key.position.set(30, 50, 25); scene.add(key);
+const fill = new THREE.DirectionalLight(0x6080c0, 0.4);
+fill.position.set(-25, 15, -20); scene.add(fill);
+
+
+// ============================================================
+// ANATOMICAL LAYOUT — vertical, head-to-pelvis
+//   ~y=28: trachea top / face
+//   ~y=18: lungs
+//   ~y= 0–9: heart chambers
+//   ~y=-4 to -8: stomach (below heart, posterior to trachea axis)
+//   ~y=-10 to -16: kidneys (renal arteries & veins)
+//   ~y=-22 to -28: bladder & urethra
+//   Muscle: off to the right side as a separate parallel loop
+// ============================================================
+const Z = {};
+// Lungs / airway
+Z.LungL = { c: new THREE.Vector3(-14, 18, 0), r: 9 };
+Z.LungR = { c: new THREE.Vector3( 14, 18, 0), r: 9 };
+Z.Trachea = { c: new THREE.Vector3(0, 24, 0), top: 28, bottom: 20 };
+// Heart chambers (boxes)
+Z.RA = { c: new THREE.Vector3(-6, 6, 0), w: 5,   h: 5, d: 5 };
+Z.RV = { c: new THREE.Vector3(-6, 0, 0), w: 5.5, h: 5, d: 5.5 };
+Z.LA = { c: new THREE.Vector3( 6, 6, 0), w: 5,   h: 5, d: 5 };
+Z.LV = { c: new THREE.Vector3( 6, 0, 0), w: 5.5, h: 5, d: 5.5 };
+// Pulmonary vessels
+Z.PulmArtery  = { a: new THREE.Vector3(-6, 3, -5),  b: new THREE.Vector3(-14, 20, -3), r: 1.4, midZ: -10 };
+Z.PulmArteryR = { a: new THREE.Vector3(-6, 4, -3),  b: new THREE.Vector3( 14, 20, -3), r: 1.4, midZ: -6 };
+Z.PulmVein    = { a: new THREE.Vector3( 11, 14, 4), b: new THREE.Vector3( 6, 9.2, 0), r: 1.4 };
+Z.PulmVeinL   = { a: new THREE.Vector3(-11, 14, 4), b: new THREE.Vector3( 6, 9.2, 4), r: 1.4, midZ: 8 };
+// Aorta (LV → descending) and vena cava (return → RA)
+// Aorta now runs straight down from LV through the abdomen toward the kidneys —
+// no muscle branch off this central axis. Muscle has its own dedicated branch.
+Z.Aorta       = { a: new THREE.Vector3( 6, 3, 4),   b: new THREE.Vector3( 6, -8, 4), r: 1.5, midZ: 6 };
+Z.AortaDesc   = { a: new THREE.Vector3( 6, -8, 4), b: new THREE.Vector3( 6, -15, 0), r: 1.5 };
+Z.VenaCavaUp  = { a: new THREE.Vector3(-6, -8, 0), b: new THREE.Vector3(-6, 9.2, 0), r: 1.5 };
+// MUSCLE BRANCH — at midline, anterior to the body (in front of the aorta/cava axis)
+// Muscle is its own parallel loop: artery off aorta → muscle bed → vein back to vena cava
+Z.MuscleArtery = { a: new THREE.Vector3( 6, -2, 4),  b: new THREE.Vector3( 0, -4, 8), r: 0.9, midZ: 7 };
+Z.MuscleVein   = { a: new THREE.Vector3( 0, -4, 8), b: new THREE.Vector3(-6, -2, 0), r: 0.9, midZ: 6 };
+// Renal arteries (off the descending aorta lower down) and renal veins (returning to vena cava)
+Z.RenalArtL = { a: new THREE.Vector3( 6, -15, 4), b: new THREE.Vector3(-12, -15, 0), r: 1.0 };
+Z.RenalArtR = { a: new THREE.Vector3( 6, -15, 4), b: new THREE.Vector3( 12, -15, 0), r: 1.0 };
+Z.RenalVeinL = { a: new THREE.Vector3(-12, -16, 0), b: new THREE.Vector3(-6, -16, 0), r: 1.0 };
+Z.RenalVeinR = { a: new THREE.Vector3( 12, -16, 0), b: new THREE.Vector3(-6, -16, 0), r: 1.0 };
+// Vena cava lower segment — collects from renals, brings them up
+Z.VenaCavaLow = { a: new THREE.Vector3(-6, -16, 0), b: new THREE.Vector3(-6, -8, 0), r: 1.5 };
+// Kidneys (bean-shaped, both sides) — at the level of renal arteries
+Z.KidneyL = { c: new THREE.Vector3(-15, -15.5, 0), r: 3.0 };
+Z.KidneyR = { c: new THREE.Vector3( 15, -15.5, 0), r: 3.0 };
+// MUSCLE bed (where O2 is dropped off, CO2 picked up) — midline, anterior to the aorta/cava
+Z.Muscle = { c: new THREE.Vector3(0, -4, 8), w: 6, h: 4, d: 2.5 };
+// Ureters (kidney → bladder) and bladder
+Z.Bladder = { c: new THREE.Vector3(0, -25, 0), baseR: 2.0 };
+Z.UreterL = { a: new THREE.Vector3(-15, -18, 0), b: new THREE.Vector3(-0.4, -25, 0), r: 0.35 };
+Z.UreterR = { a: new THREE.Vector3( 15, -18, 0), b: new THREE.Vector3( 0.4, -25, 0), r: 0.35 };
+Z.Urethra = { a: new THREE.Vector3(0, -27, 0), b: new THREE.Vector3(0, -31, 0), r: 0.4 };
+// STOMACH — now inline with the body, BELOW the heart, POSTERIOR to the trachea axis
+// Centerline x ≈ 0 (inline with body), y ≈ -6 (below heart at y=0-6), z ≈ -2 (posterior, behind trachea axis)
+Z.Stomach = { c: new THREE.Vector3(-1, -6, -2), r: 2.4 };
+// Mouth sits at the throat — same level as trachea top, slightly offset in z
+Z.Mouth   = { c: new THREE.Vector3(0, 28, 4) };
+// Esophagus — runs POSTERIOR to the trachea (negative z) straight down through the neck,
+// then curves gently to the stomach which is now near the centerline and posterior.
+Z.Esophagus = { a: new THREE.Vector3(0, 28, 2.5), b: new THREE.Vector3(-1, -6, -2), r: 0.4, midZ: -3 };
+// PORTAL VEIN — stomach drainage. Routes through "liver region" (visually just a curve)
+// then to the inferior vena cava entering the right atrium. Carries absorbed water.
+// Now from a more central stomach position over to the vena cava upper segment.
+Z.PortalVein = { a: new THREE.Vector3(-1, -6, -2), b: new THREE.Vector3(-6, -8, 0), r: 0.6, midZ: -1 };
+
+
+// Lung capillary curves (water hits the alveoli)
+function buildLungCapillary(side) {
+  const lung = side === 'L' ? Z.LungL : Z.LungR;
+  const entry = side === 'L' ? new THREE.Vector3(-14, 20, -3) : new THREE.Vector3( 14, 20, -3);
+  const exit  = side === 'L' ? new THREE.Vector3(-11, 14, 4)  : new THREE.Vector3( 11, 14, 4);
+  const sx = side === 'L' ? -1 : 1;
+  const w1 = new THREE.Vector3(lung.c.x + sx*4, lung.c.y + 4, -2);
+  const w2 = new THREE.Vector3(lung.c.x + sx*5, lung.c.y - 1,  1);
+  const w3 = new THREE.Vector3(lung.c.x + sx*2, lung.c.y - 3,  3);
+  const w4 = new THREE.Vector3(lung.c.x - sx*1, lung.c.y + 1,  4);
+  return new THREE.CatmullRomCurve3([entry, w1, w2, w3, w4, exit]);
+}
+Z.PulmCapL = { curve: buildLungCapillary('L') }; Z.PulmCapL.length = Z.PulmCapL.curve.getLength();
+Z.PulmCapR = { curve: buildLungCapillary('R') }; Z.PulmCapR.length = Z.PulmCapR.curve.getLength();
+
+
+function buildBronchus(toLung) {
+  const a = new THREE.Vector3(0, 20, 0);
+  const b = toLung.clone();
+  const mid = new THREE.Vector3((a.x+b.x)/2, (a.y+b.y)/2, 0);
+  const curve = new THREE.CatmullRomCurve3([a, mid, b]);
+  return { curve, length: curve.getLength() };
+}
+Z.BronchusL = buildBronchus(Z.LungL.c);
+Z.BronchusR = buildBronchus(Z.LungR.c);
+
+
+function buildCurve(zone) {
+  const mid = new THREE.Vector3(
+    (zone.a.x + zone.b.x) / 2,
+    (zone.a.y + zone.b.y) / 2,
+    zone.midZ !== undefined ? zone.midZ : (zone.a.z + zone.b.z) / 2 + Math.abs(zone.a.x - zone.b.x) * 0.05
+  );
+  zone.curve = new THREE.CatmullRomCurve3([zone.a.clone(), mid, zone.b.clone()]);
+  zone.length = zone.curve.getLength();
+}
+[Z.PulmArtery, Z.PulmArteryR, Z.PulmVein, Z.PulmVeinL,
+ Z.Aorta, Z.AortaDesc, Z.VenaCavaUp, Z.VenaCavaLow,
+ Z.MuscleArtery, Z.MuscleVein,
+ Z.RenalArtL, Z.RenalArtR, Z.RenalVeinL, Z.RenalVeinR,
+ Z.UreterL, Z.UreterR, Z.Urethra, Z.Esophagus, Z.PortalVein].forEach(buildCurve);
+
+
+// Kidney capillary curves — short paths through each kidney
+function buildKidneyCap(side) {
+  const k = side === 'L' ? Z.KidneyL : Z.KidneyR;
+  const sx = side === 'L' ? -1 : 1;
+  const entry = new THREE.Vector3(k.c.x - sx * 2.5, k.c.y + 0.5, 0);
+  const exit  = new THREE.Vector3(k.c.x - sx * 2.5, k.c.y - 0.5, 0);
+  const w1 = new THREE.Vector3(k.c.x + sx*0.5, k.c.y + 1.5, 0.5);
+  const w2 = new THREE.Vector3(k.c.x + sx*1.0, k.c.y - 0.5, -0.5);
+  const w3 = new THREE.Vector3(k.c.x + sx*0.5, k.c.y - 1.5, 0.5);
+  return new THREE.CatmullRomCurve3([entry, w1, w2, w3, exit]);
+}
+Z.KidneyCapL = { curve: buildKidneyCap('L') }; Z.KidneyCapL.length = Z.KidneyCapL.curve.getLength();
+Z.KidneyCapR = { curve: buildKidneyCap('R') }; Z.KidneyCapR.length = Z.KidneyCapR.curve.getLength();
+
+
+// ============================================================
+// STATIC GEOMETRY
+// ============================================================
+const ground = new THREE.Mesh(
+  new THREE.CircleGeometry(60, 40),
+  new THREE.MeshStandardMaterial({ color: CFG.C.GROUND, roughness: 0.95 })
+);
+ground.rotation.x = -Math.PI / 2;
+ground.position.y = -35;
+scene.add(ground);
+
+
+// LUNGS
+const lungMat = new THREE.MeshStandardMaterial({
+  color: CFG.C.LUNG, emissive: CFG.C.LUNG_GLOW,
+  emissiveIntensity: 0.25, transparent: true, opacity: 0.3,
+  roughness: 0.4, flatShading: true, depthWrite: false
+});
+const lungGeo = new THREE.IcosahedronGeometry(9, 1);
+const lungL = new THREE.Mesh(lungGeo, lungMat); lungL.position.copy(Z.LungL.c); lungL.renderOrder = 2; scene.add(lungL);
+const lungR = new THREE.Mesh(lungGeo, lungMat); lungR.position.copy(Z.LungR.c); lungR.renderOrder = 2; scene.add(lungR);
+
+
+// TRACHEA & BRONCHI
+const trachMat = new THREE.MeshStandardMaterial({
+  color: CFG.C.TRACHEA, flatShading: true, roughness: 0.7,
+  transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide
+});
+const trachea = new THREE.Mesh(new THREE.CylinderGeometry(2.1, 3, 8, 10, 1, true), trachMat);
+trachea.position.copy(Z.Trachea.c); trachea.renderOrder = 2; scene.add(trachea);
+function makeBronchus(from, to, radius) {
+  const len = from.distanceTo(to);
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius*0.7, radius, len, 8, 1, true), trachMat);
+  mesh.position.copy(from).add(to).multiplyScalar(0.5);
+  mesh.lookAt(to); mesh.rotateX(Math.PI/2); mesh.renderOrder = 2;
+  return mesh;
+}
+scene.add(makeBronchus(new THREE.Vector3(0, 20, 0), Z.LungL.c, 2.5));
+scene.add(makeBronchus(new THREE.Vector3(0, 20, 0), Z.LungR.c, 2.5));
+
+
+// HEART CHAMBERS
+function makeChamber(zone, color) {
+  const mat = new THREE.MeshStandardMaterial({
+    color: color, flatShading: true, roughness: 0.5,
+    emissive: color, emissiveIntensity: 0.15,
+    transparent: true, opacity: 0.35, depthWrite: false
+  });
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(zone.w, zone.h, zone.d), mat);
+  mesh.position.copy(zone.c); mesh.renderOrder = 2;
+  const edges = new THREE.EdgesGeometry(mesh.geometry);
+  const wire = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: color, transparent: true, opacity: 0.9 }));
+  mesh.add(wire);
+  return mesh;
+}
+const meshRA = makeChamber(Z.RA, CFG.C.HEART_R);
+const meshRV = makeChamber(Z.RV, CFG.C.HEART_R);
+const meshLA = makeChamber(Z.LA, CFG.C.HEART_L);
+const meshLV = makeChamber(Z.LV, CFG.C.HEART_L);
+scene.add(meshRA, meshRV, meshLA, meshLV);
+
+
+// VALVES
+function makeValve(pos) {
+  const mat = new THREE.MeshStandardMaterial({
+    color: CFG.C.VALVE, emissive: CFG.C.VALVE, emissiveIntensity: 0.3, roughness: 0.4
+  });
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 0.2, 10), mat);
+  mesh.position.copy(pos);
+  return mesh;
+}
+const valveTri  = makeValve(new THREE.Vector3(-6, 3, 0));
+const valvePulm = makeValve(new THREE.Vector3(-6, 2.7, 0));
+const valveMit  = makeValve(new THREE.Vector3(6, 3, 0));
+const valveAor  = makeValve(new THREE.Vector3(6, 2.7, 0));
+scene.add(valveTri, valvePulm, valveMit, valveAor);
+
+
+// VESSELS (tubes)
+function makeVessel(zone, color, radius) {
+  const r = radius !== undefined ? radius : zone.r;
+  const geo = new THREE.TubeGeometry(zone.curve, 32, r, 8, false);
+  const mat = new THREE.MeshStandardMaterial({
+    color: color, transparent: true, opacity: 0.3,
+    roughness: 0.5, flatShading: true, side: THREE.DoubleSide, depthWrite: false
+  });
+  const m = new THREE.Mesh(geo, mat); m.renderOrder = 2;
+  return m;
+}
+scene.add(makeVessel(Z.PulmArtery,  CFG.C.VEIN));
+scene.add(makeVessel(Z.PulmArteryR, CFG.C.VEIN));
+scene.add(makeVessel(Z.PulmVein,    CFG.C.ARTERY));
+scene.add(makeVessel(Z.PulmVeinL,   CFG.C.ARTERY));
+scene.add(makeVessel(Z.Aorta,       CFG.C.ARTERY));
+scene.add(makeVessel(Z.AortaDesc,   CFG.C.ARTERY));
+scene.add(makeVessel(Z.VenaCavaUp,  CFG.C.VEIN));
+scene.add(makeVessel(Z.VenaCavaLow, CFG.C.VEIN));
+scene.add(makeVessel(Z.MuscleArtery, CFG.C.ARTERY));
+scene.add(makeVessel(Z.MuscleVein,   CFG.C.VEIN));
+scene.add(makeVessel(Z.RenalArtL,   CFG.C.ARTERY));
+scene.add(makeVessel(Z.RenalArtR,   CFG.C.ARTERY));
+scene.add(makeVessel(Z.RenalVeinL,  CFG.C.VEIN));
+scene.add(makeVessel(Z.RenalVeinR,  CFG.C.VEIN));
+// Portal vein — distinct purplish color to mark it as a portal system vessel
+scene.add(makeVessel(Z.PortalVein,  0x8a5a8a));
+
+
+// Pulmonary capillaries
+function makePulmCapillary(zone) {
+  const geo = new THREE.TubeGeometry(zone.curve, 48, 0.45, 6, false);
+  const mat = new THREE.MeshStandardMaterial({
+    color: 0xaa6688, transparent: true, opacity: 0.18,
+    roughness: 0.8, flatShading: true, side: THREE.DoubleSide, depthWrite: false
+  });
+  const m = new THREE.Mesh(geo, mat); m.renderOrder = 2;
+  return m;
+}
+scene.add(makePulmCapillary(Z.PulmCapL));
+scene.add(makePulmCapillary(Z.PulmCapR));
+
+
+// Kidney capillaries (thin internal tubes)
+function makeKidneyCap(zone) {
+  const geo = new THREE.TubeGeometry(zone.curve, 32, 0.35, 6, false);
+  const mat = new THREE.MeshStandardMaterial({
+    color: 0xc88060, transparent: true, opacity: 0.25,
+    roughness: 0.7, flatShading: true, side: THREE.DoubleSide, depthWrite: false
+  });
+  const m = new THREE.Mesh(geo, mat); m.renderOrder = 2;
+  return m;
+}
+scene.add(makeKidneyCap(Z.KidneyCapL));
+scene.add(makeKidneyCap(Z.KidneyCapR));
+
+
+// KIDNEYS (bean-shaped: scaled spheres)
+function makeKidney(zone) {
+  const group = new THREE.Group();
+  const outer = new THREE.Mesh(
+    new THREE.SphereGeometry(zone.r, 20, 14),
+    new THREE.MeshStandardMaterial({
+      color: CFG.C.KIDNEY, transparent: true, opacity: 0.4,
+      roughness: 0.5, flatShading: true, depthWrite: false
+    })
+  );
+  outer.scale.set(1.0, 1.4, 0.8);
+  group.add(outer);
+  const inner = new THREE.Mesh(
+    new THREE.SphereGeometry(zone.r * 0.55, 14, 10),
+    new THREE.MeshStandardMaterial({
+      color: CFG.C.KIDNEY_DARK, transparent: true, opacity: 0.35,
+      roughness: 0.7, depthWrite: false
+    })
+  );
+  inner.scale.set(0.9, 1.2, 0.7);
+  group.add(inner);
+  group.position.copy(zone.c);
+  group.renderOrder = 2;
+  return group;
+}
+scene.add(makeKidney(Z.KidneyL));
+scene.add(makeKidney(Z.KidneyR));
+
+
+// MUSCLE BED (where O2 is dropped, CO2 picked up)
+const muscleMesh = new THREE.Mesh(
+  new THREE.BoxGeometry(Z.Muscle.w, Z.Muscle.h, Z.Muscle.d),
+  new THREE.MeshStandardMaterial({
+    color: CFG.C.MUSCLE, transparent: true, opacity: 0.32,
+    emissive: 0x802020, emissiveIntensity: 0.18,
+    roughness: 0.6, flatShading: true, depthWrite: false
+  })
+);
+muscleMesh.position.copy(Z.Muscle.c); muscleMesh.renderOrder = 2;
+scene.add(muscleMesh);
+
+
+// Add visible muscle striations (thin elongated boxes) to make it look like muscle fibers
+const striationMat = new THREE.MeshStandardMaterial({
+  color: 0x802020, transparent: true, opacity: 0.45, roughness: 0.6, depthWrite: false
+});
+for (let i = -1; i <= 1; i++) {
+  const stri = new THREE.Mesh(new THREE.BoxGeometry(Z.Muscle.w * 0.95, 0.25, Z.Muscle.d * 0.85), striationMat);
+  stri.position.copy(Z.Muscle.c);
+  stri.position.y += i * 1.0;
+  scene.add(stri);
+}
+
+
+// STOMACH — inline with body, posterior to trachea, below heart
+const stomachMesh = new THREE.Mesh(
+  new THREE.SphereGeometry(Z.Stomach.r, 18, 14),
+  new THREE.MeshStandardMaterial({
+    color: CFG.C.STOMACH, transparent: true, opacity: 0.42,
+    roughness: 0.55, flatShading: true, depthWrite: false
+  })
+);
+// Slight kidney-bean-ish squash for the stomach shape
+stomachMesh.scale.set(1.1, 0.85, 0.95);
+stomachMesh.position.copy(Z.Stomach.c); stomachMesh.renderOrder = 2;
+scene.add(stomachMesh);
+
+
+// MOUTH (small cylinder)
+const mouthMesh = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.6, 0.45, 0.7, 14),
+  new THREE.MeshStandardMaterial({ color: CFG.C.MOUTH_TUBE, roughness: 0.55, transparent: true, opacity: 0.7 })
+);
+mouthMesh.position.copy(Z.Mouth.c);
+scene.add(mouthMesh);
+
+
+// ESOPHAGUS
+scene.add(makeVessel(Z.Esophagus, 0xa07050));
+
+
+// URETERS, URETHRA
+const ureterMat = new THREE.MeshStandardMaterial({
+  color: CFG.C.URETER, transparent: true, opacity: 0.5, roughness: 0.5,
+  side: THREE.DoubleSide, depthWrite: false
+});
+scene.add(new THREE.Mesh(new THREE.TubeGeometry(Z.UreterL.curve, 24, 0.35, 6, false), ureterMat));
+scene.add(new THREE.Mesh(new THREE.TubeGeometry(Z.UreterR.curve, 24, 0.35, 6, false), ureterMat));
+scene.add(new THREE.Mesh(new THREE.TubeGeometry(Z.Urethra.curve, 16, 0.4, 6, false),
+  new THREE.MeshStandardMaterial({ color: CFG.C.URETHRA, transparent: true, opacity: 0.5,
+    side: THREE.DoubleSide, depthWrite: false, roughness: 0.55 })));
+
+
+// BLADDER (sphere, scales with fill)
+const bladderGroup = new THREE.Group();
+const bladderMesh = new THREE.Mesh(
+  new THREE.SphereGeometry(Z.Bladder.baseR, 22, 18),
+  new THREE.MeshStandardMaterial({
+    color: CFG.C.BLADDER, transparent: true, opacity: 0.3,
+    roughness: 0.5, depthWrite: false
+  })
+);
+bladderGroup.add(bladderMesh);
+bladderGroup.position.copy(Z.Bladder.c);
+bladderGroup.scale.setScalar(0.6);
+scene.add(bladderGroup);
+
+
+// Labels
+function makeLabel(text, pos, color = '#9cf') {
+  const cv = document.createElement('canvas');
+  cv.width = 256; cv.height = 64;
+  const c = cv.getContext('2d');
+  c.fillStyle = 'rgba(10,20,35,0.85)'; c.fillRect(0, 0, 256, 64);
+  c.strokeStyle = color; c.lineWidth = 2; c.strokeRect(2, 2, 252, 60);
+  c.fillStyle = color; c.font = 'bold 24px Arial';
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText(text, 128, 32);
+  const tex = new THREE.CanvasTexture(cv);
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+  sprite.position.copy(pos);
+  sprite.scale.set(4.5, 1.1, 1);
+  sprite.renderOrder = 10;
+  scene.add(sprite);
+  return sprite;
+}
+makeLabel('LUNGS',  new THREE.Vector3(0,  30, 0), '#aaccff');
+makeLabel('HEART',  new THREE.Vector3(0,   3, -7), '#ffaaaa');
+makeLabel('R KIDNEY', new THREE.Vector3(15, -11, 0), '#ff9988');
+makeLabel('L KIDNEY', new THREE.Vector3(-15, -11, 0), '#ff9988');
+makeLabel('BLADDER', new THREE.Vector3(0, -28.5, 0), '#ffd080');
+makeLabel('STOMACH', new THREE.Vector3(-1, -3, -2), '#d0a070');
+makeLabel('MOUTH',   new THREE.Vector3(0, 30, 4), '#cc8888');
+makeLabel('MUSCLE',  new THREE.Vector3(0, -1, 8), '#ff9999');
+
+
+// ============================================================
+// INSTANCED PARTICLE MESHES
+// ============================================================
+const rbcGeo = new THREE.SphereGeometry(0.7, 8, 6);
+rbcGeo.scale(1, 0.4, 1);
+const rbcInstMesh = new THREE.InstancedMesh(
+  rbcGeo,
+  new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.5 }),
+  CFG.HEMO_COUNT
+);
+rbcInstMesh.instanceColor = new THREE.InstancedBufferAttribute(
+  new Float32Array(CFG.HEMO_COUNT * 3), 3
+);
+rbcInstMesh.renderOrder = 5;
+scene.add(rbcInstMesh);
+
+
+const o2InstMesh = new THREE.InstancedMesh(
+  new THREE.SphereGeometry(0.45, 6, 5),
+  new THREE.MeshStandardMaterial({
+    color: CFG.C.O2, emissive: CFG.C.O2, emissiveIntensity: 0.4, flatShading: true
+  }),
+  CFG.MAX_O2
+);
+o2InstMesh.count = 0; o2InstMesh.renderOrder = 5; scene.add(o2InstMesh);
+
+
+const co2InstMesh = new THREE.InstancedMesh(
+  new THREE.SphereGeometry(0.5, 8, 6),
+  new THREE.MeshStandardMaterial({
+    color: 0xb8c0b8, emissive: 0x707870, emissiveIntensity: 1.2, flatShading: true
+  }),
+  CFG.MAX_CO2
+);
+co2InstMesh.count = 0; co2InstMesh.renderOrder = 5; scene.add(co2InstMesh);
+
+
+// Plasma water (in circulation) — small cyan dots, large pool
+const waterInstMesh = new THREE.InstancedMesh(
+  new THREE.SphereGeometry(0.18, 6, 5),
+  new THREE.MeshStandardMaterial({
+    color: CFG.C.WATER, emissive: 0x1a4a80, emissiveIntensity: 0.45,
+    roughness: 0.25, metalness: 0.3
+  }),
+  3500
+);
+waterInstMesh.count = 0; waterInstMesh.renderOrder = 5; scene.add(waterInstMesh);
+
+
+// Waste — yellow-green particles in blood/urine
+const wasteInstMesh = new THREE.InstancedMesh(
+  new THREE.SphereGeometry(0.28, 6, 5),
+  new THREE.MeshStandardMaterial({
+    color: CFG.C.WASTE, emissive: 0x4a5a1a, emissiveIntensity: 0.3,
+    roughness: 0.4
+  }),
+  800
+);
+wasteInstMesh.count = 0; wasteInstMesh.renderOrder = 5; scene.add(wasteInstMesh);
+
+
+// ============================================================
+// PARTICLE CLASSES
+// ============================================================
+class RBC {
+  constructor(pos) {
+    this.pos = pos.clone();
+    this.vel = new THREE.Vector3();
+    this.cargo = null;
+    this.speedVar = 0.85 + Math.random() * 0.3;
+    this.rotY = Math.random() * Math.PI * 2;
+    this.rotX = Math.random() * Math.PI * 2;
+    this.rotSpeed = (Math.random() - 0.5) * 2;
+    this.stage = 0;
+    this.stageT = 0;
+    this.lungSide = (Math.random() < 0.5) ? 'L' : 'R';
+    this.branch = 'muscle'; // 'muscle' or 'kidney' — decided at branch point
+    this.kidneySide = (Math.random() < 0.5) ? 'L' : 'R';
+    this.muscleDropped = false;
+  }
+}
+class Molecule {
+  constructor(pos, state) {
+    this.pos = pos.clone();
+    this.vel = new THREE.Vector3();
+    this.state = state;
+    this.carrier = null;
+    this.dead = false;
+    this.age = 0;
+    this.wobblePhase = Math.random() * Math.PI * 2;
+    this.lungHome = undefined;
+    this.fanSide = undefined;
+  }
+}
+// Plasma particle (water, waste, or co2) — flows freely in tubes along the same circuit as RBCs.
+// CO2 produced in the muscle rides the venous return as a free particle (representing the
+// bicarbonate / dissolved CO2 / small carbamino-hemoglobin fractions, simplified to a single
+// pool of "blood CO2"). When it reaches the lung capillary, it's released as a free gas
+// molecule into the alveolus for exhalation.
+class PlasmaParticle {
+  constructor(pos, kind) {
+    this.pos = pos.clone();
+    this.vel = new THREE.Vector3();
+    this.kind = kind;  // 'water', 'waste', or 'co2'
+    this.speedVar = 0.85 + Math.random() * 0.3;
+    this.stage = 0;
+    this.stageT = 0;
+    this.lungSide = (Math.random() < 0.5) ? 'L' : 'R';
+    this.branch = 'muscle';
+    this.kidneySide = (Math.random() < 0.5) ? 'L' : 'R';
+    this.dead = false;
+  }
+}
+// Stomach water (waiting to be absorbed)
+class StomachWater {
+  constructor(pos) {
+    this.pos = pos.clone();
+    this.vel = new THREE.Vector3((Math.random()-0.5)*1.0, 0, (Math.random()-0.5)*1.0);
+    this.targetPos = Z.Stomach.c.clone().add(new THREE.Vector3(
+      (Math.random()-0.5) * 2.5, (Math.random()-0.5) * 1.5, (Math.random()-0.5) * 1.5
+    ));
+    this.absorbAt = 0;
+    this.dead = false;
+  }
+}
+// Mouth droplet (falling from mouth into esophagus → stomach)
+class Droplet {
+  constructor(pos) {
+    this.pos = pos.clone();
+    this.vel = new THREE.Vector3((Math.random()-0.5)*0.3, -1.2, (Math.random()-0.5)*0.3);
+    this.dead = false;
+    this.eT = 0; // progress along esophagus curve
+  }
+}
+// Urine particle (in ureter → bladder, or being voided)
+class UrineParticle {
+  constructor(pos, kind) {
+    this.pos = pos.clone();
+    this.vel = new THREE.Vector3();
+    this.kind = kind;
+    this.dead = false;
+    this.bladderTarget = null;
+    this.voiding = false;
+    this.ureter = Math.random() < 0.5 ? 'L' : 'R';
+    this.ureterT = 0;
+  }
+}
+
+
+const hemos = [];
+const molecules = [];
+const plasmas = [];
+const stomachWaters = [];
+const droplets = [];
+const urines = [];
+
+
+// ============================================================
+// CIRCUIT — single shared loop for RBCs and plasma particles
+//   PARALLEL LOOPS: from the aorta, blood goes EITHER to muscle OR to kidney —
+//   never both in sequence. The muscle loop and renal loop are independent
+//   branches off the aorta, with their veins both returning to the vena cava.
+//
+//   0: RA → tricuspid (kickAtria)
+//   1: in RV
+//   2: through pulmonary valve (kickVentr) → pulmonary artery
+//   3: pulmonary artery → lung capillary entry
+//   4: lung capillary (gas exchange / water exchange)
+//   5: pulmonary vein → LA
+//   6: LA through mitral (kickAtria)
+//   7: in LV
+//   8: ventricular kick through aortic → aorta
+//   9: aorta (upper, descending)
+//  10: BRANCH POINT — muscle OR renal (mutually exclusive)
+//  -- MUSCLE BRANCH (parallel) --
+//  11: muscle artery (off the aorta, out to the right)
+//  12: in muscle (drop O2 → pick up CO2)
+//  13: muscle vein → vena cava upper (rejoin)
+//  -- RENAL BRANCH (parallel) --
+//  14: aorta descending (continues straight down — no muscle, just heads to renal level)
+//  15: renal artery (L or R)
+//  16: kidney capillary (filtration!)
+//  17: renal vein → vena cava lower
+//  18: vena cava lower → vena cava upper
+//  -- COMMON RETURN --
+//  19: vena cava upper → RA
+// ============================================================
+const CIRCUIT = [
+  // 0: heart RA (kicked into RV during atrial systole)
+  { kind: 'kicked', target: new THREE.Vector3(-6, 3.2, 0), phase: 'kickAtria', arriveR: 1.5, idleSpeed: 4, kickSpeed: 18 },
+  // 1: in RV (fill)
+  { kind: 'kicked', target: new THREE.Vector3(-6, -1.5, 0), phase: 'always', arriveR: 1.5, idleSpeed: 4, kickSpeed: 6 },
+  // 2: ventricular kick out the pulmonary valve
+  { kind: 'kicked', target: new THREE.Vector3(-6, 5, -4), phase: 'kickVentr', arriveR: 1.5, idleSpeed: 3, kickSpeed: 25 },
+  // 3: pulmonary artery (curve to lung)
+  { kind: 'curveAlt', curveL: 'PulmArtery', curveR: 'PulmArteryR', speed: 22 },
+  // 4: pulmonary capillary (gas exchange)
+  { kind: 'capillary', curveL: 'PulmCapL', curveR: 'PulmCapR', speed: 6 },
+  // 5: pulmonary vein → LA
+  { kind: 'curveAlt', curveL: 'PulmVeinL', curveR: 'PulmVein', speed: 18 },
+  // 6: LA kick through mitral
+  { kind: 'kicked', target: new THREE.Vector3(6, 3.2, 0), phase: 'kickAtria', arriveR: 1.5, idleSpeed: 4, kickSpeed: 18 },
+  // 7: in LV
+  { kind: 'kicked', target: new THREE.Vector3(6, -1.5, 0), phase: 'always', arriveR: 1.5, idleSpeed: 4, kickSpeed: 6 },
+  // 8: ventricular kick out aorta
+  { kind: 'kicked', target: new THREE.Vector3(6, 5, 4), phase: 'kickVentr', arriveR: 1.5, idleSpeed: 3, kickSpeed: 25 },
+  // 9: aorta upper (down to branch point at y≈-2 where muscle artery branches off)
+  { kind: 'curve', curve: 'Aorta', speed: 22 },
+  // 10: BRANCH POINT — muscle OR renal (parallel loops)
+  { kind: 'branch' },
+  // ── MUSCLE BRANCH (stages 11–13) ──
+  // 11: muscle artery (off aorta, sweeps out to the right)
+  { kind: 'curve', curve: 'MuscleArtery', speed: 16 },
+  // 12: in muscle (drop O2, pick up CO2 if RBC)
+  { kind: 'muscle' },
+  // 13: muscle vein → vena cava upper (rejoin common return)
+  { kind: 'curve', curve: 'MuscleVein', speed: 16, nextStage: 19 },
+  // ── RENAL BRANCH (stages 14–17) ──
+  // 14: aorta descending (continues straight down — does NOT pass through muscle)
+  { kind: 'curve', curve: 'AortaDesc', speed: 20 },
+  // 15: renal artery (L or R)
+  { kind: 'renalArt' },
+  // 16: kidney capillary (filtration!)
+  { kind: 'kidneyCap' },
+  // 17: renal vein back to vena cava lower
+  { kind: 'renalVein' },
+  // 18: vena cava lower (renal blood goes up to join the rest)
+  { kind: 'curve', curve: 'VenaCavaLow', speed: 22 },
+  // 19: vena cava upper → RA (common return for both branches)
+  { kind: 'curve', curve: 'VenaCavaUp', speed: 22 },
+];
+
+
+function initStage(p, isRBC) {
+  // Distribute across stages — avoid stage 10 (branch).
+  const stageChoices = [0, 1, 4, 5, 6, 7, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19];
+  p.stage = stageChoices[Math.floor(Math.random() * stageChoices.length)];
+  p.stageT = 0;
+}
+
+
+// Seed
+function spawnPos(i) {
+  const r = () => (Math.random() - 0.5);
+  switch (i % 12) {
+    case 0: return Z.LungL.c.clone().add(new THREE.Vector3(r()*8, r()*8, r()*8));
+    case 1: return Z.LungR.c.clone().add(new THREE.Vector3(r()*8, r()*8, r()*8));
+    case 2: return Z.RA.c.clone().add(new THREE.Vector3(r()*3, r()*3, r()*3));
+    case 3: return Z.RV.c.clone().add(new THREE.Vector3(r()*3, r()*3, r()*3));
+    case 4: return Z.LA.c.clone().add(new THREE.Vector3(r()*3, r()*3, r()*3));
+    case 5: return Z.LV.c.clone().add(new THREE.Vector3(r()*3, r()*3, r()*3));
+    case 6: return Z.Aorta.curve.getPoint(Math.random());
+    case 7: return Z.AortaDesc.curve.getPoint(Math.random());
+    case 8: return Z.VenaCavaUp.curve.getPoint(Math.random());
+    case 9: return Z.KidneyL.c.clone().add(new THREE.Vector3(r()*2, r()*2, r()*1));
+    case 10: return Z.KidneyR.c.clone().add(new THREE.Vector3(r()*2, r()*2, r()*1));
+    case 11: return Z.Muscle.c.clone().add(new THREE.Vector3(r()*3, r()*2, r()*2));
+  }
+}
+for (let i = 0; i < CFG.HEMO_COUNT; i++) {
+  const h = new RBC(spawnPos(i));
+  initStage(h, true);
+  hemos.push(h);
+}
+// Seed plasma water
+for (let i = 0; i < CFG.PLASMA_WATER_TARGET; i++) {
+  const p = new PlasmaParticle(spawnPos(i), 'water');
+  initStage(p, false);
+  plasmas.push(p);
+}
+// Seed some plasma waste
+for (let i = 0; i < 20; i++) {
+  const p = new PlasmaParticle(spawnPos(i + 7), 'waste');
+  initStage(p, false);
+  plasmas.push(p);
+}
+
+
+// ============================================================
+// ZONE TESTS
+// ============================================================
+function inSphere(p, zone) {
+  const dx = p.x-zone.c.x, dy = p.y-zone.c.y, dz = p.z-zone.c.z;
+  return dx*dx + dy*dy + dz*dz < zone.r*zone.r;
+}
+function inBox(p, zone) {
+  return Math.abs(p.x-zone.c.x) < zone.w/2 &&
+         Math.abs(p.y-zone.c.y) < zone.h/2 &&
+         Math.abs(p.z-zone.c.z) < zone.d/2;
+}
+function inTrachea(p) {
+  return Math.abs(p.x) < 2.5 && p.y > Z.Trachea.bottom && p.y < Z.Trachea.top + 1 && Math.abs(p.z) < 2.5;
+}
+
+
+const tmpV = new THREE.Vector3();
+const _m4 = new THREE.Matrix4();
+const _qt = new THREE.Quaternion();
+const _eu = new THREE.Euler();
+const _scl = new THREE.Vector3(1, 1, 1);
+
+
+function applyEase(p, vel, target, ease, dt) {
+  vel.x += (target.x - vel.x) * ease;
+  vel.y += (target.y - vel.y) * ease;
+  vel.z += (target.z - vel.z) * ease;
+  p.x += vel.x * dt;
+  p.y += vel.y * dt;
+  p.z += vel.z * dt;
+}
+
+
+// ============================================================
+// O2 PICKUP (lung capillary)
+// ============================================================
+function tryPickupO2(rbc, dt, pickupRateMult) {
+  if (rbc.cargo) return;
+  const rate = CFG.PICKUP_RATE_PER_S * pickupRateMult;
+  if (Math.random() > (1 - Math.exp(-rate * dt))) return;
+  let best = null, bestD2 = CFG.PICKUP_RADIUS_SQ;
+  for (const m of molecules) {
+    if (m.carrier || m.state !== GAS.O2) continue;
+    if (!(inSphere(m.pos, Z.LungL) || inSphere(m.pos, Z.LungR))) continue;
+    const dx = m.pos.x-rbc.pos.x, dy = m.pos.y-rbc.pos.y, dz = m.pos.z-rbc.pos.z;
+    const d2 = dx*dx + dy*dy + dz*dz;
+    if (d2 < bestD2) { bestD2 = d2; best = m; }
+  }
+  if (best) {
+    rbc.cargo = best;
+    best.carrier = rbc;
+  }
+}
+
+
+// ============================================================
+// CIRCUIT UPDATE (shared by RBCs and plasma)
+// ============================================================
+function updateOnCircuit(p, dt, phases, isRBC, exerciseMult, plasmaCountHydrationRatio) {
+  // Special portal-vein pathway for absorbed water from the stomach.
+  // Snap to the curve directly — easing with heavy per-frame damping lagged so
+  // badly the particle barely moved while portalT advanced to 1.0.
+  if (p.stage === 100) {
+    const zone = Z.PortalVein;
+    if (p.portalT === undefined) p.portalT = 0;
+    p.portalT += (10 * exerciseMult / zone.length) * dt;
+    if (p.portalT >= 1.0) {
+      p.stage = 19;
+      p.stageT = 0.01;
+      p.pos.copy(zone.curve.getPoint(1.0));
+      return;
+    }
+    const next = zone.curve.getPoint(p.portalT);
+    p.pos.x = next.x + (Math.random() - 0.5) * 0.2;
+    p.pos.y = next.y + (Math.random() - 0.5) * 0.2;
+    p.pos.z = next.z + (Math.random() - 0.5) * 0.2;
+    return;
+  }
+
+
+  const stage = CIRCUIT[p.stage];
+  const target = tmpV.set(0, 0, 0);
+  const spd = p.speedVar;
+  let aimPoint = null;
+  let speed = 6;
+  let advance = false;
+  let nextStage = p.stage + 1;
+
+
+  switch (stage.kind) {
+    case 'kicked': {
+      aimPoint = stage.target;
+      const isKick = stage.phase === 'always' ? true :
+                     stage.phase === 'kickAtria' ? phases.kickAtria :
+                     stage.phase === 'kickVentr' ? phases.kickVentr : false;
+      speed = (isKick ? stage.kickSpeed : stage.idleSpeed) * (isKick ? exerciseMult : 1);
+      const d2 = p.pos.distanceToSquared(aimPoint);
+      if (d2 < stage.arriveR * stage.arriveR) {
+        if (stage.phase === 'always') advance = true;
+        else if (isKick) advance = true;
+      }
+      break;
+    }
+    case 'curve':
+    case 'curveAlt':
+    case 'capillary': {
+      let curveName;
+      if (stage.kind === 'curve') curveName = stage.curve;
+      else curveName = (p.lungSide === 'L') ? stage.curveL : stage.curveR;
+      const zone = Z[curveName];
+      if (p.stageT === 0) {
+        const a = zone.curve.getPoint(0);
+        const b = zone.curve.getPoint(1);
+        const ab = b.clone().sub(a);
+        const ap = p.pos.clone().sub(a);
+        p.stageT = Math.max(0.001, Math.min(0.2, ap.dot(ab) / ab.lengthSq()));
+      }
+      p.stageT += (stage.speed * spd * exerciseMult / zone.length) * dt;
+      if (p.stageT >= 1.0) {
+        p.stageT = 1.0;
+        advance = true;
+        if (stage.nextStage !== undefined) nextStage = stage.nextStage;
+      }
+      const next = zone.curve.getPoint(p.stageT);
+      target.x = (next.x - p.pos.x) * 12;
+      target.y = (next.y - p.pos.y) * 12;
+      target.z = (next.z - p.pos.z) * 12;
+      if (stage.kind === 'capillary') {
+        if (isRBC) {
+          // RBC picks up O2 in the lung capillary
+          if (!p.cargo) {
+            tryPickupO2(p, dt, exerciseMult * CFG.EXERCISE_PICKUP_MULT / (exerciseMult > 1 ? 1 : 1));
+          }
+        } else if (p.kind === 'co2') {
+          // Blood CO2 diffuses across the alveolar wall as soon as the capillary
+          // enters lung tissue. Detect this by checking whether the particle is
+          // inside the lung sphere — that's the boundary where the vessel becomes
+          // surrounded by alveolar tissue. Release a free gas molecule at the
+          // current position (so it appears to diffuse out of the vessel right
+          // where it crosses the boundary), then die.
+          if (inSphere(p.pos, Z.LungL) || inSphere(p.pos, Z.LungR)) {
+            const m = new Molecule(p.pos.clone(), GAS.CO2);
+            m.vel.set((Math.random()-0.5)*2, (Math.random()-0.5)*2, (Math.random()-0.5)*2);
+            m.lungSide = p.lungSide;
+            molecules.push(m);
+            p.dead = true;
+            return;
+          }
+        }
+      }
+      break;
+    }
+    case 'branch': {
+      // PARALLEL LOOPS: muscle OR kidney, never both in sequence.
+      // Normal renal fraction ~20-25%; exercise shunts blood toward muscle so kidneys get less.
+      if (isRBC) {
+        const kidneyProb = exerciseMult > 1 ? 0.15 : 0.25;
+        p.branch = Math.random() < kidneyProb ? 'kidney' : 'muscle';
+      } else {
+        const kidneyProb = exerciseMult > 1 ? 0.2 : 0.3;
+        p.branch = Math.random() < kidneyProb ? 'kidney' : 'muscle';
+      }
+      p.kidneySide = (Math.random() < 0.5) ? 'L' : 'R';
+      // Muscle branch starts at stage 11; renal branch continues at stage 14
+      if (p.branch === 'kidney') {
+        p.stage = 14;
+      } else {
+        p.stage = 11;
+      }
+      p.stageT = 0;
+      return; // skip movement this frame
+    }
+    case 'renalArt': {
+      const zone = p.kidneySide === 'L' ? Z.RenalArtL : Z.RenalArtR;
+      if (p.stageT === 0) p.stageT = 0.01;
+      p.stageT += (16 * spd * exerciseMult / zone.length) * dt;
+      if (p.stageT >= 1.0) { p.stageT = 1.0; advance = true; }
+      const next = zone.curve.getPoint(p.stageT);
+      target.x = (next.x - p.pos.x) * 12;
+      target.y = (next.y - p.pos.y) * 12;
+      target.z = (next.z - p.pos.z) * 12;
+      break;
+    }
+    case 'kidneyCap': {
+      const zone = p.kidneySide === 'L' ? Z.KidneyCapL : Z.KidneyCapR;
+      if (p.stageT === 0) p.stageT = 0.01;
+      p.stageT += (5 * spd * exerciseMult / zone.length) * dt;
+
+
+      // FILTRATION (only for plasma)
+      if (!isRBC) {
+        if (p.kind === 'water') {
+          const adaptive = Math.max(0.15, Math.min(3.0, Math.pow(plasmaCountHydrationRatio, 2.2)));
+          const prob = CFG.WATER_FILTER_PROB_PER_S * adaptive * exerciseMult * dt;
+          if (Math.random() < prob) {
+            const ureterStart = (p.kidneySide === 'L' ? Z.UreterL : Z.UreterR).curve.getPoint(0);
+            const u = new UrineParticle(ureterStart.clone(), 'water');
+            u.ureter = p.kidneySide;
+            u.ureterT = 0.02;
+            urines.push(u);
+            p.dead = true;
+            return;
+          }
+        } else if (p.kind === 'waste') {
+          const prob = CFG.WASTE_FILTER_PROB_PER_S * exerciseMult * dt;
+          if (Math.random() < prob) {
+            const ureterStart = (p.kidneySide === 'L' ? Z.UreterL : Z.UreterR).curve.getPoint(0);
+            const u = new UrineParticle(ureterStart.clone(), 'waste');
+            u.ureter = p.kidneySide;
+            u.ureterT = 0.02;
+            urines.push(u);
+            p.dead = true;
+            return;
+          }
+        }
+      }
+
+
+      if (p.stageT >= 1.0) { p.stageT = 1.0; advance = true; }
+      const next = zone.curve.getPoint(p.stageT);
+      target.x = (next.x - p.pos.x) * 10;
+      target.y = (next.y - p.pos.y) * 10;
+      target.z = (next.z - p.pos.z) * 10;
+      break;
+    }
+    case 'renalVein': {
+      const zone = p.kidneySide === 'L' ? Z.RenalVeinL : Z.RenalVeinR;
+      if (p.stageT === 0) p.stageT = 0.01;
+      p.stageT += (16 * spd * exerciseMult / zone.length) * dt;
+      if (p.stageT >= 1.0) {
+        p.stageT = 1.0;
+        advance = true;
+        nextStage = 18;
+      }
+      const next = zone.curve.getPoint(p.stageT);
+      target.x = (next.x - p.pos.x) * 12;
+      target.y = (next.y - p.pos.y) * 12;
+      target.z = (next.z - p.pos.z) * 12;
+      break;
+    }
+    case 'muscle': {
+      // RBC drops O2 in the muscle bed. The dropped molecule dies immediately
+      // (CO2 production at the cellular level is invisible here — it's effectively
+      // converted to bicarbonate / dissolved CO2 in plasma right away). A "blood
+      // CO2" plasma particle is spawned to ride the venous return (muscle vein →
+      // vena cava → RA → RV → pulm artery → lung capillary), representing CO2
+      // transport in plasma. When it reaches the lung capillary, it's released
+      // as a free gas molecule into the alveolus for exhalation.
+      if (isRBC && !p.muscleDropped && p.cargo && p.cargo.state === GAS.O2) {
+        const m = p.cargo;
+        m.dead = true;        // dropped O2 molecule vanishes immediately
+        m.carrier = null;
+        p.cargo = null;
+        p.muscleDropped = true;
+        // Spawn the "blood CO2" plasma particle that will travel the venous return.
+        const co2Plasma = new PlasmaParticle(
+          Z.Muscle.c.clone().add(new THREE.Vector3(
+            (Math.random()-0.5)*2, (Math.random()-0.5)*1.5, (Math.random()-0.5)*1
+          )),
+          'co2'
+        );
+        co2Plasma.stage = 13; // muscle vein
+        co2Plasma.stageT = 0;
+        plasmas.push(co2Plasma);
+      }
+      p.stageT += dt;
+      aimPoint = Z.Muscle.c.clone();
+      speed = 4;
+      if (p.stageT > 0.5) {
+        advance = true;
+      }
+      break;
+    }
+  }
+
+
+  if (aimPoint) {
+    target.x = (aimPoint.x - p.pos.x) * speed;
+    target.y = (aimPoint.y - p.pos.y) * speed;
+    target.z = (aimPoint.z - p.pos.z) * speed;
+  }
+  target.x += (Math.random() - 0.5) * 1.0;
+  target.y += (Math.random() - 0.5) * 1.0;
+  target.z += (Math.random() - 0.5) * 1.0;
+
+
+  applyEase(p.pos, p.vel, target, 0.25, dt);
+
+
+  const distSq = p.pos.x*p.pos.x + p.pos.y*p.pos.y + p.pos.z*p.pos.z;
+  if (distSq > 2500) p.pos.multiplyScalar(50 / Math.sqrt(distSq));
+
+
+  if (isRBC) {
+    p.rotY += p.rotSpeed * dt;
+    p.rotX += p.rotSpeed * 0.5 * dt;
+  }
+
+
+  if (advance) {
+    p.stage = nextStage >= CIRCUIT.length ? 0 : nextStage;
+    p.stageT = 0;
+    if (p.stage === 0) {
+      if (isRBC) p.muscleDropped = false;
+    }
+    if (p.stage === 3) p.lungSide = Math.random() < 0.5 ? 'L' : 'R';
+  }
+}
+
+
+// ============================================================
+// MOLECULE (O2/CO2) UPDATE
+// ============================================================
+function updateMolecule(m, dt, phases) {
+  m.wobblePhase += dt * 3;
+
+
+  if (m.carrier) {
+    m.pos.copy(m.carrier.pos);
+    m.pos.y += 0.7;
+    return;
+  }
+  // Only age while free-floating
+  m.age += dt;
+
+
+  const target = tmpV.set(0, 0, 0);
+
+
+  if (m.state === GAS.O2) {
+    if (m.pos.y > Z.Trachea.top) {
+      target.x += (0 - m.pos.x) * 8;
+      target.z += (0 - m.pos.z) * 8;
+      if (phases.inhaling) target.y -= 40;
+      else if (phases.exhaling) {
+        target.y -= 5;
+        if (m.pos.y > Z.Trachea.top + 6) { m.dead = true; return; }
+      } else target.y -= 20;
+    }
+    else if (inTrachea(m.pos)) {
+      if (phases.inhaling) {
+        target.y -= 35;
+        target.x += (0 - m.pos.x) * 5;
+        target.z += (0 - m.pos.z) * 5;
+      } else if (phases.exhaling) {
+        const ramp = 0.3 + phases.exhaleProgress * 0.7;
+        target.y += 25 * ramp;
+        target.x += (0 - m.pos.x) * 5;
+        target.z += (0 - m.pos.z) * 5;
+      } else {
+        target.x += (0 - m.pos.x) * 3;
+        target.z += (0 - m.pos.z) * 3;
+      }
+    }
+    else if (inSphere(m.pos, Z.LungL) || inSphere(m.pos, Z.LungR)) {
+      if (phases.exhaling) {
+        const ramp = 0.3 + phases.exhaleProgress * 0.7;
+        const lungC = m.pos.x < 0 ? Z.LungL.c : Z.LungR.c;
+        if (m.pos.y < lungC.y + 2) {
+          target.y += 30 * ramp;
+          target.x += (lungC.x - m.pos.x) * 1.5 * ramp;
+          target.z += (0 - m.pos.z) * 2 * ramp;
+        } else {
+          target.x += (0 - m.pos.x) * 8 * ramp;
+          target.y += (Z.Trachea.bottom + 2 - m.pos.y) * 6 * ramp + 10 * ramp;
+          target.z += (0 - m.pos.z) * 8 * ramp;
+        }
+        target.x += Math.sin(m.wobblePhase) * 1.5;
+        target.z += Math.cos(m.wobblePhase * 1.3) * 1.5;
+      } else {
+        const lungC = m.pos.x < 0 ? Z.LungL.c : Z.LungR.c;
+        if (m.lungHome === undefined) {
+          const r = 3 + Math.random() * 4;
+          const theta = Math.random() * Math.PI * 2;
+          const phi = Math.acos(2 * Math.random() - 1);
+          m.lungHome = new THREE.Vector3(
+            lungC.x + r * Math.sin(phi) * Math.cos(theta),
+            lungC.y + r * Math.sin(phi) * Math.sin(theta),
+            lungC.z + r * Math.cos(phi)
+          );
+        }
+        target.x += (m.lungHome.x - m.pos.x) * 4;
+        target.y += (m.lungHome.y - m.pos.y) * 4;
+        target.z += (m.lungHome.z - m.pos.z) * 4;
+        if (m.pos.distanceToSquared(m.lungHome) < 4 && Math.random() < 0.02) {
+          m.lungHome = undefined;
+        }
+        target.x += Math.sin(m.wobblePhase) * 4;
+        target.y += Math.cos(m.wobblePhase * 1.3) * 4;
+        target.z += Math.sin(m.wobblePhase * 0.7) * 4;
+      }
+    }
+    else if (m.pos.y < Z.Trachea.top && m.pos.y > 8) {
+      if (phases.exhaling) {
+        const ramp = 0.4 + phases.exhaleProgress * 0.6;
+        target.x += (0 - m.pos.x) * 8 * ramp;
+        target.y += (Z.Trachea.bottom + 1 - m.pos.y) * 6 * ramp + 12 * ramp;
+        target.z += (0 - m.pos.z) * 8 * ramp;
+      } else {
+        if (m.fanSide === undefined) m.fanSide = Math.random() < 0.5 ? -1 : 1;
+        const bronchus = m.fanSide < 0 ? Z.BronchusL : Z.BronchusR;
+        const ab = bronchus.curve.getPoint(1).clone().sub(bronchus.curve.getPoint(0));
+        const ap = m.pos.clone().sub(bronchus.curve.getPoint(0));
+        let t = Math.max(0, Math.min(1, ap.dot(ab) / ab.lengthSq()));
+        const aheadT = Math.min(1, t + 0.18);
+        const next = bronchus.curve.getPoint(aheadT);
+        target.x = (next.x - m.pos.x) * 10;
+        target.y = (next.y - m.pos.y) * 10;
+        target.z = (next.z - m.pos.z) * 10;
+      }
+    }
+    else {
+      if (m.pos.y < -5 || Math.abs(m.pos.x) > 25 || Math.abs(m.pos.z) > 15) {
+        m.dead = true; return;
+      }
+      const lungC = m.pos.x < 0 ? Z.LungL.c : Z.LungR.c;
+      target.x += (lungC.x - m.pos.x) * 8;
+      target.y += (lungC.y - m.pos.y) * 8;
+      target.z += (lungC.z - m.pos.z) * 8;
+    }
+  }
+  else { // CO2 — free gas molecules exist only inside the lung sphere (released by
+         // blood CO2 plasma particles arriving at the alveolar interface) and during
+         // exhalation up the airway. CO2 transport from muscle to lung is handled by
+         // blood CO2 plasma particles riding the venous return, not by free gas.
+    if (m.pos.y > Z.Trachea.top + 2) { m.dead = true; return; }
+
+
+    if (inSphere(m.pos, Z.LungL) || inSphere(m.pos, Z.LungR)) {
+      m.fanSide = undefined;
+      if (phases.exhaling) {
+        // Push toward trachea base for exhalation
+        target.x += (0 - m.pos.x) * 6;
+        target.y += (Z.Trachea.bottom - m.pos.y) * 6 + 15;
+        target.z += (0 - m.pos.z) * 6;
+      } else {
+        // Dwell in the lung — random home points within the lung sphere
+        const isLeft = m.pos.x < 0;
+        const lungC = isLeft ? Z.LungL.c : Z.LungR.c;
+        if (m.lungHome === undefined) {
+          const r = 3 + Math.random() * 4;
+          const theta = Math.random() * Math.PI * 2;
+          const phi = Math.acos(2 * Math.random() - 1);
+          const xOffset = (isLeft ? -1 : 1) * Math.abs(r * Math.sin(phi) * Math.cos(theta));
+          m.lungHome = new THREE.Vector3(
+            lungC.x + xOffset,
+            lungC.y + r * Math.sin(phi) * Math.sin(theta),
+            lungC.z + r * Math.cos(phi)
+          );
+        }
+        target.x += (m.lungHome.x - m.pos.x) * 5;
+        target.y += (m.lungHome.y - m.pos.y) * 5;
+        target.z += (m.lungHome.z - m.pos.z) * 5;
+      }
+    }
+    else if (m.pos.y >= 17 && m.pos.y < Z.Trachea.bottom + 2) {
+      // Between lung tops and trachea base — handle exhale (up bronchus into trachea)
+      // and the rare case of free CO2 needing to find its way back to a lung.
+      const offAxis = Math.abs(m.pos.x) > 2.5 || Math.abs(m.pos.z) > 2.5;
+      if (phases.exhaling) {
+        target.x += (0 - m.pos.x) * 20;
+        target.z += (0 - m.pos.z) * 20;
+        target.y += offAxis ? 12 : 25;
+      } else if (phases.inhaling) {
+        // Got pushed up but inhale starts — drift back down toward lung
+        if (m.fanSide === undefined) m.fanSide = m.pos.x < 0 ? -1 : 1;
+        const bronchus = m.fanSide < 0 ? Z.BronchusL : Z.BronchusR;
+        const ab = bronchus.curve.getPoint(1).clone().sub(bronchus.curve.getPoint(0));
+        const ap = m.pos.clone().sub(bronchus.curve.getPoint(0));
+        let t = Math.max(0, Math.min(1, ap.dot(ab) / ab.lengthSq()));
+        const next = bronchus.curve.getPoint(Math.min(1, t + 0.2));
+        target.x += (next.x - m.pos.x) * 14;
+        target.y += (next.y - m.pos.y) * 14;
+        target.z += (next.z - m.pos.z) * 14;
+      } else {
+        const lungC = m.pos.x < 0 ? Z.LungL.c : Z.LungR.c;
+        target.x += (lungC.x - m.pos.x) * 4;
+        target.y += (lungC.y - m.pos.y) * 4;
+        target.z += (lungC.z - m.pos.z) * 4;
+      }
+    }
+    else if (inTrachea(m.pos)) {
+      if (phases.exhaling) {
+        target.y += 35;
+        target.x += (0 - m.pos.x) * 5;
+        target.z += (0 - m.pos.z) * 5;
+      } else if (phases.inhaling) {
+        target.y -= 30;
+        target.x += (0 - m.pos.x) * 5;
+        target.z += (0 - m.pos.z) * 5;
+      } else target.y -= 4;
+    }
+    else if (m.pos.y >= Z.Trachea.bottom + 2) {
+      // In the upper airway, above the trachea bottom but outside the trachea shaft
+      const inShaft = Math.abs(m.pos.x) < 2.8 && Math.abs(m.pos.z) < 2.8;
+      if (inShaft) target.y += 15;
+      else {
+        // Push back into the shaft or kill if too far out
+        target.x += (0 - m.pos.x) * 25;
+        target.z += (0 - m.pos.z) * 25;
+        target.y += (Z.Trachea.bottom - m.pos.y) * 6;
+        if (Math.abs(m.pos.x) > 5 || Math.abs(m.pos.z) > 5 || m.pos.y > Z.Trachea.top) {
+          m.dead = true; return;
+        }
+      }
+    }
+    else {
+      // CO2 ended up somewhere it shouldn't be (outside the lung/airway region).
+      // This shouldn't happen in normal flow since RBCs carry CO2 through real vessels.
+      // Kill it rather than drawing a phantom out-of-vessel path.
+      m.dead = true;
+      return;
+    }
+  }
+
+
+  target.x += (Math.random()-0.5) * 3;
+  target.y += (Math.random()-0.5) * 3;
+  target.z += (Math.random()-0.5) * 3;
+
+
+  applyEase(m.pos, m.vel, target, 0.18, dt);
+
+
+  if (m.pos.y < -32 || m.pos.y > Z.Trachea.top + 5 ||
+      Math.abs(m.pos.x) > 40 || Math.abs(m.pos.z) > 35) {
+    m.dead = true;
+  }
+  if (m.age > 60) m.dead = true;
+}
+
+
+// ============================================================
+// STOMACH / DROPLET / URINE UPDATE
+// ============================================================
+function updateDroplet(d, dt) {
+  // Move directly along the esophagus curve from mouth → stomach.
+  // (Earlier velocity-eased approach lagged so badly the droplet died mid-air.)
+  d.eT += dt * 1.3;
+  if (d.eT >= 1.0) {
+    // Arrive at the stomach — spawn a StomachWater right where the esophagus ends.
+    const arrivePos = Z.Esophagus.curve.getPoint(1.0);
+    const sw = new StomachWater(arrivePos);
+    sw.absorbAt = simT + 1.0 + Math.random() * 0.8;
+    stomachWaters.push(sw);
+    d.dead = true;
+    return;
+  }
+  const target = Z.Esophagus.curve.getPoint(d.eT);
+  // Snap closely to the curve (with a tiny jitter for visual interest)
+  d.pos.x = target.x + (Math.random() - 0.5) * 0.15;
+  d.pos.y = target.y + (Math.random() - 0.5) * 0.15;
+  d.pos.z = target.z + (Math.random() - 0.5) * 0.15;
+}
+
+
+function updateStomachWater(sw, dt) {
+  // Gentle drift toward the in-stomach target position (no heavy damping)
+  sw.pos.x += (sw.targetPos.x - sw.pos.x) * 1.5 * dt;
+  sw.pos.y += (sw.targetPos.y - sw.pos.y) * 1.5 * dt;
+  sw.pos.z += (sw.targetPos.z - sw.pos.z) * 1.5 * dt;
+  // Small random shimmer
+  sw.pos.x += (Math.random() - 0.5) * 0.05;
+  sw.pos.y += (Math.random() - 0.5) * 0.05;
+  sw.pos.z += (Math.random() - 0.5) * 0.05;
+  if (simT >= sw.absorbAt) {
+    sw.dead = true;
+    pendingWaterToInject++;
+  }
+}
+
+
+function updateUrine(u, dt) {
+  if (u.dead) return;
+  const distToBladder = u.pos.distanceTo(Z.Bladder.c);
+  const bladderR = currentBladderRadius();
+  // Use the FULL bladder radius (not currently-scaled) for accepting particles,
+  // so the bladder can fill even when it starts small. The scaled radius is only
+  // used to clamp particles inside the visible shell.
+  const acceptR = Z.Bladder.baseR;
+  const inBladder = distToBladder < acceptR && !u.voiding;
+
+
+  if (u.voiding) {
+    u.vel.y -= 4 * dt;
+    u.vel.x += (0 - u.pos.x) * 6 * dt;
+    u.vel.z += (0 - u.pos.z) * 6 * dt;
+    u.pos.addScaledVector(u.vel, dt);
+    if (u.pos.y < Z.Urethra.b.y - 1) u.dead = true;
+  } else if (inBladder) {
+    if (!u.bladderTarget) {
+      const r = bladderR * 0.85;
+      const theta = Math.random() * Math.PI * 2;
+      const rr = r * Math.pow(Math.random(), 1/3);
+      const cosPhi = 1 - 2 * Math.pow(Math.random(), 0.7);
+      const sinPhi = Math.sqrt(1 - cosPhi * cosPhi);
+      u.bladderTarget = new THREE.Vector3(
+        Z.Bladder.c.x + rr * sinPhi * Math.cos(theta),
+        Z.Bladder.c.y + rr * cosPhi * 0.9 - rr * 0.15,
+        Z.Bladder.c.z + rr * sinPhi * Math.sin(theta)
+      );
+    }
+    u.vel.x += (u.bladderTarget.x - u.pos.x) * 6 * dt;
+    u.vel.y += (u.bladderTarget.y - u.pos.y) * 6 * dt;
+    u.vel.z += (u.bladderTarget.z - u.pos.z) * 6 * dt;
+    u.vel.multiplyScalar(0.85);
+    u.vel.x += (Math.random()-0.5) * 0.3;
+    u.vel.y += (Math.random()-0.5) * 0.2;
+    u.vel.z += (Math.random()-0.5) * 0.3;
+    u.pos.addScaledVector(u.vel, dt);
+    const offset = u.pos.clone().sub(Z.Bladder.c);
+    const rmax = bladderR * 0.92;
+    if (offset.lengthSq() > rmax * rmax) {
+      offset.normalize().multiplyScalar(rmax);
+      u.pos.copy(Z.Bladder.c).add(offset);
+      u.vel.multiplyScalar(-0.3);
+    }
+  } else {
+    const zone = u.ureter === 'L' ? Z.UreterL : Z.UreterR;
+    if (u.ureterT === 0) u.ureterT = 0.05;
+    u.ureterT += (6.0 / zone.length) * dt;
+    if (u.ureterT >= 1.0) {
+      u.ureterT = 1.0;
+      u.pos.copy(zone.curve.getPoint(1.0));
+    } else {
+      const next = zone.curve.getPoint(u.ureterT);
+      u.pos.x = next.x + (Math.random() - 0.5) * 0.15;
+      u.pos.y = next.y + (Math.random() - 0.5) * 0.15;
+      u.pos.z = next.z + (Math.random() - 0.5) * 0.15;
+    }
+  }
+}
+
+
+function currentBladderRadius() {
+  return Z.Bladder.baseR * bladderGroup.scale.x;
+}
+
+
+// ============================================================
+// CAMERA / INPUT
+// ============================================================
+let camAngleY = 0.3, camAngleX = 0.1, camDist = 80;
+let autoRotate = false, dragging = false;
+let lastX = 0, lastY = 0;
+let pinchDistStart = 0, pinchStart = 0;
+const dom = renderer.domElement;
+dom.addEventListener('pointerdown', e => {
+  dragging = true; lastX = e.clientX; lastY = e.clientY;
+  dom.setPointerCapture(e.pointerId);
+});
+dom.addEventListener('pointerup', e => {
+  dragging = false;
+  if (dom.hasPointerCapture(e.pointerId)) dom.releasePointerCapture(e.pointerId);
+});
+dom.addEventListener('pointercancel', () => dragging = false);
+dom.addEventListener('pointermove', e => {
+  if (!dragging) return;
+  camAngleY -= (e.clientX - lastX) * 0.005;
+  camAngleX = Math.max(-0.8, Math.min(1.2, camAngleX + (e.clientY - lastY) * 0.005));
+  lastX = e.clientX; lastY = e.clientY;
+});
+dom.addEventListener('wheel', e => {
+  e.preventDefault();
+  camDist = Math.max(40, Math.min(200, camDist + e.deltaY * 0.06));
+}, { passive: false });
+dom.addEventListener('touchstart', e => {
+  if (e.touches.length === 2) {
+    const dx = e.touches[0].clientX - e.touches[1].clientX;
+    const dy = e.touches[0].clientY - e.touches[1].clientY;
+    pinchDistStart = Math.sqrt(dx*dx+dy*dy);
+    pinchStart = camDist; dragging = false;
+  }
+}, { passive: true });
+dom.addEventListener('touchmove', e => {
+  if (e.touches.length === 2) {
+    const dx = e.touches[0].clientX - e.touches[1].clientX;
+    const dy = e.touches[0].clientY - e.touches[1].clientY;
+    const d = Math.sqrt(dx*dx+dy*dy);
+    if (pinchDistStart > 0) camDist = Math.max(40, Math.min(200, pinchStart * (pinchDistStart / d)));
+    e.preventDefault();
+  }
+}, { passive: false });
+
+
+// Buttons
+let exerciseMode = false;
+document.getElementById('rotateBtn').addEventListener('click', e => {
+  autoRotate = !autoRotate;
+  e.target.textContent = `⟳ Rotate: ${autoRotate ? 'ON' : 'OFF'}`;
+  e.target.classList.toggle('on', autoRotate);
+});
+document.getElementById('drinkBtn').addEventListener('click', startDrink);
+document.getElementById('exerciseBtn').addEventListener('click', e => {
+  exerciseMode = !exerciseMode;
+  e.target.textContent = `🏃 EXERCISE: ${exerciseMode ? 'ON' : 'OFF'}`;
+  e.target.classList.toggle('on', exerciseMode);
+});
+document.getElementById('statsBtn').addEventListener('click', e => {
+  const ui = document.getElementById('ui');
+  ui.classList.toggle('visible');
+  e.target.classList.toggle('on', ui.classList.contains('visible'));
+});
+document.addEventListener('keydown', e => {
+  if (e.key === ' ') { e.preventDefault(); startDrink(); }
+});
+addEventListener('resize', () => {
+  camera.aspect = innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+
+// ============================================================
+// 3D BREATH FACE (top, hovering above lungs)
+// ============================================================
+const faceGroup = new THREE.Group();
+faceGroup.position.set(0, 36, 0);
+faceGroup.scale.setScalar(1.6);
+scene.add(faceGroup);
+
+
+const headGeo = new THREE.SphereGeometry(2.0, 24, 18);
+const head = new THREE.Mesh(headGeo, new THREE.MeshStandardMaterial({ color: 0xf2c79b, roughness: 0.6 }));
+faceGroup.add(head);
+
+
+const eyeWhiteGeo = new THREE.SphereGeometry(0.32, 16, 12);
+const eyeMat = new THREE.MeshStandardMaterial({ color: 0xffffff });
+const pupilGeo = new THREE.SphereGeometry(0.14, 12, 8);
+const pupilMat = new THREE.MeshStandardMaterial({ color: 0x222222 });
+const eyeL = new THREE.Mesh(eyeWhiteGeo, eyeMat); eyeL.position.set(-0.7, 0.4, 1.75); faceGroup.add(eyeL);
+const eyeR = new THREE.Mesh(eyeWhiteGeo, eyeMat); eyeR.position.set( 0.7, 0.4, 1.75); faceGroup.add(eyeR);
+const pupilL = new THREE.Mesh(pupilGeo, pupilMat); pupilL.position.set(-0.7, 0.4, 2.0); faceGroup.add(pupilL);
+const pupilR = new THREE.Mesh(pupilGeo, pupilMat); pupilR.position.set( 0.7, 0.4, 2.0); faceGroup.add(pupilR);
+
+
+const mouthOuterGeo = new THREE.TorusGeometry(0.55, 0.18, 8, 20);
+const mouth = new THREE.Mesh(mouthOuterGeo, new THREE.MeshStandardMaterial({ color: 0x8a3030, roughness: 0.5 }));
+mouth.position.set(0, -0.7, 1.85); faceGroup.add(mouth);
+const mouthCavity = new THREE.Mesh(
+  new THREE.SphereGeometry(0.4, 16, 12),
+  new THREE.MeshStandardMaterial({ color: 0x1a0808, roughness: 1.0 })
+);
+mouthCavity.position.copy(mouth.position); mouthCavity.position.z -= 0.05;
+faceGroup.add(mouthCavity);
+
+
+function updateFace(breathPhase, progress) {
+  let mouthSx = 1, mouthSy = 1;
+  let cavitySx = 1, cavitySy = 1, cavitySz = 0.4;
+  let headPuff = 1;
+  let targetRotY = 0, targetRotX = 0;
+  if (breathPhase === 'INHALE') {
+    const p = Math.min(1, progress);
+    mouthSx = 0.6 + p * 0.2; mouthSy = 0.6 + p * 0.2;
+    cavitySx = 0.7 + p * 0.5; cavitySy = 0.7 + p * 0.5;
+    headPuff = 1 + p * 0.05;
+  } else if (breathPhase === 'HOLD') {
+    mouthSx = 0.7; mouthSy = 0.4;
+    cavitySx = 0.5; cavitySy = 0.2; cavitySz = 0.25;
+    headPuff = 1.05;
+  } else if (breathPhase === 'EXHALE') {
+    const p = Math.min(1, progress);
+    const intensity = Math.sin(p * Math.PI);
+    targetRotY = intensity * (Math.PI / 5);
+    targetRotX = intensity * (Math.PI / 16);
+    mouthSx = 0.5 + intensity * 0.1; mouthSy = 0.5 + intensity * 0.1;
+    cavitySx = 0.4; cavitySy = 0.4;
+    headPuff = 1.05 - p * 0.07;
+  } else {
+    mouthSx = 0.9; mouthSy = 0.25;
+    cavitySx = 0.3; cavitySy = 0.1; cavitySz = 0.15;
+    headPuff = 0.98;
+  }
+  mouth.scale.set(mouthSx, mouthSy, 1);
+  mouthCavity.scale.set(cavitySx, cavitySy, cavitySz);
+  head.scale.set(headPuff, headPuff, headPuff);
+  faceGroup.rotation.y += (targetRotY - faceGroup.rotation.y) * 0.15;
+  faceGroup.rotation.x += (targetRotX - faceGroup.rotation.x) * 0.15;
+  faceGroup.position.y = 36 + Math.sin(performance.now() * 0.001) * 0.15;
+}
+
+
+// ============================================================
+// SIM STATE
+// ============================================================
+let simT = 0;
+let frame = 0;
+let drinking = false;
+let drinkStartT = 0;
+let lastAutoDrinkT = -10;
+let bladderVoiding = false;
+let lastVoidEndT = -10;
+let pendingWaterToInject = 0;
+let wasteAccum = 0;
+
+
+const oxyColor = new THREE.Color(CFG.C.RBC_OXY);
+const deoxyColor = new THREE.Color(CFG.C.RBC_DEOXY);
+
+
+function startDrink() {
+  if (drinking) return;
+  drinking = true;
+  drinkStartT = simT;
+  pendingWaterToInject += CFG.DRINK_BURST;
+}
+
+
+// ============================================================
+// MAIN LOOP
+// ============================================================
+let lastTime = performance.now();
+function animate() {
+  const now = performance.now();
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+  simT += dt;
+  frame++;
+
+
+  const heartCycleAdj = CFG.HEART_CYCLE_S / (exerciseMode ? CFG.EXERCISE_HEART_MULT : 1);
+  const breathCycleAdj = CFG.BREATH_CYCLE_S / (exerciseMode ? CFG.EXERCISE_BREATH_MULT : 1);
+  const inhaleAdj = CFG.INHALE_S / (exerciseMode ? CFG.EXERCISE_BREATH_MULT : 1);
+  const hold1Adj = CFG.HOLD_AFTER_INHALE_S / (exerciseMode ? CFG.EXERCISE_BREATH_MULT : 1);
+  const exhaleAdj = CFG.EXHALE_S / (exerciseMode ? CFG.EXERCISE_BREATH_MULT : 1);
+  const atriaKickAdj = CFG.ATRIA_KICK_S / (exerciseMode ? CFG.EXERCISE_HEART_MULT : 1);
+  const ventrKickAdj = CFG.VENTR_KICK_S / (exerciseMode ? CFG.EXERCISE_HEART_MULT : 1);
+
+
+  const heartT = simT % heartCycleAdj;
+  const breathT = simT % breathCycleAdj;
+  const HOLD1_END = inhaleAdj + hold1Adj;
+  const EXHALE_END = HOLD1_END + exhaleAdj;
+
+
+  const phases = {
+    kickAtria: heartT < atriaKickAdj,
+    kickVentr: heartT >= atriaKickAdj && heartT < (atriaKickAdj + ventrKickAdj),
+    inhaling: breathT < inhaleAdj,
+    holdAfterInhale: breathT >= inhaleAdj && breathT < HOLD1_END,
+    exhaling: breathT >= HOLD1_END && breathT < EXHALE_END,
+    holdAfterExhale: breathT >= EXHALE_END,
+    exhaleProgress: (breathT >= HOLD1_END && breathT < EXHALE_END)
+      ? (breathT - HOLD1_END) / exhaleAdj : 0
+  };
+
+
+  // Lung inflation
+  let scaleFactor = 1;
+  if (phases.inhaling) scaleFactor = 1 + (breathT / inhaleAdj) * 0.25;
+  else if (phases.holdAfterInhale) scaleFactor = 1.25;
+  else if (phases.exhaling) scaleFactor = 1 + (1 - phases.exhaleProgress) * 0.25;
+  lungL.scale.setScalar(scaleFactor);
+  lungR.scale.setScalar(scaleFactor);
+  lungMat.emissiveIntensity = 0.2 + (scaleFactor - 1) * 1.5;
+
+
+  // Heart chambers
+  meshRA.scale.setScalar(phases.kickAtria ? 1.15 : 1);
+  meshLA.scale.setScalar(phases.kickAtria ? 1.15 : 1);
+  meshRV.scale.setScalar(phases.kickVentr ? 1.2 : 1);
+  meshLV.scale.setScalar(phases.kickVentr ? 1.2 : 1);
+  valveTri.material.emissiveIntensity  = phases.kickAtria ? 1.2 : 0.3;
+  valveMit.material.emissiveIntensity  = phases.kickAtria ? 1.2 : 0.3;
+  valvePulm.material.emissiveIntensity = phases.kickVentr ? 1.2 : 0.3;
+  valveAor.material.emissiveIntensity  = phases.kickVentr ? 1.2 : 0.3;
+
+
+  // Spawn O2 during inhale
+  if (phases.inhaling && frame % 2 === 0) {
+    let free = 0;
+    for (const m of molecules) if (!m.carrier && m.state === GAS.O2) free++;
+    if (free < CFG.MAX_O2) {
+      for (let i = 0; i < CFG.GAS_SPAWN_BURST; i++) {
+        const pos = new THREE.Vector3(
+          (Math.random()-0.5) * 1.5,
+          Z.Trachea.top + 1 + Math.random() * 1,
+          (Math.random()-0.5) * 1.5
+        );
+        const m = new Molecule(pos, GAS.O2);
+        m.vel.y = -20;
+        molecules.push(m);
+      }
+    }
+  }
+
+
+  // Drink handling
+  if (drinking) {
+    if (simT - drinkStartT > CFG.DRINK_DURATION_S) {
+      drinking = false;
+    } else {
+      for (let i = 0; i < 3; i++) {
+        const d = new Droplet(new THREE.Vector3(
+          Z.Mouth.c.x + (Math.random()-0.5) * 0.6,
+          Z.Mouth.c.y + Math.random()*0.3,
+          Z.Mouth.c.z + (Math.random()-0.5) * 0.6
+        ));
+        d.eT = 0;
+        droplets.push(d);
+      }
+    }
+  }
+  // Auto-drink if very dehydrated
+  let plasmaWaterCount = 0;
+  for (const p of plasmas) if (p.kind === 'water' && !p.dead) plasmaWaterCount++;
+  if (!drinking && plasmaWaterCount < CFG.AUTO_DRINK_FLOOR
+      && simT - lastAutoDrinkT > CFG.AUTO_DRINK_COOLDOWN_S) {
+    startDrink();
+    lastAutoDrinkT = simT;
+  }
+
+
+  // Inject pending water from stomach absorption via the PORTAL VEIN
+  while (pendingWaterToInject > 0 && plasmaWaterCount < CFG.PLASMA_WATER_MAX) {
+    const newP = new PlasmaParticle(Z.Stomach.c.clone().add(new THREE.Vector3(
+      (Math.random()-0.5)*1.5, (Math.random()-0.5)*1.0, (Math.random()-0.5)*1.0
+    )), 'water');
+    newP.stage = 100;
+    newP.stageT = 0;
+    newP.portalT = 0;
+    plasmas.push(newP);
+    pendingWaterToInject--;
+    plasmaWaterCount++;
+  }
+  pendingWaterToInject = 0;
+
+
+  // Generate metabolic waste (in muscle, exits via muscle vein)
+  const wasteMult = exerciseMode ? CFG.EXERCISE_WASTE_MULT : 1;
+  wasteAccum += CFG.WASTE_GEN_PER_S * wasteMult * dt;
+  let totalWaste = 0;
+  for (const p of plasmas) if (p.kind === 'waste' && !p.dead) totalWaste++;
+  while (wasteAccum >= 1) {
+    wasteAccum -= 1;
+    if (totalWaste >= CFG.MAX_WASTE_IN_BLOOD) break;
+    // Waste appears in muscle, will exit via muscle vein → vena cava → heart → kidney
+    const wp = new PlasmaParticle(
+      Z.Muscle.c.clone().add(new THREE.Vector3((Math.random()-0.5)*2, (Math.random()-0.5)*2, (Math.random()-0.5)*1)),
+      'waste'
+    );
+    wp.stage = 13; // muscle vein
+    wp.stageT = 0;
+    plasmas.push(wp);
+    totalWaste++;
+  }
+
+
+  const hydrationRatio = plasmaWaterCount / CFG.PLASMA_WATER_TARGET;
+  const exerciseMult = exerciseMode ? 1.6 : 1.0;
+
+
+  // Update circulation
+  for (const h of hemos) updateOnCircuit(h, dt, phases, true, exerciseMult, hydrationRatio);
+  for (const p of plasmas) {
+    if (!p.dead) updateOnCircuit(p, dt, phases, false, exerciseMult, hydrationRatio);
+  }
+  for (let i = plasmas.length - 1; i >= 0; i--) {
+    if (plasmas[i].dead) plasmas.splice(i, 1);
+  }
+
+
+  // Update gas molecules
+  for (const m of molecules) updateMolecule(m, dt, phases);
+  for (let i = molecules.length - 1; i >= 0; i--) {
+    if (molecules[i].dead) molecules.splice(i, 1);
+  }
+
+
+  // Update droplets / stomach water
+  for (const d of droplets) updateDroplet(d, dt);
+  for (let i = droplets.length - 1; i >= 0; i--) if (droplets[i].dead) droplets.splice(i, 1);
+  for (const sw of stomachWaters) updateStomachWater(sw, dt);
+  for (let i = stomachWaters.length - 1; i >= 0; i--) if (stomachWaters[i].dead) stomachWaters.splice(i, 1);
+
+
+  // Update urine particles
+  for (const u of urines) updateUrine(u, dt);
+  for (let i = urines.length - 1; i >= 0; i--) if (urines[i].dead) urines.splice(i, 1);
+
+
+  // Bladder fill state — count particles within the full bladder radius
+  let bladderCount = 0;
+  for (const u of urines) {
+    if (!u.dead && !u.voiding) {
+      if (u.pos.distanceTo(Z.Bladder.c) < Z.Bladder.baseR) bladderCount++;
+    }
+  }
+  const fillFraction = Math.min(1, bladderCount / CFG.BLADDER_MAX_VOLUME);
+
+
+  // Bladder voiding
+  if (!bladderVoiding) {
+    if (fillFraction >= CFG.BLADDER_VOID_FILL && simT - lastVoidEndT > CFG.BLADDER_REFRACTORY_S) {
+      bladderVoiding = true;
+    }
+  } else {
+    if (bladderCount > CFG.BLADDER_RESIDUAL) {
+      let drain = Math.floor(CFG.BLADDER_DRAIN_RATE * dt);
+      if (Math.random() < (CFG.BLADDER_DRAIN_RATE * dt) % 1) drain++;
+      drain = Math.min(drain, bladderCount - CFG.BLADDER_RESIDUAL);
+      const inB = urines.filter(u => !u.voiding && !u.dead && u.pos.distanceTo(Z.Bladder.c) < Z.Bladder.baseR);
+      inB.sort((a, b) => a.pos.y - b.pos.y);
+      for (let i = 0; i < Math.min(drain, inB.length); i++) {
+        const u = inB[i];
+        u.voiding = true;
+        u.bladderTarget = null;
+        u.pos.set((Math.random()-0.5) * 0.4, Z.Bladder.c.y - currentBladderRadius() * 0.85, (Math.random()-0.5) * 0.4);
+        u.vel.set(0, -5, 0);
+      }
+    } else {
+      bladderVoiding = false;
+      lastVoidEndT = simT;
+    }
+  }
+
+
+  // Animate bladder size
+  const targetScale = 0.5 + fillFraction * 1.1;
+  const easeRate = bladderVoiding ? 4.0 : 2.5;
+  const newScale = bladderGroup.scale.x + (targetScale - bladderGroup.scale.x) * Math.min(1, easeRate * dt);
+  bladderGroup.scale.setScalar(newScale);
+  bladderMesh.material.opacity = 0.25 + fillFraction * 0.25;
+  if (fillFraction > 0.7) {
+    bladderMesh.material.color.setHex(CFG.C.BLADDER).lerp(new THREE.Color(0xffaa44), (fillFraction - 0.7) / 0.3);
+  } else {
+    bladderMesh.material.color.setHex(CFG.C.BLADDER);
+  }
+
+
+  const voidEl = document.getElementById('voidIndicator');
+  if (bladderVoiding) voidEl.classList.add('visible');
+  else voidEl.classList.remove('visible');
+
+
+  // Render RBC instances
+  for (let i = 0; i < hemos.length; i++) {
+    const h = hemos[i];
+    _eu.set(h.rotX, h.rotY, 0);
+    _qt.setFromEuler(_eu);
+    _m4.compose(h.pos, _qt, _scl);
+    rbcInstMesh.setMatrixAt(i, _m4);
+    rbcInstMesh.setColorAt(i, (h.cargo && h.cargo.state === GAS.O2) ? oxyColor : deoxyColor);
+  }
+  rbcInstMesh.instanceMatrix.needsUpdate = true;
+  if (rbcInstMesh.instanceColor) rbcInstMesh.instanceColor.needsUpdate = true;
+
+
+  // Render gas molecules (free O2/CO2) + blood CO2 plasma particles (same CO2 mesh)
+  let o2Count = 0, co2Count = 0;
+  for (const m of molecules) {
+    if (m.carrier) continue;
+    _qt.identity();
+    _m4.compose(m.pos, _qt, _scl);
+    if (m.state === GAS.O2 && o2Count < CFG.MAX_O2) {
+      o2InstMesh.setMatrixAt(o2Count++, _m4);
+    } else if (m.state === GAS.CO2 && co2Count < CFG.MAX_CO2) {
+      co2InstMesh.setMatrixAt(co2Count++, _m4);
+    }
+  }
+  // Blood CO2 plasma particles are also rendered as CO2 spheres so the user sees
+  // CO2 flowing through the venous return.
+  for (const p of plasmas) {
+    if (p.dead || p.kind !== 'co2') continue;
+    _qt.identity();
+    _m4.compose(p.pos, _qt, _scl);
+    if (co2Count < CFG.MAX_CO2) co2InstMesh.setMatrixAt(co2Count++, _m4);
+  }
+  o2InstMesh.count = o2Count;
+  co2InstMesh.count = co2Count;
+  o2InstMesh.instanceMatrix.needsUpdate = true;
+  co2InstMesh.instanceMatrix.needsUpdate = true;
+
+
+  // Render plasma water + waste + droplets + stomach water + urine
+  let waterIdx = 0, wasteIdx = 0;
+  for (const p of plasmas) {
+    if (p.dead) continue;
+    _qt.identity();
+    _m4.compose(p.pos, _qt, _scl);
+    if (p.kind === 'water' && waterIdx < 3500) {
+      waterInstMesh.setMatrixAt(waterIdx++, _m4);
+    } else if (p.kind === 'waste' && wasteIdx < 800) {
+      wasteInstMesh.setMatrixAt(wasteIdx++, _m4);
+    }
+    // p.kind === 'co2' is rendered above in the gas pass
+  }
+  for (const d of droplets) {
+    _qt.identity();
+    _m4.compose(d.pos, _qt, _scl);
+    if (waterIdx < 3500) waterInstMesh.setMatrixAt(waterIdx++, _m4);
+  }
+  for (const sw of stomachWaters) {
+    _qt.identity();
+    _m4.compose(sw.pos, _qt, _scl);
+    if (waterIdx < 3500) waterInstMesh.setMatrixAt(waterIdx++, _m4);
+  }
+  for (const u of urines) {
+    _qt.identity();
+    _m4.compose(u.pos, _qt, _scl);
+    if (u.kind === 'water' && waterIdx < 3500) {
+      waterInstMesh.setMatrixAt(waterIdx++, _m4);
+    } else if (u.kind === 'waste' && wasteIdx < 800) {
+      wasteInstMesh.setMatrixAt(wasteIdx++, _m4);
+    }
+  }
+  waterInstMesh.count = waterIdx;
+  wasteInstMesh.count = wasteIdx;
+  waterInstMesh.instanceMatrix.needsUpdate = true;
+  wasteInstMesh.instanceMatrix.needsUpdate = true;
+
+
+  // Camera
+  if (autoRotate && !dragging) camAngleY += dt * 0.15;
+  camera.position.x = Math.sin(camAngleY) * Math.cos(camAngleX) * camDist;
+  camera.position.y = Math.sin(camAngleX) * camDist + 0;
+  camera.position.z = Math.cos(camAngleY) * Math.cos(camAngleX) * camDist;
+  camera.lookAt(0, -2, 0);
+
+
+  // Stats UI
+  if (frame % 10 === 0) {
+    let oxy = 0;
+    for (const h of hemos) if (h.cargo && h.cargo.state === GAS.O2) oxy++;
+    const sat = ((oxy / hemos.length) * 100).toFixed(0);
+    const breathPhase = phases.inhaling ? 'INHALE' :
+                        phases.holdAfterInhale ? 'HOLD' :
+                        phases.exhaling ? 'EXHALE' : 'PAUSE';
+    const heartPhase = phases.kickAtria ? 'ATRIA' :
+                       phases.kickVentr ? 'VENTRICLES' : 'FILLING';
+    let hyd = 'NORMAL', hydCol = '#4af';
+    if (plasmaWaterCount < CFG.AUTO_DRINK_FLOOR) { hyd = 'DEHYDRATED'; hydCol = '#ff8844'; }
+    else if (plasmaWaterCount > 1400) { hyd = 'OVERHYDRATED'; hydCol = '#88ddff'; }
+
+
+    document.getElementById('stats').innerHTML =
+      `RBCs: ${hemos.length}  O₂ Sat: ${sat}%<br>` +
+      `Plasma H₂O: ${plasmaWaterCount}<br>` +
+      `Plasma waste: ${totalWaste}<br>` +
+      `Hydration: <span style="color:${hydCol}">${hyd}</span><br>` +
+      `Urine particles: ${urines.length}<br>` +
+      `Bladder: ${(fillFraction*100).toFixed(0)}%<br>` +
+      `Breath: <span style="color:#aaccff">${breathPhase}</span><br>` +
+      `Heart: <span style="color:#ffaaaa">${heartPhase}</span><br>` +
+      `<span style="color:#8c8">Mode: ${exerciseMode ? 'EXERCISE' : 'REST'}</span>`;
+
+
+    const phaseColor = {
+      INHALE: '#40a0ff', HOLD: '#88ff88', EXHALE: '#ff6666', PAUSE: '#aaaaaa'
+    }[breathPhase];
+    document.getElementById('breathLabel').innerHTML =
+      `<span style="color:${phaseColor}; text-shadow: 0 0 12px ${phaseColor};">${breathPhase}</span>`;
+  }
+
+
+  // Update face
+  let faceProgress = 0;
+  if (phases.inhaling) faceProgress = breathT / inhaleAdj;
+  else if (phases.holdAfterInhale) faceProgress = (breathT - inhaleAdj) / hold1Adj;
+  else if (phases.exhaling) faceProgress = phases.exhaleProgress;
+  else faceProgress = (breathT - EXHALE_END) / (breathCycleAdj - EXHALE_END);
+  const facePhaseName = phases.inhaling ? 'INHALE' :
+                        phases.holdAfterInhale ? 'HOLD' :
+                        phases.exhaling ? 'EXHALE' : 'PAUSE';
+  updateFace(facePhaseName, faceProgress);
+
+
+  renderer.render(scene, camera);
+  requestAnimationFrame(animate);
+}
+animate();
+</script>
+
+
 </body>
 </html>
