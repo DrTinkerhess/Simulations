@@ -1,0 +1,1007 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cloudburst | Martin Tinkerhess, MD</title>
+<meta name="description" content="Spin liquid rainbow reels that write a song, and let its rain light up a pool. No money, no prizes, and it ends.">
+<meta property="og:title" content="Cloudburst">
+<meta property="og:description" content="Spin liquid rainbow reels that write a song, and let its rain light up a pool. No money, no prizes, and it ends.">
+<link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Figtree:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0d0710;--ink:#fff4ea;--soft:#d9c6d6;--c0:#ff4f64;--c1:#ffab2e;--c2:#4fe08a;--c3:#38bbff;--c4:#ab70ff}
+*{box-sizing:border-box;margin:0;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:var(--bg);color:var(--ink);overflow:hidden;overscroll-behavior:none}
+body{position:fixed;left:0;top:0;width:100%;font:500 15px/1.3 Figtree,system-ui,sans-serif;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:3px solid #fff;outline-offset:3px}
+[hidden]{display:none!important}
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block}
+#pull{position:absolute;border-radius:28px;touch-action:none}
+#top{position:absolute;left:0;right:0;top:0;padding:calc(10px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) 0 max(18px,env(safe-area-inset-left,0px));display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none}
+#top button{pointer-events:auto;min-width:44px;height:44px;border-radius:22px;background:#ffffff1c;padding:0 14px;font-weight:700}
+#top button svg{display:block;margin:auto}
+#btns{display:flex;gap:8px}
+#count{font:400 42px/1 "Bagel Fat One",Figtree,system-ui,sans-serif;font-variant-numeric:tabular-nums;transform-origin:0 60%}
+#rate{color:var(--soft);margin-top:3px;font-size:14px;min-height:18px}
+#meter{transition:opacity 2.5s}
+#msg{position:absolute;left:0;right:0;text-align:center;font:400 25px/1.12 "Bagel Fat One",Figtree,system-ui,sans-serif;pointer-events:none;opacity:0;transition:opacity .35s;padding:0 24px;text-shadow:0 2px 18px #0d0710,0 0 5px #0d0710}
+#msg.on{opacity:1}
+#msg small{display:block;font:700 15px/1.3 Figtree,system-ui,sans-serif;color:#eadbe6;margin-top:2px}
+#msg.hint{font:700 18px/1.3 Figtree,system-ui,sans-serif}
+#bar{position:absolute;left:50%;transform:translateX(-50%);bottom:0;width:min(100%,600px);padding:0 10px calc(12px + env(safe-area-inset-bottom,0px));display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;transition:opacity 1s}
+#bar.off{opacity:0;pointer-events:none}
+.up{position:relative;overflow:hidden;border-radius:20px;background:#170d1dcc;text-align:left;padding:8px 4px 7px 10px;min-height:84px;display:flex;flex-direction:column;color:var(--ink);transition:transform .12s,background .3s}
+.up i{position:absolute;left:0;right:0;bottom:0;height:0;background:var(--c);opacity:.3;transition:height .25s}
+.up>*:not(i){position:relative}
+.up b{font-weight:700;font-size:14px;line-height:1.15;letter-spacing:-.025em;white-space:nowrap}
+.up span{font-size:13px;line-height:1.18;color:#eadbe6;margin-top:2px;flex:1;letter-spacing:-.01em}
+.up em{font-style:normal;font-weight:700;font-variant-numeric:tabular-nums;margin-top:3px;line-height:1.15;color:var(--c)}
+.up.ok{background:var(--c)}
+.up.ok,.up.ok span,.up.ok em{color:#160a18}
+.up.ok i{opacity:0}
+.up:active{transform:scale(.95)}
+.up.no{animation:no .25s}
+.up.done{justify-content:center}
+.up.done span{flex:none}
+@keyframes no{30%{transform:translateX(-5px)}70%{transform:translateX(5px)}}
+#last{grid-column:1/-1;min-height:84px;align-items:center;text-align:center;--c:#fff}
+#last b{font:400 25px/1.05 "Bagel Fat One",Figtree,sans-serif}
+#last span{flex:none}
+#sheet{position:absolute;inset:0;background:#140a18f9;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;padding:calc(20px + env(safe-area-inset-top,0px)) 22px calc(30px + env(safe-area-inset-bottom,0px))}
+#sheet>div{max-width:560px;margin:auto}
+#sheet h1{font:400 34px/1.05 "Bagel Fat One",Figtree,sans-serif;margin:0 56px 14px 0;text-wrap:balance}
+#sheet h2{font:700 18px/1.25 Figtree,sans-serif;margin:22px 0 5px}
+#sheet p{font-size:16px;line-height:1.45;color:#eadbe6}
+#x{position:sticky;top:0;float:right;width:44px;height:44px;border-radius:22px;background:#ffffff1f;z-index:2}
+#strip{display:flex;align-items:flex-end;gap:2px;height:74px;margin:14px 0 6px}
+#strip u{flex:1;border-radius:3px 3px 0 0;background:#6d5a70;min-height:4px}
+#odds{display:grid;grid-template-columns:auto 1fr 1fr;gap:6px 14px;font-variant-numeric:tabular-nums;margin-top:8px;font-size:16px}
+#odds div:nth-child(-n+3){color:var(--soft);font-size:14px}
+.act{display:block;width:100%;min-height:50px;border-radius:25px;font-weight:700;margin-top:12px;background:#ffffff1f}
+a.act{color:inherit;text-decoration:none;text-align:center;line-height:50px}
+.act.main{background:var(--ink);color:#160a18;margin-top:24px}
+#fail{position:absolute;inset:auto 24px 45%;text-align:center;font-size:18px}
+@media(max-height:640px){#count{font-size:36px}}
+@media(prefers-reduced-motion:reduce){.up.no{animation:none}}
+</style>
+</head>
+<body>
+<canvas id="cv" aria-hidden="true"></canvas>
+<button id="pull" aria-label="Spin the reels"></button>
+<div id="top">
+  <div id="meter"><div id="count">0</div><div id="rate"></div></div>
+  <div id="btns">
+    <button id="snd" aria-label="Sound" aria-pressed="true"></button>
+    <button id="info">Odds</button>
+  </div>
+</div>
+<div id="msg" class="hint" aria-live="polite"></div>
+<div id="bar" class="off"></div>
+<div id="sheet" role="dialog" aria-modal="true" aria-label="Behind the glass" hidden><div>
+  <button id="x" aria-label="Close"><svg width="18" height="18" viewBox="0 0 18 18" style="display:block;margin:auto"><path d="M3 3l12 12M15 3L3 15" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
+  <h1>Behind the glass</h1>
+  <p id="lead"></p>
+  <div id="strip" aria-hidden="true"></div>
+  <p id="stripcap" style="font-size:14px"></p>
+  <h2>Your odds right now</h2>
+  <div id="odds"></div>
+  <h2>It's decided when you let go</h2>
+  <p>The colors are picked before the reels move. Pulling harder, or tapping to stop them early, feels like skill and changes nothing.</p>
+  <h2>The last reel is slow on purpose</h2>
+  <p>When the first reels match, the last one takes an extra second. Nothing is at stake in that second. It's there so you lean in.</p>
+  <h2>Almost feels like a reason to go again</h2>
+  <p id="near"></p>
+  <h2>You can't tell which spin will pay</h2>
+  <p>Big matches come at random, so the next spin could always be the one. Rewards on that kind of schedule are the hardest to walk away from.</p>
+  <h2>There's always an upgrade in reach</h2>
+  <p>In most games like this the list never ends. Here you pick 9 of 15, and then one last upgrade lets you go.</p>
+  <h2>Things drift away if you don't grab them</h2>
+  <p>Bubbles rise and leave whether or not you pop them. A small fear of missing one keeps your eyes here. Another always comes.</p>
+  <h2>A tune you made is hard to leave</h2>
+  <p>Holding a note never changes your odds. It makes the song yours, and people value what they helped make.</p>
+  <h2>What isn't here</h2>
+  <p>No money, no prizes, no timers calling you back. If you hear nothing, check your phone's silent switch.</p>
+  <button class="act main" id="back">Back to the rain</button>
+  <button class="act" id="reset">Start over</button>
+  <a class="act" href="../">All games</a>
+</div></div>
+
+<script id="core">
+/* Rules of the game, with no drawing or sound. Tests load this block on its own. */
+const Core = (() => {
+  const PRISM = 5, P_PRISM = 0.07, PICKS = 9;
+  const PAY = [0, 10, 25, 120, 400, 1200];          // light by how many reels match
+  const NOTE = [0, 1, 1.4, 3, 6, 12];               // a song note's worth, by the match that wrote it
+  const PRICE = [90, 220, 520, 1200, 2400, 4200, 6500, 9000, 12000], LAST_PRICE = 16000;
+  // You pick 9 of these 15, so no run holds them all. Every card on offer costs the same.
+  const PATHS = {
+    chance: [
+      ["Wild prism", "A rare pearl that fits any color"],
+      ["Second chance", "One short? That reel respins"],
+      ["Fourth reel", "Four notes every spin"],
+      ["Fifth reel", "Five notes every spin"],
+      ["Own momentum", "Spins itself. Yours pay 1.5 times"]],
+    song: [
+      ["Longer song", "16 beats, and each pays more"],
+      ["Echo", "Every note answers itself"],
+      ["Low water", "A deep note under each bar"],
+      ["Harmony", "Every note finds a partner"],
+      ["Choir", "Chords, and notes pay double"]],
+    rain: [
+      ["Heavier drops", "All light pays half again"],
+      ["Open hands", "Rain you catch pays four times"],
+      ["Splitting drops", "Every drop lands twice"],
+      ["Gold drops", "1 in 25 is worth 12"],
+      ["Rainbow", "All light pays double"]]
+  };
+  const LAST = ["Let go", "It won't need you after this", LAST_PRICE];
+  const fresh = () => ({
+    v: 2, light: 0, total: 0, lv: { chance: 0, song: 0, rain: 0 }, free: false, lead: "",
+    song: Array(8).fill(null), head: 0,
+    st: { spins: 0, big: 0, near: 0, dry: 0, maxDry: 0, last: [], caught: 0, popped: 0 }
+  });
+  const reels = s => 3 + (s.lv.chance >= 3) + (s.lv.chance >= 4);
+  const mult = s => (s.lv.rain >= 1 ? 1.5 : 1) * (s.lv.rain >= 5 ? 2 : 1);
+  const pick = (s, r) => s.lv.chance >= 1 && r() < P_PRISM ? PRISM : Math.min(4, Math.floor(r() * 5));
+  function match(a) {
+    const n = [0, 0, 0, 0, 0]; let w = 0;
+    for (const x of a) x === PRISM ? w++ : n[x]++;
+    let h = 0; for (let i = 1; i < 5; i++) if (n[i] > n[h]) h = i;
+    return { hue: w === a.length ? PRISM : h, k: n[h] + w };
+  }
+  const isIn = (x, hue) => x === hue || x === PRISM;
+  const spinPay = (s, k, mine) => PAY[k] * mult(s) * (mine && s.lv.chance >= 5 ? 1.5 : 1);
+  function spin(s, r, mine = true) {
+    const n = reels(s), first = Array.from({ length: n }, () => pick(s, r)), out = first.slice();
+    let m = match(first), re = -1;
+    if (s.lv.chance >= 2 && m.k === n - 1) {
+      re = first.findIndex(x => !isIn(x, m.hue));
+      out[re] = pick(s, r); m = match(out);
+    }
+    const lead = match(first.slice(0, n - 1));
+    return { first, out, re, hue: m.hue, k: m.k, tease: lead.k === n - 1, pay: spinPay(s, m.k, mine) };
+  }
+  const octave = (i, n) => Math.floor(i * 2 / n);
+  /* writes the spin into the looping song, stepping round held notes, and into the record of spins.
+     Returns the beat each reel wrote, or -1 when every beat is held. */
+  function settle(s, res) {
+    const n = res.out.length, L = s.song.length, wrote = [];
+    res.out.forEach((d, i) => {
+      let b = -1;
+      for (let q = 0; q < L; q++) { const j = (s.head + q) % L; if (!(s.song[j] && s.song[j].h) && !wrote.includes(j)) { b = j; break; } }
+      if (b >= 0) {
+        const hue = d === PRISM ? (res.hue === PRISM ? i % 5 : res.hue) : d;
+        s.song[b] = { d: hue, o: octave(i, n), k: isIn(d, res.hue) ? res.k : 1 }; s.head = (b + 1) % L;
+      }
+      wrote.push(b);
+    });
+    const st = s.st; st.spins++;
+    if (res.k >= 3) { st.big++; st.dry = 0; } else { st.dry++; st.maxDry = Math.max(st.maxDry, st.dry); }
+    if (res.k === n - 1) st.near++;
+    st.last.push(res.k); if (st.last.length > 40) st.last.shift();
+    return wrote;
+  }
+  /* a held note stays put, and ripens to double its worth over 10 loops */
+  function hold(s, i) { const n = s.song[i]; if (!n) return null; if (n.h) { delete n.h; delete n.r; } else { n.h = 1; n.r = 0; } return !!n.h; }
+  const held = s => s.song.filter(n => n && n.h).length;
+  const ripen = n => { if (n && n.h) n.r = Math.min(1, (n.r || 0) + .1); };
+  const noteWorth = (s, n) => NOTE[n.k] * (1 + (n.r || 0)) * mult(s) * (s.lv.song >= 1 ? 1.75 : 1) * (s.lv.song >= 5 ? 2 : 1);
+  const bassWorth = s => s.lv.song >= 3 ? 18 * mult(s) * (s.lv.song >= 5 ? 2 : 1) : 0;
+  const touch = s => s.lv.rain >= 2 ? 4 : 2;
+  const owned = s => s.lv.chance + s.lv.song + s.lv.rain;
+  const allDone = s => owned(s) >= PICKS;
+  const next = (s, p) => { const u = PATHS[p][s.lv[p]]; return u && !allDone(s) ? [u[0], u[1], PRICE[owned(s)]] : null; };
+  function buy(s, p) {
+    const u = p === "last" ? (allDone(s) && !s.free ? LAST : null) : next(s, p);
+    if (!u || s.light < u[2]) return null;
+    s.light -= u[2];
+    if (p === "last") { s.free = true; return u; }
+    s.lv[p]++; s.lead = leader(s, p);
+    if (p === "song" && s.lv.song === 1) { s.song = s.song.concat(Array(8).fill(null)); s.head = 8; }
+    return u;
+  }
+  /* the path you lean on sets the sound: two picks at least, and a tie keeps what was playing */
+  function leader(s, p) { let b = s.lead; for (const q of [p, "chance", "song", "rain"]) if (s.lv[q] >= 2 && s.lv[q] > (b ? s.lv[b] : 1)) b = q; return b; }
+  const goal = s => allDone(s) ? LAST[2] : PRICE[owned(s)];
+  const bubbles = s => owned(s) >= 4;
+  /* exact chance of each match size, by going through every possible spin */
+  function odds(s) {
+    const n = reels(s), pp = s.lv.chance >= 1 ? P_PRISM : 0, pr = x => x === PRISM ? pp : (1 - pp) / 5, out = [0, 0, 0, 0, 0, 0];
+    const go = (a, p) => {
+      if (!p) return;
+      if (a.length < n) { for (let x = 0; x < 6; x++) go(a.concat(x), p * pr(x)); return; }
+      const m = match(a);
+      if (s.lv.chance >= 2 && m.k === n - 1) {
+        const i = a.findIndex(x => !isIn(x, m.hue));
+        for (let x = 0; x < 6; x++) { const b = a.slice(); b[i] = x; out[match(b).k] += p * pr(x); }
+      } else out[m.k] += p;
+    };
+    go([], 1); return out;
+  }
+  function load(raw) {
+    try {
+      const o = JSON.parse(raw), f = fresh();
+      if (!o || (o.v !== 1 && o.v !== 2) || !isFinite(o.light) || !Array.isArray(o.song)) return null;
+      const lv = {}; for (const p in PATHS) lv[p] = Math.max(0, Math.min(5, o.lv[p] | 0));
+      const L = lv.song >= 1 ? 16 : 8;
+      const ok = x => { if (!(x && x.d >= 0 && x.d < 5 && x.k >= 1 && x.k <= 5)) return null; const n = { d: x.d | 0, o: x.o ? 1 : 0, k: x.k | 0 }; if (x.h) { n.h = 1; n.r = Math.max(0, Math.min(1, +x.r || 0)); } return n; };
+      const song = Array.from({ length: L }, (_, i) => ok(o.song[i]));
+      const st = Object.assign(f.st, o.st); if (!Array.isArray(st.last)) st.last = [];
+      const s = { v: 2, light: Math.max(0, +o.light), total: Math.max(0, +o.total || 0), lv, free: !!o.free, lead: PATHS[o.lead] ? o.lead : "", song, head: (o.head | 0) % L, st };
+      if (!s.lead) s.lead = leader(s, "chance");
+      if (o.v === 1) s.light = Math.min(s.light, goal(s) * .9);       // the first version had other prices
+      return s;
+    } catch (e) { return null; }
+  }
+  return { PRISM, PICKS, PATHS, LAST, PAY, PRICE, fresh, reels, mult, match, isIn, spinPay, spin, settle, hold, held, ripen, noteWorth, bassWorth, touch, next, owned, allDone, buy, leader, goal, bubbles, odds, load, octave };
+})();
+if (typeof module !== "undefined") module.exports = Core;
+</script>
+
+<script>
+(() => {
+"use strict";
+const $ = id => document.getElementById(id), TAU = Math.PI * 2;
+const clamp = (x, a, b) => x < a ? a : x > b ? b : x, mix = (a, b, t) => a + (b - a) * t;
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const RGB = [[1, .31, .39], [1, .67, .18], [.31, .88, .54], [.22, .73, 1], [.67, .44, 1], [1, .96, .9], [1, .84, .42]];
+const CSS = RGB.map(c => "rgb(" + c.map(v => Math.round(v * 255)) + ")");
+const KEY = "cloudburst.v1";
+
+/* ---------- State ---------- */
+let S = Core.fresh();
+try { S = Core.load(localStorage.getItem(KEY)) || S; } catch (e) {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
+let now = 0;                     // seconds, the only clock the visuals use
+let shown = S.light, income = 0, earned = 0;
+/* Weather and sound follow the path you lean on: chance brings wind, song brings aurora, rain brings a downpour */
+const wx = { chance: 0, song: 0, rain: 0 }; let skyT = 0, gust = 0, blow = 0, key = 0, keyNext = 0;
+function stepWeather(dt) {
+  const n = Core.owned(S), full = Math.min(1, n / 5);
+  for (const p in wx) { const w = n ? Math.max(0, S.lv[p] / n - .2) / .5 : 0; wx[p] += (clamp(w, 0, 1) * full - wx[p]) * (1 - Math.exp(-dt * .5)); }
+  skyT += dt * (1 + 1.6 * wx.chance);
+  gust = wx.chance * (Math.sin(now * .53) + .6 * Math.sin(now * 1.31 + 2) + .5) * (calm ? .4 : 1);
+  blow += (.35 + gust) * 230 * dt;
+  if (wx.chance > .1 && Math.random() < dt * 5 * wx.chance) poke(Math.random() * W, 60 * wx.chance * (Math.random() - .3), 4);
+  if (wx.rain > .05 && Math.random() < dt * 26 * wx.rain && rings.length < 60) rings.push({ x: Math.random() * W, dy: 4 + Math.random() * 40, h: S.song.find(Boolean) ? S.song[Math.floor(Math.random() * S.song.length)]?.d ?? 3 : 3, t: 0, r: 9 + Math.random() * 9 });
+}
+const beatLen = () => S.lead === "chance" ? .255 : S.lead === "song" ? .345 : .3;
+
+/* ---------- Layout: always sized to the part of the page that is really visible ---------- */
+let W = 390, H = 760, U = 380, cx = 195, reelH = 280, cy = 200, pitch = 120, songY = 380, songH = 40, poolHi = 480, poolLo = 600, barH = 120;
+function layout(ease) {
+  const de = document.documentElement, vv = window.visualViewport;
+  W = Math.min(innerWidth, de.clientWidth || 1e9, vv ? vv.width * vv.scale : 1e9);
+  H = Math.min(innerHeight, de.clientHeight || 1e9, vv ? vv.height * vv.scale : 1e9);
+  document.body.style.width = W + "px"; document.body.style.height = H + "px";
+  const topH = $("btns").getBoundingClientRect().bottom + 14;
+  barH = S.free ? 96 : Math.max(90, $("bar").getBoundingClientRect().height);
+  const free = H - barH - topH;
+  U = Math.min(W, 620, free * 1.05);
+  cx = W / 2;
+  reelH = free * .5; cy = topH + reelH / 2;
+  songY = topH + free * .57; songH = clamp(free * .08, 22, 52);
+  poolHi = H - barH - free * .25; poolLo = H - barH - Math.max(66, free * .15);   // the water always shows above the cards
+  fitReels(!ease);
+  const w = Math.min(W, pitch * R.length + 20), p = $("pull").style;
+  p.left = cx - w / 2 + "px"; p.width = w + "px"; p.top = topH + "px"; p.height = reelH + "px";
+  $("msg").style.top = songY + songH * .5 + 22 + "px";
+  gl && sizeGL();
+}
+let pitchTo = 120;
+function fitReels(snap) { pitchTo = Math.min(U * .95 / R.length, reelH / 2.3); if (snap) pitch = pitchTo; }
+const reelX = i => cx + (i - (R.length - 1) / 2) * pitch;
+const beadX = i => cx + ((i + .5) / S.song.length - .5) * Math.min(U * .94, 600);
+const beadY = n => songY + (n ? .5 - (n.o * 5 + n.d) / 9 : 0) * songH;
+
+/* ---------- Reels ---------- */
+const newReel = i => ({ p: i * 7 + Math.random(), v: 0, mode: "drift", syms: new Map(), b: 0, bv: 0, glow: 0, w: 1, tick: 0, born: now, hit: false });
+let R = Array.from({ length: Core.reels(S) }, (_, i) => newReel(i));
+function symAt(r, j) {
+  let x = r.syms.get(j);
+  if (x === undefined) { x = S.lv.chance >= 1 && Math.random() < .07 ? 5 : Math.floor(Math.random() * 5); r.syms.set(j, x); if (r.syms.size > 60) for (const k of r.syms.keys()) if (k < r.p - 5) r.syms.delete(k); }
+  return x;
+}
+let phase = "idle", res = null, spinT = 0, restT = 0, lastTouch = 0, drag = null, melt = S.free ? 9 : -1, spinPow = 1;
+
+function startSpin(pow, self) {
+  if (phase !== "idle" || S.free || now < restT + .1) return;
+  res = Core.spin(S, Math.random, !self); phase = "spin"; spinT = now; spinPow = pow || 1;
+  const n = R.length;
+  R.forEach((r, i) => {
+    r.mode = "spin"; r.hit = false; r.v = Math.max(r.v, 3 + 9 * spinPow); r.bv += 220 * spinPow;
+    r.stop = now + (self ? .8 + .3 * i : 1.8 + .45 * i);     // long enough to stop them yourself
+    r.land = res.first[i];
+  });
+  hint(null);
+}
+/* Touching a spinning reel stops it at once, and a swipe stops each one it crosses. The result was already set. */
+function slam(i) {
+  const r = R[i]; if (!r || r.mode !== "spin") return false;
+  const j = Math.ceil(r.p) + 1; r.syms.set(j, r.land);
+  Object.assign(r, { mode: "brake", p0: r.p, j, t0: now, dur: .065, slam: true, tease: false, glow: 1.15 });
+  let w = 0; R.forEach(q => { if (q.mode === "spin") q.stop = Math.max(q.stop, now + 2.6 + .45 * w++); });   // once you're stopping them, the rest wait for you
+  Snd.hush(); Snd.hit(i); poke(reelX(i), 150, 3); S.st.slams = (S.st.slams || 0) + 1;
+  return true;
+}
+const reelAt = x => clamp(Math.floor((x - cx) / pitch + R.length / 2), 0, R.length - 1);
+function press(x) {                      // the reel under the finger, or the next one still turning
+  if (phase === "gap") { spinT = now - 1; return; }
+  if (x === undefined || !slam(reelAt(x))) slam(R.findIndex(r => r.mode === "spin"));
+}
+function brake(r) {
+  const j = Math.floor(r.p) + 4;
+  r.slam = false; r.mode = "brake"; r.p0 = r.p; r.j = j; r.syms.set(j, r.land); r.t0 = now; r.dur = clamp(2 * (j - r.p) / Math.max(r.v, 6), .25, .75);
+}
+function landed(i) {
+  const r = R[i], n = res.first.length;
+  r.p = r.j; r.v = 0; r.mode = "rest"; r.bv += r.slam ? 820 : 360; r.glow = Math.max(r.glow, .55); r.tease = false;
+  if (r.slam) { for (let q = 0; q < 18; q++) { const a = q / 18 * TAU; sparks.push({ x: reelX(i) + Math.cos(a) * pitch * .4, y: cy + Math.sin(a) * pitch * .4, vx: Math.cos(a) * 210, vy: Math.sin(a) * 210 - 30, h: r.land === 5 ? q % 5 : r.land, r: 2.2, t: 0, T: .45 }); } rings.push({ x: reelX(i), y: cy, dy: 0, h: r.land, t: .1, r: pitch * .62, round: 1 }); }
+  else Snd.thunk(i); Snd.bell(r.land === 5 ? 9 : Core.octave(i, n) * 5 + r.land, r.slam ? .24 : .16, .9, reelPan(i), 0);
+  if (r.land === 5) Snd.run([5, 7, 9, 11, 13], .05, .05);
+  puff(reelX(i), cy, r.land, 5);
+  if (S.free) return;
+  const left = R.slice(0, n).filter(q => q.mode !== "rest");
+  if (phase === "spin" && left.length === 1 && left[0].mode === "spin") {      // one to go and the others all match: it holds its breath
+    const got = res.first.filter((x, j) => R[j] !== left[0]);
+    if (Core.match(got).k === n - 1) { left[0].tease = true; left[0].stop = Math.max(left[0].stop, now + .3) + 1.1; Snd.lean(left[0].stop - now + .25, got); }
+  }
+  if (R.every(q => q.mode === "rest")) {
+    if (phase === "spin" && res.re >= 0) { phase = "gap"; spinT = now; }
+    else finish();
+  }
+}
+const reelPan = i => clamp((reelX(i) - cx) / (W / 2), -1, 1) * .6;
+function finish() {
+  phase = "idle"; restT = now;
+  const wrote = Core.settle(S, res), k = res.k, n = res.out.length;             // a reel bought mid-spin joins the next one
+  R.slice(0, n).forEach((r, i) => {
+    r.hit = k >= 2 && Core.isIn(res.out[i], res.hue); if (r.hit) r.glow = 1 + k * .12;
+    // the note flies down into the song
+    const b = wrote[i], note = S.song[b]; if (b < 0) return;     // every beat is held, so this one only rains
+    birth[b] = now + .3 + i * .07;
+    fly.push({ x0: reelX(i), y0: cy + 20, b, d: note.d, t0: now + i * .07, t1: now + .3 + i * .07 });
+  });
+  const N = [0, n, 10, 38, 80, 140][k], span = [0, .1, .25, 1.1, 1.9, 2.8][k], hits = res.out.map((r, i) => i).filter(i => k < 2 || R[i].hit);
+  for (let q = 0; q < N; q++) {
+    const i = hits[q % hits.length], h = k < 2 ? res.out[i] : res.hue;
+    rainQ.push({ t: now + .12 + span * q / N, i, h: h === 5 ? q % 5 : h, val: res.pay / N });
+  }
+  if (k === 2) Snd.run([res.hue, res.hue + 5].map(x => x === 10 ? 9 : x), .07, .09);
+  if (k >= 3) {
+    const base = res.hue === 5 ? 0 : res.hue, up = []; for (let q = 0; q < 4 + k * 3; q++) up.push(base + q);
+    Snd.run(up, k > 3 ? .062 : .07, .11); flash = Math.min(1, .4 + k * .13); storm = Math.min(3, k - 2); kick(k);
+    if (S.lead === "chance") keyNext = [0, 3, 5, -2, -4][(1 + [0, 3, 5, -2, -4].indexOf(key) + Math.floor(Math.random() * 3)) % 5];   // in the wind, a match changes the key
+    say(k === 3 ? "Three alike" : k === 4 ? "Four alike" : "Cloudburst", 1.7);
+  }
+  if (S.st.spins === 16 && !S.st.slams) tell("Touch a spinning reel to stop it");
+  if (S.st.spins === 3) tell("Your spins are writing the song");
+  if ((S.st.spins === 5 && S.st.caught < 3) || (S.st.spins === 26 && S.st.caught < 12)) showCatch();
+  if ((S.st.spins === 10 || S.st.spins === 32) && !Core.held(S)) showHold();
+  save();
+}
+function stepReels(dt) {
+  pitch += (pitchTo - pitch) * (1 - Math.exp(-5 * dt));
+  for (let i = 0; i < R.length; i++) {
+    const r = R[i], was = Math.floor(r.p + .5);
+    if (r.mode === "drift") r.p += dt * .22;
+    else if (r.mode === "spin") {
+      const top = (15 + 9 * spinPow) * (r.tease ? .55 : 1) * (calm ? .5 : 1);
+      r.v += (top - r.v) * (1 - Math.exp(-7 * dt)); r.p += r.v * dt;
+      if (now >= r.stop) brake(r);
+    } else if (r.mode === "brake") {
+      const t = clamp((now - r.t0) / r.dur, 0, 1), d = r.j - r.p0;
+      r.p = r.p0 + d * (2 * t - t * t); r.v = 2 * d * (1 - t) / r.dur;
+      if (t >= 1) landed(i);
+    }
+    // each pearl that passes the middle plucks its own note, so a spin is a glissando
+    if (Math.floor(r.p + .5) !== was && (r.mode === "spin" || r.mode === "brake")) Snd.tick(symAt(r, was + 1), reelPan(i), r.v);
+    r.bv += (-420 * r.b - 17 * r.bv) * dt; r.b += r.bv * dt;
+    r.glow *= Math.exp(-dt * (r.hit ? .75 : 2.2));
+    if (r.tease && r.mode === "spin") r.glow = .6 + .25 * Math.sin(now * 14);
+    r.w = clamp((now - r.born) / .8, 0, 1);
+  }
+  if (phase === "gap" && now > spinT + .42) {
+    phase = "re"; const r = R[res.re]; r.mode = "spin"; r.v = 6; r.stop = now + 1.7; r.land = res.out[res.re]; r.tease = false; spinT = now; r.bv += 200;
+    Snd.lean(1.9, res.first.filter((x, i) => i !== res.re), 0);
+  }
+  if (phase === "idle" && !S.free && S.lv.chance >= 5 && S.st.spins && now > restT + 1.7 && now > lastTouch + 2.6 && $("sheet").hidden) startSpin(.75, true);
+}
+
+/* ---------- Rain, water, sparks ---------- */
+const drops = [], sparks = [], rings = [], fly = [], rainQ = [], birth = [], beat = [];
+const NS = 96, hgt = new Float32Array(NS), vel = new Float32Array(NS), hTex = new Float32Array(NS);
+const bubbles = [];
+let extra = 0, level = .1, flash = 0, storm = 0, glowUp = 0;
+const surfBase = () => mix(poolLo, poolHi, level);
+const surf = x => { const f = clamp(x / W, 0, 1) * (NS - 1), i = Math.floor(f); return surfBase() + mix(hgt[i], hgt[Math.min(NS - 1, i + 1)], f - i); };
+const poke = (x, f, w) => { const c = x / W * NS; for (let i = Math.max(0, Math.floor(c - w * 2)); i <= Math.min(NS - 1, c + w * 2); i++) vel[i] += f * Math.exp(-(((i - c) / w) ** 2)); };
+const kick = k => { for (let i = 0; i < NS; i++) vel[i] += Math.sin(i / NS * Math.PI * 3 + now) * 26 * k; };
+function drop(x, y, h, val, o) { if (drops.length < 420) drops.push(Object.assign({ x, y, h, val, vx: 0, vy: 30, w: 1.5 + Math.random(), l: 1 }, o)); else gain(val); }
+function puff(x, y, h, n, v) { for (let i = 0; i < n && sparks.length < 420; i++) { const a = Math.random() * TAU, s = (40 + Math.random() * 130) * (v || 1); sparks.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 50, h: h === 5 ? i % 5 : h, r: 1.2 + Math.random() * 2, t: 0, T: .4 + Math.random() * .6 }); } }
+function gain(v) { S.light += v; S.total += v; earned += v; glowUp = Math.min(1, glowUp + .05); }
+function pour(x, h, val, k) {       // a drop with the rain upgrades applied
+  const gold = S.lv.rain >= 4 && Math.random() < 1 / 25;
+  return { h: gold ? 6 : h, val: gold ? val * 12 : val, w: gold ? 4.5 : (1.4 + Math.random() * 1.1) * (S.lv.rain >= 1 ? 1.35 : 1) * (k || 1), gold };
+}
+function stepRain(dt) {
+  for (let i = rainQ.length - 1; i >= 0; i--) if (now >= rainQ[i].t) {
+    const q = rainQ[i]; rainQ.splice(i, 1);
+    if (q.i >= R.length) { gain(q.val); continue; }
+    const o = pour(0, q.h, q.val); drop(reelX(q.i) + (Math.random() - .5) * pitch * .6, cy + pitch * .36 + Math.random() * 8, o.h, o.val, { w: o.w, gold: o.gold, vx: (Math.random() - .5) * 60, vy: 20 + Math.random() * 130 });
+  }
+  if (!S.st.spins && phase === "idle" && Math.random() < dt * 7) drop(Math.random() * W, -10, Math.floor(Math.random() * 5), 0, { mute: 1, vy: 120 });
+  const on = hand.on || demo > now, hr = on ? handR() : 0;
+  for (let i = drops.length - 1; i >= 0; i--) {
+    const d = drops[i]; d.vy += 880 * dt; d.vx += gust * 210 * dt; d.x += d.vx * dt; d.y += d.vy * dt;
+    if (hr && !d.child && !d.free && d.vy > 0 && (d.x - hand.x) ** 2 + (d.y - hand.y) ** 2 < hr * hr) {
+      caught(d); drops.splice(i, 1); puff(d.x, d.y, d.h % 6, d.gold ? 14 : 5, 1.1); hand.lit = 1;
+      if (d.gold) Snd.run([9, 11, 13], .05, .06); continue;
+    }
+    if (d.x < 0) d.x += W; else if (d.x > W) d.x -= W;
+    const sy = surf(clamp(d.x, 0, W));
+    if (d.y >= sy) {
+      drops.splice(i, 1); gain(d.val); if (d.bub) extra += d.val;
+      poke(d.x, 28 + d.w * 26, 1.5); splat(d.x, sy, d.h, d.w * .5 + .4);
+      if (rings.length < 60) rings.push({ x: d.x, dy: 5 + Math.random() * 16, h: d.h, t: 0, r: 20 + d.w * 9 });
+      puff(d.x, sy - 2, d.h % 6, d.gold ? 16 : 2, .8);
+      if (d.gold) Snd.run([10, 12, 14], .055, .06); else if (!d.mute) Snd.plip(5 + (d.h % 5) + (d.child ? 5 : 0), d.child ? .025 : .045, d.x);
+      if (S.lv.rain >= 3 && !d.child && !d.bub) drop(d.x, sy - 2, d.h, d.val * .7, { child: 1, vy: -190 - Math.random() * 90, vx: (Math.random() - .5) * 110, w: d.w * .7 });
+    }
+  }
+  for (let i = sparks.length - 1; i >= 0; i--) { const p = sparks[i]; p.t += dt; if (p.t > p.T) { sparks.splice(i, 1); continue; } p.vy += 380 * dt; p.x += p.vx * dt; p.y += p.vy * dt; }
+  for (let i = rings.length - 1; i >= 0; i--) if ((rings[i].t += dt) > .9) rings.splice(i, 1);
+  for (let i = fly.length - 1; i >= 0; i--) if (now > fly[i].t1) { const f = fly[i]; puff(beadX(f.b), beadY(S.song[f.b]), f.d, 6, .5); beat[f.b] = 1; fly.splice(i, 1); }
+  // water surface: a row of coupled springs
+  for (let s = 0; s < 2; s++) { const h = dt / 2; for (let i = 0; i < NS; i++) { const l = hgt[Math.max(0, i - 1)], r = hgt[Math.min(NS - 1, i + 1)]; vel[i] += ((l + r - 2 * hgt[i]) * 900 - hgt[i] * 26 - vel[i] * 1.9) * h; } for (let i = 0; i < NS; i++) hgt[i] = clamp(hgt[i] + vel[i] * h, -26, 26); }
+  // the pool shows how close the next upgrade is
+  const to = S.free ? .92 : clamp(S.light / Core.goal(S), 0, 1); level += (to - level) * (1 - Math.exp(-dt * 2.2));
+  flash *= Math.exp(-dt * 1.7); storm *= Math.exp(-dt * .7); glowUp *= Math.exp(-dt * 3);
+}
+let nextBub = 0, chain = 0, chainT = -9, calmRate = 0;
+function pop(b, mine) {
+  if (mine) { chain = now < chainT + 2.4 ? Math.min(4, chain + 1) : 1; chainT = now; S.st.popped++; }
+  const v = S.free || !mine ? 0 : Math.max(15 * Core.mult(S), calmRate * 1.2) * chain, up = mine ? (chain - 1) * 2 : 0, n = mine ? 12 : 5;
+  puff(b.x, b.y, b.h, mine ? 22 : 8, 1.5);
+  for (let q = 0; q < n; q++) drop(b.x + (Math.random() - .5) * b.r * 1.6, b.y + (Math.random() - .5) * b.r, b.h, v / n, { free: 1, bub: 1, vx: (Math.random() - .5) * 190, vy: -110 * Math.random() });
+  if (mine) { Snd.run([b.h + up, b.h + 2 + up, b.h + 5 + up, b.h + 7 + up], .05, .1); flash = Math.max(flash, .12 * chain); } else Snd.run([b.h, b.h + 2, b.h + 5, b.h + 7], .06, .06);
+}
+function stepBubbles(dt) {
+  const play = !S.free && Core.bubbles(S), end = S.free && (melt > 5 || melt < 0);
+  if ((end && bubbles.length < 11 && Math.random() < dt * 1.1) || (play && now > nextBub && bubbles.length < 7)) {
+    const k = play ? 1 + Math.floor(Math.random() * 3) : 1;          // they come in small clusters, so they can be popped in a chain
+    for (let q = 0; q < k; q++) { const r = play ? 21 + Math.random() * 13 : 13 + Math.random() ** 2 * 30, x = r + Math.random() * (W - 2 * r); bubbles.push({ x, y: surfBase() + r + q * 34, r, h: Math.floor(Math.random() * 5), t: 0, s: Math.random() * 9, top: play ? songY - songH / 2 - 26 : H * (.05 + Math.random() * .3) }); poke(x, -120, 3); }
+    if (play) { nextBub = now + 6.5 - Core.owned(S) * .35 + Math.random() * 3; if (!S.st.popped && !told.has("Pop the bubbles")) tell("Pop the bubbles"); }
+  }
+  for (let i = bubbles.length - 1; i >= 0; i--) {
+    const b = bubbles[i]; b.t += dt; b.y -= (S.free ? 16 + 420 / b.r : (songY < b.y ? 26 : 14)) * dt; b.x = clamp(b.x + (Math.sin(now * .6 + b.s) * 14 + gust * 16) * dt, b.r, W - b.r);
+    const hit = hand.on && Math.hypot(b.x - hand.x, b.y - hand.y) < b.r + 14;
+    if (hit || b.y < b.top) { bubbles.splice(i, 1); if (hit || S.free) pop(b, hit); else puff(b.x, b.y, b.h, 9, .6); }
+  }
+}
+/* Catching rain: each drop in a streak plays the next note up and lights more of the ring; a full ring bursts */
+const FULL = 14;
+function caught(d) {
+  const v = d.val * Core.touch(S); gain(v); if (hand.on) S.st.caught++;
+  hand.n++; hand.sum += v; hand.last = now; Snd.plip(3 + Math.min(11, Math.floor(hand.n * .8)), .09, d.x);
+  if (hand.n >= FULL) {
+    gain(hand.sum * .5); Snd.run([5, 7, 9, 10, 12, 14], .05, .1); flash = Math.max(flash, .5); hand.pop = 1;
+    for (let q = 0; q < 34; q++) { const a = q / 34 * TAU; sparks.push({ x: hand.x + Math.cos(a) * handR(), y: hand.y + Math.sin(a) * handR(), vx: Math.cos(a) * 260, vy: Math.sin(a) * 260 - 40, h: q % 5, r: 2.4, t: 0, T: .9 }); }
+    hand.n = 0; hand.sum = 0;
+  }
+}
+let demo = 0, demo0 = 0, holdDemo = 0;
+function showCatch() {                   // a ghost hand shows how good catching feels
+  tell("Catch the rain with a finger", () => { demo0 = now; demo = now + 3.6; for (let q = 0; q < 26; q++) echo.push({ t: now + .2 + q * .12, x: demoX(now + .75 + q * .12) + (Math.random() - .5) * 60, y: songY + 8, o: { h: q % 5, val: Core.mult(S), w: 2.2 } }); });
+}
+const demoX = t => cx + Math.sin((t - demo0) * 1.9) * U * .33;
+function showHold() { tell("Tap a note to keep it", () => { holdDemo = now + 4; }); }
+const noteAt = x => clamp(Math.floor(x / W * 10), 0, 9);
+
+/* ---------- The song ---------- */
+let step = 0, nextBeat = .6, queued = [];
+const at = () => now;
+function stepSong() {
+  while (nextBeat < now + .1) {           // sound is booked a moment ahead so it stays even
+    const L = S.song.length, i = step % L, n = S.song[i], t = nextBeat, w = t - now, BEAT = beatLen();
+    if (i === 0 || i === 8) key = keyNext;
+    if (n) {
+      const id = n.o * 5 + n.d, loud = .085 + .022 * Math.min(4, n.k), pan = clamp((beadX(i) - cx) / (W / 2), -1, 1) * .6;
+      Snd.sing(id, loud, pan, w);
+      if (S.lv.song >= 2) Snd.sing(id + 5, loud * .34, -pan, w + BEAT * 1.5);
+      if (S.lv.song >= 4) Snd.sing(id + 2, loud * .55, -pan, w);
+    }
+    const bar = Math.floor(step / 8) % 4, any = S.song.some(Boolean);
+    if (any && S.lv.song >= 3 && step % 4 === 0) Snd.bass(bar, step % 8 ? .6 : 1, w);
+    if (any && S.lv.song >= 5 && step % 8 === 0) Snd.choir(bar, w);
+    queued.push({ t, i, n, low: any && step % 4 === 0 }); step++; nextBeat += BEAT;
+    if (S.free && step % L === 0) wander();
+  }
+  while (queued.length && queued[0].t <= now) {
+    const { i, n, low } = queued.shift(), BEAT = beatLen(); head = i; Core.ripen(S.song[i]);
+    if (n && S.song[i]) {
+      const x = beadX(i), y = beadY(n), v = Core.noteWorth(S, n); beat[i] = 1;
+      let o = pour(x, n.d, v); drop(x, y + 6, o.h, o.val, { w: o.w * (1 + n.k * .06), gold: o.gold, vy: 25, mute: 1 });
+      if (S.lv.song >= 2) { o = pour(x, n.d, v * .5, .7); echo.push({ t: now + BEAT * 1.5, x: 2 * cx - x, y, o }); }
+      if (S.lv.song >= 4) { const h = (n.d + 2) % 5; o = pour(x, h, v); drop(x + (Math.random() < .5 ? -9 : 9), y - 4, o.h, o.val, { w: o.w, gold: o.gold, vy: 10, mute: 1 }); }
+    }
+    if (low && S.lv.song >= 3) { const x = cx + Math.sin(step * 1.7) * U * .32; drop(x, songY + songH * .6, [0, 4, 3, 2][Math.floor(step / 8) % 4], Core.bassWorth(S), { w: 6, vy: 0, mute: 1 }); }
+  }
+  for (let i = echo.length - 1; i >= 0; i--) if (now >= echo[i].t) { const e = echo[i]; echo.splice(i, 1); drop(e.x, e.y + 6, e.o.h, e.o.val, { w: e.o.w, gold: e.o.gold, mute: 1 }); }
+}
+let head = -1; const echo = [];
+function wander() {                      // once it's free, the song slowly rewrites itself
+  for (let q = 0; q < 2; q++) { const i = Math.floor(Math.random() * S.song.length), n = S.song[i]; if (n && n.h) continue;   // what you held stays yours
+    const id = clamp((n ? n.o * 5 + n.d : 4) + (Math.random() < .5 ? -1 : 1) * (1 + Math.floor(Math.random() * 2)), 0, 9); S.song[i] = { d: id % 5, o: Math.floor(id / 5), k: 1 + Math.floor(Math.random() * 3) }; birth[i] = now; }
+  if (S.lead === "chance" && Math.random() < .3) keyNext = [0, 3, 5, -2, -4][Math.floor(Math.random() * 5)];
+  if (Math.random() < .3) { const h = Math.floor(Math.random() * 5); for (let q = 0; q < 46; q++) echo.push({ t: now + Math.random() * 2.2, x: Math.random() * W, y: -20, o: { h: (h + (q % 3)) % 5, val: 0, w: 1.5 + Math.random() * 2 } }); storm = 1.4; }
+}
+
+/* ---------- Sound ---------- */
+const Snd = (() => {
+  let ac = null, out = null, on = true, voices = 0, lastTick = 0, lastT = -1, stuck = 0, hold = [];
+  const F = i => 261.63 * 2 ** ((key + Math.floor(i / 5) * 12 + [0, 2, 4, 7, 9][((i % 5) + 5) % 5]) / 12);   // C major pentatonic, as in Rainbow Rain
+  const plips = new Map();
+  function make() {
+    const A = window.AudioContext || window.webkitAudioContext; if (!A) return;
+    ac = new A();
+    const comp = ac.createDynamicsCompressor(); comp.threshold.value = -20; comp.knee.value = 24; comp.ratio.value = 4; comp.attack.value = .004; comp.release.value = .2;
+    const master = ac.createGain(); master.gain.value = 1.25;
+    const len = Math.floor(ac.sampleRate * 1.9), buf = ac.createBuffer(2, len, ac.sampleRate);
+    for (let c = 0; c < 2; c++) { const d = buf.getChannelData(c); let lp = 0; for (let i = 0; i < len; i++) { lp += ((Math.random() * 2 - 1) - lp) * .45; d[i] = lp * (1 - i / len) ** 2.8; } }
+    const verb = ac.createConvolver(), wet = ac.createGain(); verb.buffer = buf; wet.gain.value = .42;
+    out = ac.createGain(); out.connect(comp); out.connect(verb); verb.connect(wet); wet.connect(comp); comp.connect(master); master.connect(ac.destination);
+    const s = ac.createBufferSource(); s.buffer = ac.createBuffer(1, 1, ac.sampleRate); s.connect(ac.destination); s.start();   // wakes older iPhones
+    ac.onstatechange = label;
+  }
+  function unlock() {                    // called from every kind of touch: iPhones only accept a tap, not the end of a drag
+    if (!on) return;
+    if (!ac) make(); if (!ac) return;
+    if (ac.state !== "running") { const p = ac.resume(); p && p.catch(() => {}); }
+    else { if (ac.currentTime === lastT && ++stuck > 2) { stuck = 0; ac.suspend().then(() => ac.resume()).catch(() => {}); } else if (ac.currentTime !== lastT) stuck = 0; lastT = ac.currentTime; }
+  }
+  const live = () => on && ac && ac.state === "running" && !document.hidden;
+  function voice(f, g, dur, pan, w, o) {
+    if (!live() || voices > (o && o.soft ? 24 : 44) || f > 6000) return; o = o || {};
+    const t = ac.currentTime + Math.max(0, w || 0) + .004, a = ac.createOscillator(), amp = ac.createGain(), all = [a, amp];
+    a.type = o.type || "sine"; a.frequency.value = f; a.detune.value = (Math.random() - .5) * 6;
+    amp.gain.setValueAtTime(.0001, t); amp.gain.exponentialRampToValueAtTime(g, t + (o.att || .006)); if (o.sus) amp.gain.setValueAtTime(g, t + o.sus); amp.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    a.connect(amp); a.start(t); a.stop(t + dur + .03);
+    if (o.shim) { const b = ac.createOscillator(), bg = ac.createGain(); b.frequency.value = f * (o.ratio || 2); bg.gain.setValueAtTime(o.shim, t); bg.gain.exponentialRampToValueAtTime(.0001, t + (o.fast || dur * .6)); b.connect(bg); bg.connect(amp); b.start(t); b.stop(t + dur + .03); all.push(b, bg); }
+    let end = amp; if (ac.createStereoPanner) { end = ac.createStereoPanner(); end.pan.value = pan || 0; amp.connect(end); all.push(end); }
+    end.connect(out); voices++;
+    a.onended = () => { voices--; all.forEach(n => n.disconnect()); };
+    return { a, amp };
+  }
+  const bell = (i, g, dur, pan, w) => voice(F(i), g, dur * (1.35 - Math.min(14, i) * .035), pan, w, { shim: .28 });
+  // the song's voice follows the path you lean on: wooden bars, warm strings, or falling drops
+  function sing(i, g, pan, w) {
+    if (S.lead === "chance") { voice(F(i), g * 1.25, .42, pan, w, { shim: .5, ratio: 3.93, fast: .07 }); }
+    else if (S.lead === "song") { voice(F(i), g * .8, 1.7, pan, w, { type: "triangle", att: .045 }); voice(F(i) * 1.005, g * .35, 1.7, -pan, w, { att: .07 }); }
+    else if (S.lead === "rain") { const q = voice(F(i), g * 1.1, .6, pan, w, { shim: .1, ratio: 3 }); if (q) { const t = ac.currentTime + Math.max(0, w || 0) + .004; q.a.frequency.setValueAtTime(F(i) * .62, t); q.a.frequency.exponentialRampToValueAtTime(F(i), t + .045); } }
+    else bell(i, g, .75, pan, w);
+  }
+  const label = () => {
+    const b = $("snd"), ok = on && ac && ac.state === "running";
+    b.setAttribute("aria-pressed", on); b.setAttribute("aria-label", on ? "Turn sound off" : "Turn sound on");
+    b.innerHTML = '<svg width="22" height="20" viewBox="0 0 22 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7.5h3.5L10 3.5v13l-4.500-4H2z" fill="currentColor"/>' + (on ? '<path d="M13.500 7q2 3 0 6M16.500 4q4 6 0 12"/>' : '<path d="M14 7.500l5 5M19 7.500l-5 5"/>') + "</svg>";
+    b.style.opacity = ok || !on ? 1 : .6;
+  };
+  return {
+    unlock, label, bell, sing, F,
+    toggle() { on = !on; if (on) unlock(); else if (ac) ac.suspend(); label(); },
+    pause() { if (ac && ac.state === "running") ac.suspend(); },
+    info: () => ({ state: ac && ac.state, voices, on, t: ac && ac.currentTime }),
+    tick(sym, pan, v) { if (!live() || ac.currentTime - lastTick < .034) return; lastTick = ac.currentTime; voice(F((sym === 5 ? 4 : sym) + 10), .02 + Math.min(.02, v * .001), .09, pan, 0); },
+    thunk(i) { const q = voice(150 - i * 8, .3, .16, 0, 0, { type: "triangle" }); if (q) q.a.frequency.exponentialRampToValueAtTime(52, ac.currentTime + .13); },
+    hit(i) {                             // a press lands at once: a click on top, a drum under it
+      voice(1900 - i * 90, .10, .035, 0, 0, { type: "triangle", att: .001 }); const q = voice(230 - i * 10, .42, .2, 0, 0, { type: "triangle", att: .002 }); if (q) q.a.frequency.exponentialRampToValueAtTime(48, ac.currentTime + .11);
+    },
+    plip(i, g, x) {                      // landings snap to a fast grid, so a downpour still keeps time
+      if (!live()) return; const G = beatLen() / 4, d = (((nextBeat - now) % G) + G) % G, k = Math.round((now + d) / G) + ":" + i;
+      if (plips.has(k)) return; plips.set(k, 1); if (plips.size > 80) plips.clear();
+      voice(F(i), g, .32, clamp((x - cx) / (W / 2), -1, 1) * .7, d, { shim: .12, soft: 1 });
+    },
+    run(ids, gap, g) { ids.forEach((i, q) => bell(i, g, .8, Math.sin(q * 1.3) * .5, q * gap)); },
+    lean(d, syms) {                      // the held breath before the last reel
+      hold = []; const base = syms.find(x => x < 5) || 0;
+      const s = Math.max(0, d - 1.6); for (let t = s, q = 0; t < d; q++) { const f = (t - s) / (d - s); hold.push(voice(F(base + 5 + Math.floor(f * 6)), .03 + .05 * f, .14, Math.sin(q) * .4, t)); t += mix(.15, .06, f); }
+    },
+    hush() { if (ac) hold.forEach(h => { if (h) try { h.amp.gain.cancelScheduledValues(ac.currentTime); h.amp.gain.setTargetAtTime(.0001, ac.currentTime, .02); } catch (e) {} }); hold = []; },
+    bass(bar, g, w) { const f = [130.81, 110, 87.31, 98][S.lead === "song" ? [1, 2, 0, 3][bar] : bar] * 2 ** (key / 12); voice(f, .2 * g, 1.1, 0, w, { type: "triangle", shim: .3, ratio: 2, att: .012 }); },
+    choir(bar, w) { [[2, 3, 6], [0, 2, 4], [-1, 0, 2], [1, 3, 4]][S.lead === "song" ? [1, 2, 0, 3][bar] : bar].forEach((i, q) => { voice(F(i), .03, 3.3, (q - 1) * .6, w, { att: .9, sus: 1.7, shim: .2 }); voice(F(i) * 1.004, .02, 3.3, (1 - q) * .6, w, { att: 1.1, sus: 1.7, type: "triangle" }); }); }
+  };
+})();
+
+/* ---------- Words and buttons ---------- */
+const fmt = n => { n = Math.floor(n + 1e-6); return n < 1e6 ? n.toLocaleString("en-US") : (n / 1e6).toFixed(2) + "M"; };
+let msgT = 0;
+function say(t, d, small) { const m = $("msg"); m.textContent = t; m.className = "on" + (small ? " hint" : ""); msgT = now + d; }
+const later = [], told = new Set();       // teaching lines wait their turn, and each is said once a visit
+function tell(t, go) { if (told.has(t) && !go) return; told.add(t); later.push([t, go]); }
+function stepWords() { if (!msgT && later.length && !S.free) { const [t, go] = later.shift(); say(t, 3.6, true); go && go(); } }
+function hint(t) { if (t) say(t, 1e9, true); else if (msgT > now + 1e6) { msgT = 0; $("msg").classList.remove("on"); } }
+const PCOL = { chance: "var(--c0)", song: "var(--c3)", rain: "var(--c2)" };
+let ups = {}, barKey = "";
+function drawBar() {
+  const bar = $("bar"), key = JSON.stringify(S.lv) + S.free; if (key === barKey) return; barKey = key; ups = {}; bar.textContent = "";
+  if (S.free) { bar.classList.add("off"); return; }
+  const mk = (p, u) => {
+    const b = document.createElement("button"); b.className = "up"; b.dataset.p = p;
+    const add = (tag, tx) => { const e = document.createElement(tag); e.textContent = tx; b.append(e); return e; };
+    const fill = add("i", ""); add("b", u ? u[0] : "Full"); add("span", u ? u[1] : { chance: "Every reel is turning", song: "Every voice is singing", rain: "It can't rain harder" }[p]);
+    if (u) { const c = add("em", fmt(u[2])); ups[p] = { b, fill, cost: u[2], c }; b.onclick = () => purchase(p); } else { b.classList.add("done"); b.disabled = true; }
+    if (PCOL[p]) b.style.setProperty("--c", PCOL[p]); bar.append(b); return b;
+  };
+  if (Core.allDone(S)) mk("last", Core.LAST).id = "last"; else for (const p in Core.PATHS) mk(p, Core.next(S, p));
+}
+let ready = 0;
+function paintBar() {
+  let any = false;
+  for (const p in ups) { const u = ups[p], f = clamp(S.light / u.cost, 0, 1), ok = f >= 1; any = any || ok; u.fill.style.height = f * 100 + "%"; if (u.ok !== ok) { u.ok = ok; u.b.classList.toggle("ok", ok); u.b.setAttribute("aria-disabled", !ok); if (ok && S.st.spins) Snd.run([7, 9, 12], .06, .05); } }
+  if (any && !Core.owned(S) && S.st.spins && !ready) { ready = 1; tell("Pick one. You get " + Core.PICKS + " in all"); }
+}
+function purchase(p) {
+  lastTouch = now;   const was = S.lead, u = Core.buy(S, p), el = ups[p] && ups[p].b;
+  if (!el) return;
+  if (!u) { el.classList.remove("no"); void el.offsetWidth; el.classList.add("no"); Snd.bell(-5, .12, .3, 0, 0); return; }
+  const r = el.getBoundingClientRect(), x = r.left + r.width / 2, c = { chance: 0, song: 3, rain: 2, last: 5 }[p], lv = S.lv[p];
+  for (let i = 0; i < 30; i++) sparks.push({ x: x + (Math.random() - .5) * r.width, y: r.top, vx: (Math.random() - .5) * 120, vy: -260 - Math.random() * 420, h: c === 5 ? i % 5 : c, r: 1.5 + Math.random() * 2.5, t: 0, T: .6 + Math.random() * .8 });
+  poke(x, -240, 5); flash = Math.max(flash, .35);
+  Snd.run([0, 2, 4, 5, 7, 9, 10, 12].map(q => q + (lv || 5) % 3), .055, .1);
+  if (p === "last") letGo();
+  else {
+    const left = Core.PICKS - Core.owned(S), turned = S.lead && S.lead !== was;
+    say(turned ? { chance: "The wind picks up", song: "The sky begins to sing", rain: "The downpour begins" }[S.lead] : u[0], turned ? 2.6 : 1.7);
+    const sm = document.createElement("small"); sm.textContent = left > 1 ? left + " picks left" : left ? "One pick left" : "That was your last pick"; $("msg").append(sm);
+    if (Core.owned(S) === 4) nextBub = now + 2;
+    if (p === "chance") { while (R.length < Core.reels(S)) { const q = newReel(R.length); q.mode = "rest"; q.p = Math.round(q.p); R.push(q); } fitReels(); setTimeout(() => layout(true), 900); }
+    if (p === "song" && lv === 1) S.song.forEach((_, i) => { birth[i] = now; });
+  }
+  drawBar(); save();
+}
+function letGo() {
+  melt = 0; phase = "idle"; rainQ.length = 0; $("bar").classList.add("off"); $("meter").style.opacity = 0; $("pull").hidden = true; flash = 1; storm = 3; kick(4);
+  S.song = S.song.map(n => n || { d: Math.floor(Math.random() * 5), o: 0, k: 1 });
+  Snd.run([0, 2, 4, 5, 7, 9, 10, 12, 14], .09, .12);
+  setTimeout(() => say("It plays without you now", 6), 3800);
+}
+function openSheet() {
+  const st = S.st, od = Core.odds(S), n = Core.reels(S), sp = st.spins, tot = Math.max(1, sp);
+  $("lead").textContent = sp ? "You've spun " + fmt(sp) + (sp === 1 ? " time. " : " times. ") + (st.big ? fmt(st.big) + " of those matched three or more, and your longest wait for one was " + st.maxDry + (st.maxDry === 1 ? " spin." : " spins.") : "None has matched three yet.") : "This borrows the tricks that make slot machines and clicker games hard to put down, and shows you each one.";
+  const strip = $("strip"); strip.textContent = ""; strip.hidden = !sp; $("stripcap").hidden = !sp; $("stripcap").textContent = "Your last " + st.last.length + " spins. Taller bars paid more.";
+  st.last.forEach(k => { const u = document.createElement("u"); u.style.height = [0, 9, 20, 52, 78, 100][k] + "%"; if (k >= 3) u.style.background = CSS[[0, 0, 0, 1, 2, 3][k]]; strip.append(u); });
+  const box = $("odds"); box.textContent = ""; const cell = t => { const d = document.createElement("div"); d.textContent = t; box.append(d); };
+  ["Alike", "Chance per spin", "Light"].forEach(cell);
+  const pct = p => p >= .1 ? Math.round(p * 100) + "%" : "1 in " + fmt(Math.round(1 / p));
+  for (let k = 1; k <= n; k++) { cell(k === 1 ? "None" : String(k)); cell(pct(od[k])); cell(fmt(Core.spinPay(S, k, true))); }
+  $("near").textContent = (sp ? "You came one color short " + (st.near === 1 ? "once" : st.near + " times") + " in " + fmt(sp) + (sp === 1 ? " spin. " : " spins. ") : "") + "This machine leaves near misses to chance. Research on real slot machines has found some that show them far more often than chance would.";
+  $("sheet").hidden = false; $("sheet").scrollTop = 0; $("x").focus({ preventScroll: true }); hand.on = false; drag = null;
+}
+const closeSheet = () => { $("sheet").hidden = true; lastTouch = now; };
+$("info").onclick = openSheet; $("x").onclick = $("back").onclick = closeSheet;
+addEventListener("keydown", e => { if (e.key === "Escape" && !$("sheet").hidden) closeSheet(); });
+let sure = 0;
+$("reset").onclick = () => {
+  if (Date.now() - sure > 4000) { sure = Date.now(); $("reset").textContent = "Tap again to erase your song"; setTimeout(() => { $("reset").textContent = "Start over"; }, 4000); return; }
+  S = Core.fresh(); save(); R = Array.from({ length: 3 }, (_, i) => newReel(i)); phase = "idle"; melt = -1; ready = 0; later.length = 0; told.clear(); key = keyNext = 0; demo = holdDemo = 0; Object.assign(hand, { n: 0, sum: 0 }); drops.length = rainQ.length = fly.length = echo.length = bubbles.length = 0; birth.length = beat.length = 0; shown = 0;
+  $("reset").textContent = "Start over"; sure = 0; $("pull").hidden = false; $("meter").style.opacity = 1; $("bar").classList.add("off"); drawBar(); layout(); closeSheet(); hint("Tap to spin");
+};
+$("snd").onclick = () => Snd.toggle();
+
+/* ---------- Touch ---------- */
+const hand = { on: false, x: 0, y: 0, lit: 0, px: 0, py: 0, vx: 0, vy: 0 };
+const handR = () => S.lv.rain >= 2 ? 64 : 42;
+Object.assign(hand, { n: 0, sum: 0, last: 0, pop: 0 });
+let tap = null;
+function beadAt(x, y) { if (Math.abs(y - songY) > songH / 2 + 20) return -1; let b = -1, d = 26; for (let i = 0; i < S.song.length; i++) if (S.song[i]) { const q = Math.hypot(x - beadX(i), (y - beadY(S.song[i])) * .6); if (q < d) { d = q; b = i; } } return b; }
+function toggleHold(i) {
+  const on = Core.hold(S, i), n = S.song[i]; if (on === null) return; beat[i] = 1; const id = n.o * 5 + n.d;
+  if (on) { Snd.run([id, id + 5], .07, .15); puff(beadX(i), beadY(n), n.d, 10, .7); rings.push({ x: beadX(i), y: beadY(n), dy: 0, h: 5, t: 0, r: 30, round: 1 }); if (Core.held(S) === 1) tell("Kept. It ripens while you hold it"); if (Core.held(S) === S.song.length) tell("The whole song is yours"); }
+  else Snd.run([id + 5, id], .06, .09);
+  save();
+}
+const inReels = y => !S.free && y < cy + reelH * .52;
+function down(e) {
+  if (!$("sheet").hidden || (e.target.closest && e.target.closest("#top button,#bar button"))) return;
+  if (e.button) return; Snd.unlock(); lastTouch = now;
+  const x = e.clientX, y = e.clientY;
+  const bead = beadAt(x, y), bub = bubbles.some(b => Math.hypot(b.x - x, b.y - y) < b.r + 14);
+  if (bead >= 0 && !bub) { tap = { i: bead, x, y, id: e.pointerId, t: now }; Object.assign(hand, { on: true, x, y, px: x, py: y, id: e.pointerId, vx: 0, vy: 0 }); }
+  else if (inReels(y) && !bub) { drag = { y, id: e.pointerId, d: 0, n: 0, spun: phase === "idle" }; if (phase !== "idle") press(x); else R.forEach(r => { r.bv += 60; }); }
+  else {
+    Object.assign(hand, { on: true, x, y, px: x, py: y, id: e.pointerId, vx: 0, vy: 0, lit: 1 });
+    const sy = surf(x), i = noteAt(x);
+    Snd.bell(i, .13, .8, (x / W - .5) * 1.2, 0); gain(2 * Core.mult(S));
+    if (y > sy - 6) { poke(x, 170, 3); splat(x, Math.max(y, sy + 4), i % 5, 2.2); rings.push({ x, dy: Math.max(6, y - sy), h: i % 5, t: 0, r: 60 }); puff(x, sy, i % 5, 8, 1.2); }
+    else puff(x, y, i % 5, 8);
+  }
+}
+function move(e) {
+  if (drag && e.pointerId === drag.id && !drag.spun && phase !== "idle") slam(reelAt(e.clientX));
+  if (drag && e.pointerId === drag.id && drag.spun) {
+    drag.d = Math.max(0, e.clientY - drag.y); const n = Math.floor(drag.d / 17);
+    if (n > drag.n && n < 13) Snd.bell(n, .07, .35, 0, 0); drag.n = n; lastTouch = now;
+  }
+  if (hand.on && e.pointerId === hand.id) { hand.x = e.clientX; hand.y = e.clientY; lastTouch = now; }
+}
+function up(e) {
+  Snd.unlock();
+  if (drag && e.pointerId === drag.id) { const d = drag; drag = null; if (d.spun && e.type !== "pointercancel" && phase === "idle") startSpin(clamp(.7 + d.d / 160, .7, 1.7)); }
+  if (hand.on && e.pointerId === hand.id) hand.on = false;
+  if (tap && e.pointerId === tap.id) { if (e.type === "pointerup" && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 12 && now < tap.t + .6) toggleHold(tap.i); tap = null; }
+}
+addEventListener("pointerdown", down); addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);
+for (const t of ["touchend", "click", "keydown"]) addEventListener(t, () => Snd.unlock(), { passive: true });
+$("pull").addEventListener("click", e => { if (e.detail === 0) { phase === "idle" ? startSpin(1) : press(); } });   // keyboard and screen readers
+for (const t of ["gesturestart", "dblclick", "contextmenu"]) addEventListener(t, e => e.preventDefault(), { passive: false });
+document.addEventListener("touchmove", e => { if ($("sheet").hidden) e.preventDefault(); }, { passive: false });
+document.addEventListener("visibilitychange", () => { if (document.hidden) { Snd.pause(); save(); } else { last = 0; Snd.unlock(); } });
+addEventListener("pagehide", save);
+
+/* ---------- Drawing (WebGL2) ---------- */
+const cv = $("cv"); let gl = null;
+try { gl = cv.getContext("webgl2", { alpha: false, antialias: false, depth: false, powerPreference: "high-performance", preserveDrawingBuffer: !!window.__shot }); } catch (e) {}
+const VS = `#version 300 es
+in vec2 a;out vec2 uv;void main(){uv=a*.5+.5;gl_Position=vec4(a,0,1);}`;
+const HEAD = `#version 300 es
+precision highp float;precision highp int;in vec2 uv;out vec4 o;
+const vec3 PAL[7]=vec3[7](vec3(1.,.24,.33),vec3(1.,.60,.10),vec3(.20,.86,.46),vec3(.12,.66,1.),vec3(.60,.34,1.),vec3(1.,.96,.9),vec3(1.,.84,.42));
+vec3 rainbow(float t){t=fract(t)*5.;int i=int(t);vec3 a=PAL[i],b=PAL[(i+1)%5];return mix(a,b,smoothstep(0.,1.,fract(t)));}
+float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
+`;
+const SCENE = HEAD + `
+uniform vec2 uRes;uniform float uT,uCx,uCy,uRow,uReelH,uSurf,uStage,uRainbow,uFlash,uStorm,uMelt,uInkTop,uLevel,uSky,uFill,uPop,uBeat;uniform vec3 uWx;uniform int uN;
+uniform float uPos[5],uVel[5],uB[5],uGlow[5],uW[5],uSym[25];uniform vec3 uMood[3];uniform vec4 uHand;
+uniform sampler2D uInk,uH;
+float hgt(float x){float f=clamp(x/uRes.x,0.,1.)*95.;int i=int(f);return mix(texelFetch(uH,ivec2(i,0),0).r,texelFetch(uH,ivec2(min(95,i+1),0),0).r,smoothstep(0.,1.,fract(f)));}
+// the reels: columns of liquid pearls that melt into each other
+vec4 reels(vec2 p,out float halo){
+  halo=0.;if(uMelt>4.)return vec4(0);
+  float dy0=p.y-uCy;if(uMelt<0.&&abs(dy0)>uReelH*.62)return vec4(0);
+  float K=13.5/uRow,sw=0.;vec3 col=vec3(0);vec2 nr=vec2(0);float gl=0.,best=0.,sym=0.,spd=0.;
+  int c0=int(floor((p.x-uCx)/uRow+float(uN)*.5));
+  for(int c=max(0,c0-1);c<=min(uN-1,c0+1);c++){
+    float x=uCx+(float(c)-float(uN-1)*.5)*uRow,f=fract(uPos[c]),v=abs(uVel[c]);
+    float fall=uMelt<0.?0.:pow(max(0.,uMelt-.12*float(c)),2.2)*uRes.y*.42;
+    float s=1.+min(v*.055,.95);
+    for(int k=-2;k<=2;k++){
+      float y0=uCy+(f-float(k))*uRow+uB[c],e=exp(-pow((y0-uCy)/uRow,2.)*1.5);
+      float y=y0+fall*(1.+.18*float(k)*sin(float(c)*2.+1.)+.15*float(k));
+      float r=uRow*(.25+.175*e+.05*uGlow[c]*e)*uW[c]*(uMelt<0.?1.:1.-.12*min(uMelt,3.));
+      if(r<1.)continue;
+      vec2 q=(p-vec2(x+sin(y*.03+uT*2.+float(c))*min(v,10.)*.12,y))/vec2(1.-.12*(s-1.),s);
+      float d=length(q)-r,w=exp(-clamp(d,-90.,200.)*K);
+      float sy=uSym[c*5+k+2];
+      vec3 cc=sy>4.5?mix(rainbow(atan(q.y,q.x)/6.2832+uT*.12+length(q)*.006),vec3(1),.3):PAL[int(sy)];
+      cc*=mix(.62,1.,e)*(1.+uGlow[c]*e*.12);
+      sw+=w;col+=cc*w;nr+=q/r*w;gl+=w*uGlow[c]*e;spd+=w*v;
+      if(w>best){best=w;sym=sy;}
+    }}
+  if(sw<1e-6)return vec4(0);
+  float d=-log(sw)/K;col/=sw;nr/=sw;gl/=sw;spd/=sw;
+  float win=uMelt<0.?smoothstep(uReelH*.5,uReelH*.30,abs(dy0)):1.;
+  halo=exp(-max(d,0.)/26.)*(.10+.42*gl)*win;
+  float al=smoothstep(.8,-.8,d);vec3 hal=col*halo;
+  if(al<=0.)return vec4(hal,0.);
+  float r2=min(dot(nr,nr),1.),z=sqrt(1.-r2);vec3 N=vec3(nr,z);
+  vec3 c=col*(.20+.52*z);
+  c+=col*pow(clamp(nr.y*.5+.5,0.,1.),3.)*(1.-z)*1.25;                         // light gathered at the bottom, like glass
+  c+=mix(col,rainbow(nr.x*.35+nr.y*.25+uT*.05),.55)*pow(1.-z,2.2)*.55;           // oily rim
+  float a=atan(nr.y,nr.x)+uT*.22,rr=sqrt(r2),calmS=1.-smoothstep(1.,6.,spd);
+  if(sym<4.5){float n=sym+3.;float pet=smoothstep(-.1,.9,cos(a*n))*smoothstep(.74,.30,rr)*smoothstep(.02,.22,rr);c+=mix(col,vec3(1),.35)*pet*.55*calmS;}
+  c+=col*exp(-r2*7.)*(.35+.35*gl);
+  float sp=pow(max(dot(N,normalize(vec3(-.45,-.62,.66))),0.),46.);c+=vec3(1,.98,.95)*sp*.85;
+  float sp2=pow(max(dot(N,normalize(vec3(.42,.66,.62))),0.),22.);c+=col*sp2*.28;
+  c+=col*gl*.16;
+  return vec4(mix(hal,c*win,al),al*win);
+}
+vec3 sky(vec2 p){
+  vec2 q=p/uRes.y*3.1;float t=uSky*.16;
+  q+=vec2(sin(q.y*1.9+t*1.1),cos(q.x*1.6-t*.9))*.55;q+=vec2(sin(q.y*2.7-t*.7),cos(q.x*3.1+t*.6))*.28;
+  float a=.5+.5*sin(q.x*1.7+t*.8),b=.5+.5*sin(q.y*1.9-q.x*.8-t*.6+2.),c=.5+.5*sin(q.x*1.1+q.y*2.3+t*.5+4.);
+  vec3 w=pow(vec3(a,b,c),vec3(3.2));vec3 m=w*w;m=(uMood[0]*w.x*w.x+uMood[1]*w.y*w.y+uMood[2]*w.z*w.z)/(m.x+m.y+m.z+.02)*max(w.x,max(w.y,w.z));m*=m*1.2;
+  vec3 au=vec3(0);
+  if(uWx.y>.01){                                                               // aurora: hanging curtains that breathe with the beat
+    float X=p.x/uRes.x,Y=p.y/uRes.y;
+    for(int i=0;i<3;i++){float f=float(i),wv=X*3.2+sin(Y*3.+uT*.21+f*2.)*.35+sin(X*4.6-uT*.17+f)*.4+f*1.7,b=pow(.5+.5*sin(wv*2.4+uT*(.13+.05*f)),5.);
+      float top=.10+.05*f+.07*sin(X*5.+uT*.25+f*3.),v=smoothstep(top-.06,top+.10,Y)*smoothstep(.74,.18,Y);
+      float ray=.72+.28*sin(X*90.+sin(Y*4.+uT)*3.+f*20.);
+      au+=mix(uMood[i],rainbow(.45+.12*f+Y*.35),.45)*b*v*ray;}
+    au*=uWx.y*(.42+.16*uBeat);
+  }
+  return vec3(.042,.018,.052)+au+m*(.15+.13*uStage+.16*smoothstep(1.02,1.25,uStage)+.12*uStorm+.12*uFlash);
+}
+vec3 arc(vec2 p){
+  if(uRainbow<.01)return vec3(0);
+  float R=min(uRes.x*.62,uRes.y*.345);vec2 c=vec2(uRes.x*.5,uSurf+R*.12);float d=length((p-c)*vec2(1.,.82)),w=R*.30,t=(R*1.12-d)/w;
+  if(t<0.||t>1.)return vec3(0);
+  float sh=.75+.25*noise(vec2(atan(p.y-c.y,p.x-c.x)*6.,uT*.25));
+  return rainbow(t*.84)*smoothstep(0.,.12,t)*smoothstep(1.,.86,t)*uRainbow*sh;
+}
+void main(){
+  vec2 p=vec2(uv.x,1.-uv.y)*uRes;float sf=uSurf+hgt(p.x),halo;vec3 c,air=vec3(0);float wet=smoothstep(-.8,.8,p.y-sf);
+  if(wet<1.){
+    c=sky(p)+arc(p)*.5;
+    vec4 r=reels(p,halo);c=c*(1.-r.a)+r.rgb;
+    float dh=sf-p.y;c+=(uMood[0]+uMood[1])*(.05+.14*uWx.z)*exp(-dh/(50.+40.*uWx.z))*(1.+uFlash);air=c;
+  }
+  if(wet>0.){
+    float d=max(0.,p.y-sf),wob=(noise(vec2(p.x*.03+uT*.4,p.y*.09-uT*.9))-.5)*(5.+d*.22);
+    vec2 iu=vec2((p.x+wob*1.4)/uRes.x,1.-(p.y+wob-uInkTop)/(uRes.y-uInkTop));
+    vec3 ink=texture(uInk,iu).rgb;float im=max(ink.r,max(ink.g,ink.b))+1e-4,il=min(ink.r,min(ink.g,ink.b));ink=pow(max(ink-il*.8,0.)/(im-il*.8+1e-4),vec3(1.25))*(1.-exp(-im*1.5));
+    float cau=pow(1.-abs(noise(vec2(p.x*.022+uT*.22,d*.05-uT*.3))*2.-1.),5.);
+    c=vec3(.055,.022,.075)*(1.-.4*smoothstep(0.,140.,d))+ink*(.62+.55*cau*exp(-d/80.));
+    vec2 m=vec2(p.x+wob*2.4,2.*sf-p.y-d*.5);vec4 r=reels(m,halo);c+=(r.rgb*.42+arc(m)*.35)*exp(-d/110.);
+    c+=(ink*.9+.16)*exp(-d*.7)*.9;c=mix(air,c,wet);
+  }
+  if(uHand.w>.01){float h=length(p-uHand.xy);float e=abs(h-uHand.z);c+=mix(rainbow(atan(p.y-uHand.y,p.x-uHand.x)/6.2832+uT*.3),vec3(1),.25)*(exp(-e*e*.12)*.45+exp(-h*h/(uHand.z*uHand.z)*2.2)*(.12+.3*uFill+.6*uPop))*uHand.w;
+    float an=fract(atan(p.x-uHand.x,uHand.y-p.y)/6.2832);c+=mix(rainbow(an),vec3(1),.2)*exp(-e*e*.09)*smoothstep(.03,0.,an-uFill)*smoothstep(0.,.03,an)*step(.01,uFill)*1.1*uHand.w;}
+  c*=1.+uFlash*.22;
+  o=vec4(c,1);
+}`;
+const INK = HEAD + `
+uniform sampler2D uI;uniform vec2 uPx;uniform float uT,uDt;uniform vec4 uPush;
+float ps(vec2 p){return noise(p*vec2(5.,2.6)+vec2(uT*.09,0.))+.5*noise(p*vec2(11.,6.)-vec2(0.,uT*.16));}
+void main(){
+  float e=.01;vec2 v=vec2(ps(uv+vec2(0,e))-ps(uv-vec2(0,e)),-(ps(uv+vec2(e,0))-ps(uv-vec2(e,0))))/(2.*e)*vec2(.030,.030);v.y-=.018;
+  vec2 q=uv-uPush.xy;q.x*=3.;v+=uPush.zw*exp(-dot(q,q)*26.);
+  vec2 u=uv-v*uDt;vec3 c=texture(uI,u).rgb;
+  vec3 n=texture(uI,u+vec2(uPx.x,0)).rgb+texture(uI,u-vec2(uPx.x,0)).rgb+texture(uI,u+vec2(0,uPx.y)).rgb+texture(uI,u-vec2(0,uPx.y)).rgb;
+  c=mix(c,n*.25,.05);o=vec4(min(c*exp(-uDt*(.09+.16*smoothstep(.5,2.,dot(c,vec3(.33))))),vec3(2.4)),1);
+}`;
+const PVS = `#version 300 es
+in vec2 a;in vec4 b,c;in vec3 d;uniform vec2 uRes;out vec2 q;flat out vec4 vc;flat out vec3 vd;
+void main(){ // b: x y halfwidth halflength   c: angle kind alpha extra
+  vec2 s=vec2(b.z,b.w);float t=c.x;vec2 r=a*s;r=vec2(r.x*cos(t)-r.y*sin(t),r.x*sin(t)+r.y*cos(t));vec2 p=(b.xy+r)/uRes*2.-1.;
+  q=a;vc=vec4(b.z/max(b.w,.001),c.yzw);vd=d;gl_Position=vec4(p.x,-p.y,0,1);}`;
+const PFS = `#version 300 es
+precision highp float;in vec2 q;flat in vec4 vc;flat in vec3 vd;out vec4 o;
+void main(){float k=vc.y,al=vc.z;vec3 c=vd;
+ if(k<.5){float y=q.y*.5+.5;float w=mix(.15,1.,y*y);float e=1.-smoothstep(w*.35,w,abs(q.x));float hd=exp(-(q.x*q.x+pow((q.y-(1.-vc.x))/max(vc.x,.02),2.))*2.);float cap=smoothstep(1.,1.-vc.x,q.y);
+   o=vec4((c*(e*y*y*cap*.85)+mix(c,vec3(1),.22)*hd*.95)*al,0);}
+ else if(k<1.5){float r=length(q);float w=vc.w;float e=smoothstep(w,0.,abs(r-(1.-w)));o=vec4(c*e*al,0);}
+ else if(k<2.5){float r=dot(q,q);o=vec4(c*(exp(-r*5.)-.0067)*al,0);}
+ else if(k>3.5){float r=length(q),e=smoothstep(1.,.95,r);float rim=pow(clamp(r,0.,1.),7.);float a=atan(q.y,q.x);   // a soap bubble: rim, sheen, clear middle
+   vec3 s=mix(c,.6+.4*cos(a*2.+vec3(0.,2.1,4.2)+r*5.+vc.w),.38);float hi=exp(-dot(q-vec2(-.42,-.5),q-vec2(-.42,-.5))*38.)+.5*exp(-dot(q-vec2(.45,.52),q-vec2(.45,.52))*60.);
+   o=vec4((s*(rim*1.15+.16)+vec3(hi*.95))*e*al,.16*e*al);}
+ else{float r=length(q);float a1=smoothstep(1.,.86,r);float z=sqrt(max(0.,1.-r*r));vec3 g=c*(.35+.5*z)+c*pow(1.-z,2.)*.5+vec3(1)*pow(max(dot(vec3(q,z),normalize(vec3(-.45,-.62,.66))),0.),18.)*.8+c*vc.w*1.1;o=vec4(g*a1*al,a1*al);}
+}`;
+const BLUR = HEAD + `uniform sampler2D uI;uniform vec2 uD;uniform float uCut;void main(){vec3 c=vec3(0);float w[5]=float[5](.227,.194,.121,.054,.016);
+ for(int i=-4;i<=4;i++){vec3 s=texture(uI,uv+uD*float(i)).rgb;if(uCut>0.){float l=max(s.r,max(s.g,s.b));s*=smoothstep(uCut,uCut+.5,l);}c+=s*w[abs(i)];}o=vec4(c,1);}`;
+const COMP = HEAD + `uniform sampler2D uI,uB;uniform float uT,uAmt;uniform vec2 uRes;void main(){vec3 c=texture(uI,uv).rgb+texture(uB,uv).rgb*uAmt;
+ vec2 v=uv-.5;c*=1.-dot(v,v)*.42;float mx=max(c.r,max(c.g,c.b));if(mx>.8){float to=.8+.2*(1.-exp(-(mx-.8)*1.6));c=mix(c*(to/mx),min(c,1.),.35);}c+=(hash(uv*uRes+fract(uT)*61.)-.5)/180.;o=vec4(c,1);}`;
+
+let prog = {}, quad, tex = {}, fb = {}, scale = 0, cw = 0, ch = 0, F16 = null, inst, instBuf, vao, ivao;
+const MAXP = 1500, PD = new Float32Array(MAXP * 11); let np = 0;
+const IW = 176, IH = 112, inkQ = [];
+function splat(x, y, h, r) { if (inkQ.length < 90) inkQ.push([x, y, h, r]); }
+function initGL() {
+  const sh = (t, s) => { const x = gl.createShader(t); gl.shaderSource(x, s); gl.compileShader(x); if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(x)); return x; };
+  const mk = (v, f) => { const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, v)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, f)); ["a", "b", "c", "d"].forEach((n, i) => gl.bindAttribLocation(p, i, n)); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(p)); const u = {}; for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const k = gl.getActiveUniform(p, i).name.replace("[0]", ""); u[k] = gl.getUniformLocation(p, k); } return { p, u }; };
+  prog = { scene: mk(VS, SCENE), ink: mk(VS, INK), part: mk(PVS, PFS), blur: mk(VS, BLUR), comp: mk(VS, COMP) };
+  F16 = gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float");
+  quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  vao = gl.createVertexArray(); gl.bindVertexArray(vao); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  ivao = gl.createVertexArray(); gl.bindVertexArray(ivao); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  instBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, instBuf); gl.bufferData(gl.ARRAY_BUFFER, PD.byteLength, gl.DYNAMIC_DRAW);
+  [[1, 4, 0], [2, 4, 16], [3, 3, 32]].forEach(([l, n, o]) => { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, n, gl.FLOAT, false, 44, o); gl.vertexAttribDivisor(l, 1); });
+  tex.h = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex.h); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, NS, 1, 0, gl.RED, gl.FLOAT, hTex);
+  for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, p, gl.NEAREST);
+  target("i0", IW, IH); target("i1", IW, IH);
+}
+function target(n, w, h) {
+  if (tex[n]) { gl.deleteTexture(tex[n]); gl.deleteFramebuffer(fb[n]); }
+  tex[n] = gl.createTexture(); fb[n] = gl.createFramebuffer(); gl.bindTexture(gl.TEXTURE_2D, tex[n]);
+  const set = f => f ? gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null) : gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  set(F16); for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, p, gl.LINEAR);
+  for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, p, gl.CLAMP_TO_EDGE);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fb[n]); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex[n], 0);
+  if (F16 && gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) { F16 = null; set(null); }
+  gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+}
+let qual = Math.min(2, window.devicePixelRatio || 1);
+function sizeGL() {
+  const w = Math.round(W * qual), h = Math.round(H * qual); if (w === cw && h === ch) return; cw = w; ch = h; cv.width = w; cv.height = h;
+  target("s", w, h); const bw = Math.max(2, w >> 3), bh = Math.max(2, h >> 3); target("b0", bw, bh); target("b1", bw, bh); fb.bw = bw; fb.bh = bh;
+}
+function P(x, y, hw, hl, ang, kind, al, ex, c) { if (np >= MAXP) return; const o = np++ * 11; PD[o] = x; PD[o + 1] = y; PD[o + 2] = hw; PD[o + 3] = hl; PD[o + 4] = ang; PD[o + 5] = kind; PD[o + 6] = al; PD[o + 7] = ex; PD[o + 8] = c[0]; PD[o + 9] = c[1]; PD[o + 10] = c[2]; }
+function gather() {
+  np = 0; const seen = Math.min(1, now * .8), L = S.song.length, br = clamp(Math.min(U, 600) / L * .33, 5, 12);
+  for (let i = 0; i < L; i++) {
+    beat[i] = (beat[i] || 0) * .92; const n = S.song[i], x = beadX(i), b = beat[i];
+    if (!n || (birth[i] && now < birth[i])) { P(x, songY, 2.4, 2.4, 0, 2, .5 * seen, 0, RGB[5]); P(x, songY, 6, 6, 0, 2, .16 + (i === head ? .5 : 0), 0, RGB[5]); continue; }
+    const sway = Math.sin(now * 2.2 + i * .7) * gust * 2.4, y = beadY(n) + sway, c = RGB[n.d], ripe = n.r || 0, r = br * (.8 + .06 * n.k + b * .5) * (1 + ripe * .16);
+    if (n.h) P(x, y, r * 1.62, r * 1.62, 0, 1, .95, .15, RGB[5]); else if (holdDemo > now) { const q = (now * .9 + i * .13) % 1; P(x, y, r * (1.2 + q * 1.6), r * (1.2 + q * 1.6), 0, 1, (1 - q) * .6, .14, RGB[5]); }
+    P(x, y, r * 4, r * 4, 0, 2, (.16 + ripe * .3) + b * .75, 0, c); P(x, y, r, r, 0, 3, 1, b, c);
+  }
+  for (const f of fly) { const t = clamp((now - f.t0) / (f.t1 - f.t0), 0, 1); if (now < f.t0) continue; const e = t * t * (3 - 2 * t), x = mix(f.x0, beadX(f.b), e), y = mix(f.y0, beadY(S.song[f.b]), t * t); P(x, y, 26, 26, 0, 2, .8, 0, RGB[f.d]); P(x, y, 9, 9, 0, 3, 1, 1, RGB[f.d]); }
+  if (wx.rain > .02) {                    // the downpour: fine rain behind everything, with no state to keep
+    const N = Math.floor(130 * wx.rain), slant = Math.atan2(-gust * 60, 760);
+    for (let i = 0; i < N; i++) { const z = .5 + (i * .618 % 1) * .5, u = (now * (.9 + z * .7) + i * .3717) % 1, k = Math.floor(now * (.9 + z * .7) + i * .3717), x = (Math.sin(i * 91.7 + k * 47.3) * .5 + .5) * W + slant * -u * 200; P(x, u * (surfBase() + 20) - 10, 1.5 * z, 24 * z, slant, 0, .55 * z * Math.min(1, wx.rain * 1.5), 0, SKYLIT[(i + k) % 3]); }
+  }
+  if (wx.chance > .02) for (let i = 0; i < 34; i++) {        // the wind: bright flecks blown sideways
+    const z = .45 + (i * .618 % 1) * .55, sp = (.35 + gust) * z, u = ((blow * z / W + i * .2931) % 1 + 1) % 1, y = (i * .7549 % 1) * surfBase() + Math.sin(now * .9 + i * 2 + u * 7) * 16;
+    P(u * (W + 80) - 40, y, 1.5 * z, 5 + Math.abs(sp) * 26, sp < 0 ? Math.PI / 2 : -Math.PI / 2, 0, .75 * z * wx.chance, 0, RGB[i % 5]);
+  }
+  for (const d of drops) { const sp = Math.hypot(d.vx, d.vy), l = clamp(sp * .04, d.w * 1.6, 30) + d.w * 1.5, w = d.w * 2.3; P(d.x - d.vx / (sp || 1) * l * .7, d.y - d.vy / (sp || 1) * l * .7, w, l, Math.atan2(d.vy, d.vx) - Math.PI / 2, 0, 1, 0, RGB[d.h]); if (d.w > 3.9) { P(d.x, d.y, d.w * 6, d.w * 6, 0, 2, .5, 0, RGB[d.h]); P(d.x, d.y, d.w * 1.5, d.w * 1.5, 0, 3, 1, .25, RGB[d.h]); } }
+  for (const b of bubbles) { const r = b.r * Math.min(1, b.t); P(b.x, b.y, r * 2.3, r * 2.3, 0, 2, .32, 0, RGB[b.h]); P(b.x, b.y, r * (1 + .03 * Math.sin(now * 5 + b.s)), r * (1 - .03 * Math.sin(now * 5 + b.s)), 0, 4, 1, now * .8 + b.s, RGB[b.h]); }
+  for (const p of sparks) { const k = 1 - p.t / p.T; P(p.x, p.y, p.r * 3.2, p.r * 3.2, 0, 2, k * 1.1, 0, RGB[p.h]); }
+  for (const r of rings) { const t = r.t / .9, e = 1 - (1 - t) ** 2.2, w = 4 + r.r * e; P(r.x, r.round ? r.y : surfBase() + r.dy, w, r.round ? w : w * .30, 0, 1, (1 - t) * .75, clamp(5 / w, .06, .6), RGB[r.h]); }
+}
+const SKYLIT = [[.55, .8, 1], [.7, .7, 1], [.6, 1, .9]];
+const ctx3 = () => { const t = [0, 0, 0, 0, 0]; S.song.forEach((n, i) => { if (n) t[n.d] += .6 + (beat[i] || 0); }); return t.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]); };
+const SKY = [[.95, .12, .34], [1, .30, .40], [.04, .68, .56], [.10, .42, 1], [.50, .20, 1]];   // amber turns coral here: dim orange reads as brown
+const mood = [[.5, .1, .3], [.2, .1, .5], [.1, .2, .4]]; const uf = {};
+["uPos", "uVel", "uB", "uGlow", "uW"].forEach(k => uf[k] = new Float32Array(5)); uf.uSym = new Float32Array(25); uf.uMood = new Float32Array(9);
+function draw(dt) {
+  const tri = (p, t, w, h) => { gl.useProgram(p.p); gl.bindFramebuffer(gl.FRAMEBUFFER, t); gl.viewport(0, 0, w, h); gl.bindVertexArray(vao); };
+  const bind = (u, unit, t) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(u, unit); };
+  const top3 = ctx3(); for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { const to = top3[i][0] ? SKY[top3[i][1]][j] : [[.55, .12, .30], [.30, .12, .55], [.12, .25, .5]][i][j]; mood[i][j] += (to - mood[i][j]) * Math.min(1, dt * .9); uf.uMood[i * 3 + j] = mood[i][j]; }
+  const inkTop = Math.min(poolHi, poolLo) - 30; let p, u;
+  // colour in the water
+  gl.disable(gl.BLEND); p = prog.ink; tri(p, fb.i1, IW, IH); u = p.u; bind(u.uI, 0, tex.i0); gl.uniform2f(u.uPx, 1 / IW, 1 / IH); gl.uniform1f(u.uT, now); gl.uniform1f(u.uDt, dt);
+  hand.vx = mix(hand.vx, hand.on ? (hand.x - hand.px) / W / Math.max(dt, .004) : 0, .4); hand.vy = mix(hand.vy, hand.on ? -(hand.y - hand.py) / (H - inkTop) / Math.max(dt, .004) : 0, .4); hand.px = hand.x; hand.py = hand.y;
+  gl.uniform4f(u.uPush, hand.x / W, 1 - (hand.y - inkTop) / (H - inkTop), clamp(hand.vx, -2, 2) * .5, clamp(hand.vy, -2, 2) * .5); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); np = 0;
+  inkEase += ((1 / (1 + inkQ.length / Math.max(dt, .008) / 26)) - inkEase) * Math.min(1, dt * 1.2); for (const s of inkQ) P(s[0], s[1] + 10, 15 * s[3] + 14, 10 * s[3] + 10, 0, 2, .5 * Math.min(1.6, s[3]) * inkEase, 0, RGB[s[2]]); inkQ.length = 0;
+  p = prog.part; const blit = (w, h, off) => { gl.useProgram(p.p); gl.bindVertexArray(ivao); gl.bindBuffer(gl.ARRAY_BUFFER, instBuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, PD, 0, np * 11); gl.uniform2f(p.u.uRes, w, h); if (np) gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, np); };
+  for (let i = 0; i < np; i++) PD[i * 11 + 1] -= inkTop; blit(W, H - inkTop);
+  [tex.i0, tex.i1] = [tex.i1, tex.i0]; [fb.i0, fb.i1] = [fb.i1, fb.i0];
+  // the scene
+  gl.disable(gl.BLEND); p = prog.scene; tri(p, fb.s, cw, ch); u = p.u;
+  for (let i = 0; i < NS; i++) hTex[i] = hgt[i]; gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, tex.h); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, NS, 1, gl.RED, gl.FLOAT, hTex); gl.uniform1i(u.uH, 1); bind(u.uInk, 0, tex.i0);
+  const pull = drag && drag.spun ? 1 : 0, dd = pull ? 1 - Math.exp(-drag.d / 130) : 0;
+  R.forEach((r, i) => { const f = Math.floor(r.p); uf.uPos[i] = r.p - f; uf.uVel[i] = r.v + dd * 7; uf.uB[i] = r.b + dd * pitch * .62 * (1 - .08 * Math.abs(i - (R.length - 1) / 2)) + Math.sin(now * 1.1 + i) * 1.6; uf.uGlow[i] = r.glow + dd * .5; uf.uW[i] = 1 - (1 - r.w) ** 3; for (let k = -2; k <= 2; k++) uf.uSym[i * 5 + k + 2] = symAt(r, f + k); });
+  for (const k of ["uPos", "uVel", "uB", "uGlow", "uW", "uSym"]) gl.uniform1fv(u[k], uf[k]); gl.uniform3fv(u.uMood, uf.uMood); gl.uniform3f(u.uWx, wx.chance, wx.song, wx.rain); gl.uniform1i(u.uN, R.length); gl.uniform2f(u.uRes, W, H);
+  const stage = S.free ? 1.25 : Core.owned(S) / Core.PICKS; rb += ((S.lv.rain >= 5 ? 1 : 0) * (S.free ? 1.5 : 1) - rb) * Math.min(1, dt); stg += (stage - stg) * Math.min(1, dt);
+  const one = { uT: now, uCx: cx, uCy: cy, uRow: pitch, uReelH: reelH, uSurf: surfBase(), uStage: stg, uRainbow: rb, uFlash: calm ? flash * .4 : flash, uStorm: storm, uMelt: melt, uSky: skyT, uFill: hand.n / FULL, uPop: hand.pop, uBeat: Math.exp(-((now % beatLen()) / .16)), uInkTop: inkTop, uLevel: level }; for (const k in one) if (u[k]) gl.uniform1f(u[k], one[k]);
+  hand.lit = mix(hand.lit, hand.on || demo > now ? .85 : 0, Math.min(1, dt * 9)); gl.uniform4f(u.uHand, hand.x, hand.y, handR(), hand.lit); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  gl.enable(gl.BLEND); gather(); p = prog.part; blit(W, H); gl.disable(gl.BLEND);
+  // glow
+  p = prog.blur; const bw = fb.bw, bh = fb.bh, pass = (t, from, x, y, cut) => { tri(p, fb[t], bw, bh); bind(p.u.uI, 0, tex[from]); gl.uniform2f(p.u.uD, x / bw, y / bh); gl.uniform1f(p.u.uCut, cut); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); };
+  pass("b0", "s", .7, 0, .42); pass("b1", "b0", 0, 1, 0); pass("b0", "b1", 1.9, 0, 0); pass("b1", "b0", 0, 1.9, 0);
+  p = prog.comp; tri(p, null, cw, ch); bind(p.u.uI, 0, tex.s); bind(p.u.uB, 1, tex.b1); gl.uniform1f(p.u.uT, now); gl.uniform1f(p.u.uAmt, .85); gl.uniform2f(p.u.uRes, cw, ch); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
+let inkEase = 1, rb = S.lv.rain >= 5 ? 1 : 0, stg = 0;
+
+/* ---------- Loop ---------- */
+let last = 0, slow = 0, frames = 0, uiT = 0, saveT = 0, rateT = 0;
+function tick(dt) {
+  now += dt; if (melt >= 0 && melt < 9) melt += dt * .8;
+  stepWeather(dt); stepWords(); stepReels(dt); stepSong(); stepRain(dt); stepBubbles(dt);
+  if (demo > now) { if (hand.on) demo = 0; else { hand.x = demoX(now); hand.y = mix(songY + songH / 2, surfBase(), .55) + Math.sin(now * 3) * 8; } }
+  if (hand.n && now > hand.last + 1.3) { hand.n--; hand.sum *= .9; hand.last = now - 1.1; } hand.pop *= Math.exp(-dt * 4);
+  if (msgT && now > msgT) { msgT = 0; $("msg").classList.remove("on"); }
+  shown += (S.light - shown) * (1 - Math.exp(-dt * 12)); if (Math.abs(shown - S.light) < .6) shown = S.light;
+  if ((uiT += dt) > .06) { uiT = 0; $("count").textContent = fmt(shown); $("count").style.transform = "scale(" + (1 + glowUp * .07).toFixed(3) + ")"; paintBar(); if (S.st.spins && !S.free) $("bar").classList.remove("off"); }
+  if ((rateT += dt) > 1) { income += (earned / rateT - income) * .3; calmRate += ((earned - extra) / rateT - calmRate) * .1; extra = 0; earned = 0; rateT = 0; $("rate").textContent = income >= 1 ? fmt(income) + " light a second" : S.st.spins ? "light" : ""; }
+  if ((saveT += dt) > 5) { saveT = 0; if (S.st.spins) save(); }
+}
+function frame(t) {
+  requestAnimationFrame(frame); t /= 1000; if (!last) last = t; const raw = t - last, dt = Math.min(.05, raw); last = t; if (document.hidden) return;
+  tick(dt); draw(dt);
+  if (raw < .2) { frames++; slow += raw; if (frames >= 60) { if (slow / frames > .0235 && qual > 1) { qual = Math.max(1, qual - .3); sizeGL(); } frames = 0; slow = 0; } }   // softer picture before a slower one
+}
+function start() {
+  Snd.label(); drawBar(); layout();
+  if (!gl) { const d = document.createElement("div"); d.id = "fail"; d.textContent = "This needs a newer browser. On iPhone, update iOS and try again."; document.body.append(d); return; }
+  if (S.free) { $("meter").style.opacity = 0; $("pull").hidden = true; } else if (!S.st.spins) hint("Tap to spin"); else R.forEach(r => { r.mode = "rest"; r.p = Math.round(r.p); });
+  if (!window.__still) requestAnimationFrame(frame);
+}
+R.length && gl && initGL();
+window.ResizeObserver && new ResizeObserver(() => layout(true)).observe($("bar"));
+addEventListener("resize", () => layout()); addEventListener("orientationchange", () => setTimeout(() => layout(), 250)); window.visualViewport && visualViewport.addEventListener("resize", () => layout());
+cv.addEventListener("webglcontextlost", e => e.preventDefault()); cv.addEventListener("webglcontextrestored", () => { tex = {}; fb = {}; cw = 0; initGL(); sizeGL(); });
+document.fonts && document.fonts.ready.then(() => layout());
+start();
+window.__cloudburst = { get S() { return S; }, set S(v) { S = v; }, tick, draw, layout, startSpin, purchase, Snd, get R() { return R; }, get phase() { return phase; }, get now() { return now; }, drops, sparks, setQ(q) { qual = q; sizeGL(); }, set force(r) { res = r; }, get res() { return res; }, get melt() { return melt; }, get W() { return W; }, get water() { return surfBase(); }, hand, bubbles, toggleHold, beadAt, showCatch, showHold, wx, get key() { return key; }, get songY() { return songY; } };
+})();
+</script>
+</body>
+</html>
