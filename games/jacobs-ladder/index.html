@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Jacob's ladder | Martin Tinkerhess, MD</title>
+<meta name="description" content="The old wooden block toy in 3D. Tip the top block and a block seems to tumble all the way down the crossing red tapes.">
+<meta property="og:title" content="Jacob's ladder">
+<meta property="og:description" content="The old wooden block toy in 3D. Tip the top block and a block seems to tumble all the way down the crossing red tapes.">
+<link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;color:#f6ecdf;font:16px/1.4 Rubik,system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+body{background:radial-gradient(120% 80% at 30% 18%,#3b2f52 0%,#1d1c33 46%,#0f1222 100%)}
+#app{position:fixed;left:0;top:0;width:100%;height:100%;display:flex;flex-direction:column}
+header{flex:none;padding:max(10px,env(safe-area-inset-top)) 16px 4px;display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+#back{font-size:13px;color:#b8a68e;text-decoration:none;padding:12px 0 12px 12px}
+#back:focus-visible{outline:2px solid #ffcf8a;outline-offset:2px}
+h1{font-weight:600;font-size:30px;line-height:1.05;margin:0;letter-spacing:-.01em}
+#stage{flex:1 1 auto;position:relative;touch-action:none}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#hint{position:absolute;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);width:max-content;max-width:92%;text-align:center;font-size:14px;color:#d9c6ad;pointer-events:none;transition:opacity .6s}
+#tip{position:absolute;left:16px;bottom:16px;font:500 15px Rubik,system-ui,sans-serif;min-height:44px;padding:0 14px;border-radius:12px;border:1px solid #c8283a;background:#c8283a;color:#fff;cursor:pointer;opacity:0}
+#tip:focus-visible{opacity:1;outline:2px solid #ffcf8a;outline-offset:2px}
+#err{position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;padding:24px;color:#f2d9b6}
+@media (prefers-reduced-motion:reduce){#hint{transition:none}}
+</style>
+</head>
+<body>
+<div id="app">
+<header><h1>Jacob's ladder</h1><a id="back" href="../">All games</a></header>
+<div id="stage"><canvas id="c" aria-label="A wooden Jacob's ladder toy hanging from its top block"></canvas><div id="hint">Tap, or drag down, to turn the top block over</div><div id="err">Loading the 3D view…</div><button id="tip">Tip the top block</button><p id="say" role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);margin:0"></p></div>
+</div>
+<script id="sim">
+const JL=(function(){
+const N=6,H=6,T=0.9,W=4.8,G=981,PI=Math.PI,TAU=2*PI;
+const m=1,I=m*(H*H+T*T)/12;
+const n=N; // q[0]=top block angle (held), q[1..]=joint rolls 0..2pi
+const S=[];for(let j=0;j<N-1;j++)S.push(j%2?-1:1); // joint side alternates front/back
+const Y0=16;
+// pose of block B in block A's frame. Phase 1: B swings about A's lower corner on side s
+// (B below A -> folded face to face). Phase 2: about A's upper corner (face to face -> B above A).
+function rel(a,s,ph){
+  let cx,cy;
+  if(ph===1){const c=Math.cos(a),sn=Math.sin(a);cx=T/2-(T/2)*c+(H/2)*sn;cy=-H/2-(T/2)*sn-(H/2)*c}
+  else{const b=a-PI,c=Math.cos(b),sn=Math.sin(b);cx=T/2+(T/2)*c+(H/2)*sn;cy=H/2+(T/2)*sn-(H/2)*c}
+  return [s*cx,cy,s*a];
+}
+function phases(q){const p=[];for(let j=0;j<N-1;j++)p.push(q[j+1]<PI?1:2);return p}
+function fk(q,ph,out){
+  out=out||new Float64Array(3*N);out[0]=0;out[1]=Y0;out[2]=q[0];
+  for(let j=0;j<N-1;j++){const r=rel(q[j+1],S[j],ph[j]),x=out[3*j],y=out[3*j+1],t=out[3*j+2],c=Math.cos(t),s=Math.sin(t);
+    out[3*j+3]=x+c*r[0]-s*r[1];out[3*j+4]=y+s*r[0]+c*r[1];out[3*j+5]=t+r[2]}
+  return out;
+}
+const st={q:new Float64Array(n),v:new Float64Array(n),bt:0,hw:9,damp:3,air:1.0,kc:6e4,cc:260,face:0.8,rest:0.12,ev:[],t:0,M:null};
+function solve(A,b,k){ // gaussian, A k*k row-major
+  const a=A.slice(),x=b.slice();
+  for(let i=0;i<k;i++){let p=i;for(let r=i+1;r<k;r++)if(Math.abs(a[r*k+i])>Math.abs(a[p*k+i]))p=r;
+    if(p!==i){for(let c=0;c<k;c++){const t=a[i*k+c];a[i*k+c]=a[p*k+c];a[p*k+c]=t}const t=x[i];x[i]=x[p];x[p]=t}
+    for(let r=i+1;r<k;r++){const f=a[r*k+i]/a[i*k+i];for(let c=i;c<k;c++)a[r*k+c]-=f*a[i*k+c];x[r]-=f*x[i]}}
+  for(let i=k-1;i>=0;i--){let s=x[i];for(let c=i+1;c<k;c++)s-=a[i*k+c]*x[c];x[i]=s/a[i*k+i]}
+  return x;
+}
+const wt=i=>i%3===2?I:m;
+function sub(h){
+  const {q,v}=st,ph=phases(q),e=1e-6,P=3*N,k=n-1;
+  // hand: top block eases toward its target angle
+  const w=st.hw,a0=w*w*(st.bt-q[0])-2*w*v[0];
+  const J=new Float64Array(P*n),qq=q.slice();
+  for(let i=0;i<n;i++){qq[i]=q[i]+e;const fp=fk(qq,ph);qq[i]=q[i]-e;const fm=fk(qq,ph);qq[i]=q[i];for(let r=0;r<P;r++)J[r*n+i]=(fp[r]-fm[r])/(2*e)}
+  const hh=1e-4,f0=fk(q,ph);for(let i=0;i<n;i++)qq[i]=q[i]+v[i]*hh;const f1=fk(qq,ph);for(let i=0;i<n;i++)qq[i]=q[i]-v[i]*hh;const f2=fk(qq,ph);
+  const ab=new Float64Array(P);for(let r=0;r<P;r++)ab[r]=(f1[r]-2*f0[r]+f2[r])/(hh*hh);
+  const M=new Float64Array(n*n),rhs=new Float64Array(n);
+  for(let r=0;r<P;r++){const w_=wt(r),F=(r%3===1?-m*G:0)-w_*ab[r];
+    for(let i=0;i<n;i++){const ji=J[r*n+i];if(!ji)continue;rhs[i]+=ji*F;for(let c=0;c<n;c++)M[i*n+c]+=w_*ji*J[r*n+c]}}
+  contacts(f0,J,rhs);
+  const Mf=new Float64Array(k*k),bf=new Float64Array(k);
+  for(let i=0;i<k;i++){for(let c=0;c<k;c++)Mf[i*k+c]=M[(i+1)*n+c+1];let mv=0;for(let c=0;c<n;c++)mv+=M[(i+1)*n+c]*v[c];bf[i]=rhs[i+1]-M[(i+1)*n]*a0-st.damp*v[i+1]-st.air*mv}
+  st.M=Mf;const acc=solve(Mf,bf,k);
+  v[0]+=a0*h;q[0]+=v[0]*h;
+  for(let i=0;i<k;i++){v[i+1]+=acc[i]*h;q[i+1]+=v[i+1]*h}
+  for(let j=0;j<k;j++){const a=q[j+1],before=ph[j];
+    if((before===1&&a>=PI)||(before===2&&a<PI)){ // face to face: hinge moves to the other end
+      st.ev.push({type:'face',j,v:Math.abs(v[j+1])});
+      const lost=v[j+1]*(1-st.face);impulse(j,-lost);}
+    if(a<0||a>TAU){q[j+1]=a<0?0:TAU;const vj=v[j+1];if((a<0&&vj<0)||(a>TAU&&vj>0)){st.ev.push({type:'stop',j,v:Math.abs(vj)});impulse(j,-(1+st.rest)*vj)}}}
+  st.t+=h;
+}
+// blocks that are not neighbours can still bump into each other: soft contact at any corner that pokes into another block
+function contacts(P,J,rhs){const v=st.v;
+  const pv=(b,px,py)=>{let vx=0,vy=0;const ox=px-P[3*b],oy=py-P[3*b+1];for(let i=0;i<n;i++){const jt=J[(3*b+2)*n+i];vx+=(J[3*b*n+i]-oy*jt)*v[i];vy+=(J[(3*b+1)*n+i]+ox*jt)*v[i]}return [vx,vy]};
+  const push=(b,px,py,fx,fy)=>{const ox=px-P[3*b],oy=py-P[3*b+1];for(let i=0;i<n;i++){const jt=J[(3*b+2)*n+i];rhs[i]+=(J[3*b*n+i]-oy*jt)*fx+(J[(3*b+1)*n+i]+ox*jt)*fy}};
+  for(let a=0;a<N;a++)for(let b=a+2;b<N;b++)for(const [p,q] of [[a,b],[b,a]]){
+    const tp=P[3*p+2],cp=Math.cos(tp),sp=Math.sin(tp),tq=P[3*q+2],cq=Math.cos(tq),sq=Math.sin(tq);
+    if(Math.hypot(P[3*p]-P[3*q],P[3*p+1]-P[3*q+1])>H+T)continue;
+    for(const [lx,ly] of [[T/2,H/2],[-T/2,H/2],[T/2,-H/2],[-T/2,-H/2]]){
+      const px=P[3*p]+cp*lx-sp*ly,py=P[3*p+1]+sp*lx+cp*ly,dx=px-P[3*q],dy=py-P[3*q+1];
+      const ux=cq*dx+sq*dy,uy=-sq*dx+cq*dy;if(Math.abs(ux)>=T/2||Math.abs(uy)>=H/2)continue;
+      let d,nx,ny;if(T/2-Math.abs(ux)<H/2-Math.abs(uy)){d=T/2-Math.abs(ux);const sg=Math.sign(ux)||1;nx=cq*sg;ny=sq*sg}else{d=H/2-Math.abs(uy);const sg=Math.sign(uy)||1;nx=-sq*sg;ny=cq*sg}
+      const va=pv(p,px,py),vb=pv(q,px,py),vn=(va[0]-vb[0])*nx+(va[1]-vb[1])*ny;
+      const f=Math.max(0,st.kc*d-st.cc*vn);if(!f)continue;
+      if(f>st.kc*0.03)st.ev.push({type:'bump',j:Math.min(p,q),v:Math.min(20,Math.abs(vn))});
+      push(p,px,py,f*nx,f*ny);push(q,px,py,-f*nx,-f*ny)}}}
+function impulse(j,dv){ // change joint j velocity by dv, spreading reaction through the chain
+  const k=n-1,ej=new Float64Array(k);ej[j]=1;const y=solve(st.M,ej,k);const lam=dv/y[j];
+  for(let i=0;i<k;i++)st.v[i+1]+=y[i]*lam;
+}
+function step(dt){const h=1/1500;let t=dt;while(t>1e-9){const s=Math.min(h,t);sub(s);t-=s}}
+function poses(){return fk(st.q,phases(st.q))}
+// ribbons: X tape glued at A's upper end on side s, Y tape on the far side; both end glued at B's lower end
+function ribbons(d){d=d||0;const q=st.q,ph=phases(q),P=fk(q,ph),out=[];
+  const off=(x,y)=>[x+Math.sign(x)*d,y+Math.sign(y)*d];
+  for(let j=0;j<N-1;j++){const s=S[j],a=q[j+1],r=rel(a,s,ph[j]);
+    const toW=(blk,x,y)=>{const t=P[3*blk+2],c=Math.cos(t),sn=Math.sin(t);return [P[3*blk]+c*x-sn*y,P[3*blk+1]+sn*x+c*y]};
+    const A=(x,y)=>{const o=off(s*x,y);return toW(j,o[0],o[1])},B=(x,y)=>{const o=off(s*x,y);return toW(j+1,o[0],o[1])};
+    const h2=H/2,t2=T/2;let X,Y;
+    if(ph[j]===1){X=[A(t2,h2),A(t2,-h2),B(t2,h2),B(-t2,h2),B(-t2,-h2)];Y=[A(-t2,h2),A(-t2,-h2),A(t2,-h2),B(t2,h2),B(t2,-h2)]}
+    else{X=[A(t2,h2),B(t2,-h2),B(t2,h2),B(-t2,h2),B(-t2,-h2)];Y=[A(-t2,h2),A(-t2,-h2),A(t2,-h2),A(t2,h2),B(t2,-h2)]}
+    out.push({j,X,Y,outerX:j%2===0});}
+  return out;}
+// overlap depth between two blocks (separating axis), >0 means interpenetration
+function overlap(P,a,b){const ax=[];for(const i of [a,b]){const t=P[3*i+2];ax.push([Math.cos(t),Math.sin(t)],[-Math.sin(t),Math.cos(t)])}
+  let best=1e9;for(const [ux,uy] of ax){const pr=i=>{const t=P[3*i+2],c=Math.cos(t),s=Math.sin(t),cx=P[3*i],cy=P[3*i+1];
+      const r=Math.abs((c*ux+s*uy)*T/2)+Math.abs((-s*ux+c*uy)*H/2),m_=cx*ux+cy*uy;return [m_-r,m_+r]};
+    const A=pr(a),B=pr(b);best=Math.min(best,Math.min(A[1],B[1])-Math.max(A[0],B[0]))}return best}
+function reset(){st.q.fill(0);st.v.fill(0);st.bt=0;st.t=0;st.ev.length=0}
+return {N,H,T,W,S,st,step,poses,ribbons,overlap,reset,rel,fk,phases,PI,TAU,Y0};
+})();
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const stage=$('stage'),cv=$('c'),hint=$('hint'),say=$('say');
+if(!window.THREE){$('err').style.display='flex';$('err').textContent='The 3D view could not load. Check your connection and reload.';}
+else{
+const {N,H,T,W,st}=JL;
+// settle into the hanging rest shape before the first frame
+JL.reset();st.q[1]=0.01;JL.step(3);st.ev.length=0;
+
+const R=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});
+R.setPixelRatio(Math.min(devicePixelRatio||1,2));R.outputEncoding=THREE.sRGBEncoding;
+R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;
+const scene=new THREE.Scene();
+const cam=new THREE.PerspectiveCamera(30,1,1,400);
+scene.add(new THREE.HemisphereLight(0xb7c4ff,0x3a2a22,0.6));
+const key=new THREE.DirectionalLight(0xffe0b8,1.15);key.position.set(-18,40,34);key.castShadow=true;
+key.shadow.mapSize.set(1024,1024);Object.assign(key.shadow.camera,{left:-24,right:24,top:26,bottom:-26,near:1,far:120});key.shadow.bias=-0.0008;scene.add(key);
+const rim=new THREE.DirectionalLight(0x8fb0ff,0.55);rim.position.set(20,10,-30);scene.add(rim);
+
+// textures
+function cvs(w,h,draw){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;t.anisotropy=4;return t}
+let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+function grain(g,w,h,base,dark){g.fillStyle=base;g.fillRect(0,0,w,h);
+  for(let i=0;i<90;i++){const x=rnd()*w,a=0.05+rnd()*0.16,amp=2+rnd()*6,f=0.004+rnd()*0.01,ph=rnd()*6;
+    g.strokeStyle=`rgba(${dark},${a})`;g.lineWidth=0.6+rnd()*2.2;g.beginPath();
+    for(let y=0;y<=h;y+=8){const xx=x+Math.sin(y*f+ph)*amp;y?g.lineTo(xx,y):g.moveTo(xx,y)}g.stroke()}
+  const gr=g.createLinearGradient(0,0,w,0);gr.addColorStop(0,'rgba(80,40,10,.12)');gr.addColorStop(.5,'rgba(255,240,210,.05)');gr.addColorStop(1,'rgba(80,40,10,.12)');g.fillStyle=gr;g.fillRect(0,0,w,h)}
+const woodFace=cvs(256,320,(g,w,h)=>grain(g,w,h,'#d8a86a','110,62,24'));
+const woodEdge=cvs(64,320,(g,w,h)=>grain(g,w,h,'#c99556','100,55,20'));
+const woodEnd=cvs(256,64,(g,w,h)=>{g.fillStyle='#b98448';g.fillRect(0,0,w,h);for(let i=0;i<26;i++){g.strokeStyle=`rgba(90,48,16,${.1+rnd()*.15})`;g.lineWidth=1+rnd()*1.5;g.beginPath();g.arc(w*0.5+rnd()*40-20,h*3.2,h*2.3+i*5+rnd()*3,0,Math.PI*2);g.stroke()}});
+const mat=t=>new THREE.MeshStandardMaterial({map:t,roughness:0.62,metalness:0});
+const woodMats=[mat(woodEdge),mat(woodEdge),mat(woodEnd),mat(woodEnd),mat(woodFace),mat(woodFace)];
+const geo=new THREE.BoxGeometry(W,H-0.08,T-0.06);
+const blocks=[];
+for(let i=0;i<N;i++){const me=new THREE.Mesh(geo,woodMats);me.castShadow=me.receiveShadow=true;scene.add(me);blocks.push(me)}
+
+// ribbons: three crossing tapes per joint
+const tapeMat=new THREE.MeshStandardMaterial({color:0xc8283a,roughness:0.78,side:THREE.DoubleSide});
+const tapes=[];
+for(let j=0;j<N-1;j++){const outerX=j%2===0;
+  const lanes=[];const add=(kind,lat,w)=>{const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(5*2*3),3));
+    const idx=[];for(let k=0;k<4;k++){const a=2*k;idx.push(a,a+1,a+2,a+1,a+3,a+2)}g.setIndex(idx);const me=new THREE.Mesh(g,tapeMat);me.castShadow=true;me.receiveShadow=true;me.frustumCulled=false;scene.add(me);lanes.push({kind,lat,w,me})};
+  const ow=0.62,cw=0.86,ox=W/2-0.42-ow/2;
+  if(outerX){add('X',-ox,ow);add('X',ox,ow);add('Y',0,cw)}else{add('Y',-ox,ow);add('Y',ox,ow);add('X',0,cw)}
+  tapes.push(lanes)}
+function drawTapes(){const rb=JL.ribbons(0.022);
+  for(const r of rb)for(const L of tapes[r.j]){const pts=r[L.kind],p=L.me.geometry.attributes.position.array;
+    for(let k=0;k<5;k++){const [x,y]=pts[k];p.set([L.lat-L.w/2,y,x,L.lat+L.w/2,y,x],k*6)}
+    L.me.geometry.attributes.position.needsUpdate=true;L.me.geometry.computeVertexNormals();}}
+
+// camera and sizing (fits the whole ladder inside the visible area)
+let yaw=0.62,pitch=0.1,yawV=0;
+const target=new THREE.Vector3(0,JL.Y0-2.5*H-0.5,0);
+let dist=90;
+function size(){const r=stage.getBoundingClientRect();const w=Math.max(1,r.width),h=Math.max(1,r.height);
+  R.setSize(w,h,false);cam.aspect=w/h;
+  const half=Math.tan(cam.fov*Math.PI/360),needH=(3*H+3.5)/half,needW=10.5/(half*cam.aspect);
+  dist=Math.max(needH,needW)+4;cam.updateProjectionMatrix();placeCam()}
+function placeCam(){cam.position.set(target.x+dist*Math.sin(yaw)*Math.cos(pitch),target.y+dist*Math.sin(pitch),target.z+dist*Math.cos(yaw)*Math.cos(pitch));cam.lookAt(target)}
+function fit(){const vv=window.visualViewport;const h=vv?vv.height:innerHeight,w=vv?vv.width:innerWidth;const app=$('app');app.style.height=h+'px';app.style.width=w+'px';app.style.top=(vv?vv.offsetTop:0)+'px';app.style.left=(vv?vv.offsetLeft:0)+'px';size()}
+addEventListener('resize',fit);if(window.visualViewport){visualViewport.addEventListener('resize',fit);visualViewport.addEventListener('scroll',fit)}
+fit();
+
+// sound: synthesized wood clacks
+let ac=null,noiseBuf=null;const lastClack=[];
+function audio(){if(ac)return;try{ac=new (window.AudioContext||window.webkitAudioContext)();const n=ac.sampleRate*0.08;noiseBuf=ac.createBuffer(1,n,ac.sampleRate);const d=noiseBuf.getChannelData(0);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/n,3)}catch(e){ac=null}}
+function clack(v,j,soft){if(!ac)return;const now=ac.currentTime;if(lastClack[j]&&now-lastClack[j]<0.05)return;lastClack[j]=now;
+  const amp=Math.min(1,v/14)*(soft?0.35:0.7);if(amp<0.04)return;
+  const s=ac.createBufferSource();s.buffer=noiseBuf;const bp=ac.createBiquadFilter();bp.type='bandpass';bp.frequency.value=(soft?1500:2300)+j*90+Math.random()*200;bp.Q.value=4;
+  const g=ac.createGain();g.gain.setValueAtTime(amp,now);g.gain.exponentialRampToValueAtTime(0.001,now+0.09);
+  const o=ac.createOscillator();o.frequency.value=(soft?620:880)+j*40;const og=ac.createGain();og.gain.setValueAtTime(amp*0.35,now);og.gain.exponentialRampToValueAtTime(0.001,now+0.06);
+  s.connect(bp).connect(g).connect(ac.destination);o.connect(og).connect(ac.destination);s.start(now);o.start(now);o.stop(now+0.07)}
+
+// controls
+let tipped=false,clock=0;
+function wake(){audio();if(ac&&ac.state==='suspended')ac.resume()}
+function mark(on){if(on===tipped)return;tipped=on;$('tip').textContent=on?'Tip the top block back':'Tip the top block';say.textContent=on?'Top block turned over. The blocks flip down the ladder.':'Top block turned back. The blocks flip down again.'}
+function setTip(on){mark(on);st.bt=on?-Math.PI:0;hint.style.opacity=0}
+$('tip').addEventListener('click',()=>{wake();setTip(!tipped)});
+
+// touch: drag down/up turns the top block, sideways turns the view, a tap tips it
+let drag=null;
+cv.addEventListener('pointerdown',e=>{wake();hint.style.opacity=0;cv.setPointerCapture(e.pointerId);drag={x:e.clientX,y:e.clientY,t:performance.now(),mode:null,b0:st.bt,yaw0:yaw,lx:e.clientX,lt:performance.now()}});
+cv.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+  if(!drag.mode&&Math.hypot(dx,dy)>9)drag.mode=Math.abs(dy)>Math.abs(dx)?'tip':'orbit';
+  if(drag.mode==='tip'){const span=Math.max(160,stage.clientHeight*0.4);st.bt=Math.max(-Math.PI-0.12,Math.min(0.12,drag.b0-dy/span*Math.PI));hint.style.opacity=0}
+  if(drag.mode==='orbit'){yaw=drag.yaw0-dx*0.008;const now=performance.now();yawV=-(e.clientX-drag.lx)*0.008/Math.max(8,now-drag.lt)*16;drag.lx=e.clientX;drag.lt=now;placeCam()}});
+function up(e){if(!drag)return;const d=drag;drag=null;
+  if(!d.mode&&performance.now()-d.t<400){setTip(!tipped);return}
+  if(d.mode==='tip'){const on=st.bt<-Math.PI/2;mark(on);st.bt=on?-Math.PI:0}}
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+addEventListener('keydown',e=>{if((e.key===' '||e.key==='Enter')&&!(e.target.closest&&e.target.closest('a,button'))){e.preventDefault();wake();setTip(!tipped)}});
+
+// loop
+let last=performance.now();
+function frame(now){const real=Math.min(0.05,(now-last)/1000);last=now;clock+=real;
+  JL.step(real);
+  for(const e of st.ev)if(e.v>0.8)clack(e.v,e.j,e.type!=='stop');st.ev.length=0;
+  if(!drag&&Math.abs(yawV)>1e-4){yaw+=yawV;yawV*=0.92;placeCam()}
+  const P=JL.poses();
+  for(let i=0;i<N;i++){blocks[i].position.set(0,P[3*i+1],P[3*i]);blocks[i].rotation.x=-P[3*i+2]}
+  drawTapes();R.render(scene,cam);requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+window.__jl={JL,setTip,get tipped(){return tipped}};
+}
+}
+</script>
+</body>
+</html>
