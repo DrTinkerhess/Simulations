@@ -1,0 +1,1641 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Rainy Pup | Martin Tinkerhess, MD</title>
+<meta name="description" content="Hold a rainbow umbrella over a soggy pup so he can dry off and cheer up. A gentle game in rainbow rain.">
+<meta property="og:title" content="Rainy Pup">
+<meta property="og:description" content="Hold a rainbow umbrella over a soggy pup so he can dry off and cheer up. A gentle game in rainbow rain.">
+<link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+<style>
+  :root { --panel-bg: rgba(12, 16, 30, 0.6); --panel-border: rgba(140, 170, 255, 0.25); --text: #dfe6ff; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden; background: #060812;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    touch-action: none; overscroll-behavior: none;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #scene { display: block; position: fixed; left: 0; top: 0; cursor: none; touch-action: none; }
+  #title {
+    position: fixed; left: 16px; top: 16px; z-index: 5; pointer-events: none;
+    font-size: 15px; font-weight: 700; letter-spacing: 0.5px;
+    background: linear-gradient(90deg, #ff5e5e, #ffb84d, #ffe44d, #6de86d, #5ec8ff, #b48bff);
+    -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+    transition: opacity 1.2s ease;
+  }
+  #hint {
+    position: fixed; left: 24px; right: 24px; bottom: 30px; z-index: 5; pointer-events: none;
+    text-align: center; color: var(--text); font-size: 17px; line-height: 1.35;
+    text-shadow: 0 1px 10px rgba(6, 8, 18, 0.9);
+    transition: opacity 0.7s ease;
+  }
+  .gone { opacity: 0; }
+  #soundBtn {
+    position: fixed; right: 12px; top: 10px; z-index: 6; width: 44px; height: 44px;
+    border-radius: 50%; background: var(--panel-bg); border: 1px solid var(--panel-border);
+    color: var(--text); cursor: pointer; display: grid; place-items: center;
+  }
+  #soundBtn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  #soundBtn .off, #soundBtn[aria-pressed="false"] .on { display: none; }
+  #soundBtn[aria-pressed="false"] .off { display: inline; }
+  #soundBtn:focus-visible { outline: 2px solid #9fc0ff; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<canvas id="scene" role="img" aria-label="Rainbow rain falling on a small dog. Move the umbrella over the dog to keep it dry."></canvas>
+<div id="title">RAINBOW RAIN</div>
+<div id="hint" role="status">Drag the umbrella through the rain</div>
+<!-- Site addition: link back to the list of games -->
+<a href="../" style="position:fixed;right:66px;top:16px;z-index:6;background:rgba(12,16,30,0.6);color:#dfe6ff;border:1px solid rgba(140,170,255,0.25);text-decoration:none;font:12px -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;padding:8px 12px;border-radius:999px;cursor:pointer">&larr; All games</a>
+<button id="soundBtn" aria-label="Sound" aria-pressed="true">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path class="on" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/><path class="off" d="M16 9.5l5 5M21 9.5l-5 5"/></svg>
+</button>
+
+<script>
+(function () {
+  "use strict";
+
+  // =====================================================================
+  // Rainbow Rain, with a pup. The rain, splashes, colors, umbrella and note
+  // engine come from the original Rainbow Rain. What is new: the sliders are
+  // gone, the wind shifts by itself, and there is a dog to keep dry.
+  // =====================================================================
+
+  const TUNE = {
+    rain: 92,              // drops per second on a phone-width screen (original: 60)
+    windMax: 360,          // px/s sideways at full strength
+    // How hard the wind can blow in each of the six rounds
+    windByRound: [0.18, 0.42, 0.68, 0.9, 1.12, 1.3],
+    hitWet: 0.017,         // how much one drop soaks the pup
+    // How fast a pup dries when nothing lands on it, per round. The first time
+    // is slow on purpose, so cheering him up means something.
+    dryByRound: [0.062, 0.088, 0.098, 0.11, 0.115, 0.12],
+    shakeAt: 0.52,         // the pup shakes itself off when it has dried to here
+    rainAlone: 8,          // seconds of just rain before the pup walks on
+    touchLift: 178,        // on touch, the canopy floats this far above the finger
+  };
+  const BAND_HUES = [0, 35, 60, 130, 210, 275]; // the umbrella's own six colors
+
+  const canvas = document.getElementById("scene");
+  const ctx = canvas.getContext("2d");
+  let W = 0, H = 0, dpr = 1, groundY = 0, S = 1, BS = 1;
+
+  function resize() {
+    const vv = window.visualViewport;
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = Math.min(window.innerWidth, vv && vv.width ? vv.width * (vv.scale || 1) : Infinity);
+    H = Math.min(window.innerHeight, vv && vv.height ? vv.height * (vv.scale || 1) : Infinity);
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    canvas.style.width = W + "px";
+    canvas.style.height = H + "px";
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // The waterline sits higher than in the original, so a thumb has room to
+    // rest on the water below the pup instead of on top of it.
+    groundY = H - Math.max(96, Math.min(240, H * 0.25));
+    S = BS = Math.max(0.78, Math.min(1.45, Math.min(W / 350, H / 640)));
+  }
+
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+  const mix = (a, b, t) => a + (b - a) * t;
+  const ease = (t) => t * t * (3 - 2 * t);
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const approach = (v, to, rate, dt) => v + (to - v) * (1 - Math.exp(-rate * dt));
+
+  // ---------- Audio (pentatonic rain, from the original) ----------
+  const audio = (function () {
+    let actx = null, comp = null, master = null, wetGain = null, verb = null;
+    let windGain = null, windFilter = null, noiseBuf = null;
+    let enabled = true;
+    let lastNote = 0;
+    const MIN_GAP = 0.038;
+    let voices = 0;
+    const MAX_VOICES = 16;
+
+    // C major pentatonic (C D E G A) across 3 octaves, C4..A6
+    const scale = [];
+    (function build() {
+      const steps = [0, 2, 4, 7, 9];
+      const root = 261.63;
+      for (let o = 0; o < 3; o++) for (let i = 0; i < steps.length; i++) {
+        scale.push(root * Math.pow(2, (o * 12 + steps[i]) / 12));
+      }
+    })();
+
+    function makeReverb() {
+      const len = Math.floor(actx.sampleRate * 1.4);
+      const buf = actx.createBuffer(2, len, actx.sampleRate);
+      for (let ch = 0; ch < 2; ch++) {
+        const data = buf.getChannelData(ch);
+        for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6);
+      }
+      const conv = actx.createConvolver();
+      conv.buffer = buf;
+      return conv;
+    }
+
+    function ensure() {
+      if (actx) return;
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) { enabled = false; return; }
+      actx = new AC();
+      comp = actx.createDynamicsCompressor();
+      comp.threshold.value = -18; comp.knee.value = 24; comp.ratio.value = 3.5;
+      comp.attack.value = 0.003; comp.release.value = 0.18;
+      master = actx.createGain();
+      master.gain.value = 0.85;
+      comp.connect(master);
+      verb = makeReverb();
+      wetGain = actx.createGain();
+      wetGain.gain.value = 0.28;
+      comp.connect(verb); verb.connect(wetGain); wetGain.connect(master);
+      master.connect(actx.destination);
+
+      // New: a very quiet breath of wind that rises with the gusts
+      const n = Math.floor(actx.sampleRate * 3);
+      const nb = actx.createBuffer(1, n, actx.sampleRate);
+      const nd = nb.getChannelData(0);
+      for (let i = 0; i < n; i++) nd[i] = Math.random() * 2 - 1;
+      noiseBuf = nb;
+      const src = actx.createBufferSource();
+      src.buffer = nb; src.loop = true;
+      windFilter = actx.createBiquadFilter();
+      windFilter.type = "bandpass"; windFilter.frequency.value = 320; windFilter.Q.value = 0.7;
+      windGain = actx.createGain();
+      windGain.gain.value = 0;
+      src.connect(windFilter); windFilter.connect(windGain); windGain.connect(master);
+      src.start();
+    }
+
+    function resume() {
+      if (!enabled) return;
+      ensure();
+      if (actx && actx.state !== "running") { const p = actx.resume(); if (p && p.catch) p.catch(function () {}); }
+    }
+    const ready = () => enabled && actx && actx.state === "running";
+
+    function freqForX(x) {
+      const t = clamp(x / W, 0, 1);
+      return scale[Math.min(scale.length - 1, Math.floor(t * scale.length))];
+    }
+    const panFor = (x) => clamp((x / W) * 2 - 1, -1, 1) * 0.7;
+
+    function voice(freq, t0, gain, dur, shimmer, pan, extra) {
+      if (voices >= MAX_VOICES + (extra || 0)) return;
+      const o = actx.createOscillator(), o2 = actx.createOscillator();
+      const g = actx.createGain(), g2 = actx.createGain();
+      const detune = (Math.random() - 0.5) * 6;
+      o.type = "sine"; o2.type = "sine";
+      o.frequency.value = freq; o.detune.value = detune;
+      o2.frequency.value = freq * 2; o2.detune.value = detune;
+      g2.gain.value = shimmer;
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(gain, t0 + 0.006);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      o.connect(g); o2.connect(g2); g2.connect(g);
+      let tail = g;
+      if (actx.createStereoPanner) {
+        const p = actx.createStereoPanner();
+        p.pan.value = pan;
+        g.connect(p); tail = p;
+      }
+      tail.connect(comp);
+      voices++;
+      o.start(t0); o2.start(t0);
+      o.stop(t0 + dur + 0.05); o2.stop(t0 + dur + 0.05);
+      o.onended = function () { voices--; try { o.disconnect(); o2.disconnect(); g.disconnect(); g2.disconnect(); tail.disconnect(); } catch (e) {} };
+    }
+
+    function note(x, kind) {
+      if (!ready()) return;
+      const now = actx.currentTime;
+      if (kind === "rain" && now - lastNote < MIN_GAP) return;
+      if (kind === "umbrella") {
+        voice(freqForX(x) * 2, now, 0.045, 0.16, 0.12, panFor(x));
+      } else if (kind === "pup") {
+        voice(freqForX(x) / 2, now, 0.07, 0.28, 0.1, panFor(x)); // a soft, low pat on wet fur
+      } else {
+        lastNote = now;
+        const f = freqForX(x);
+        voice(f, now, 0.12, 0.5 + (1 - f / scale[scale.length - 1]) * 0.5, 0.25, panFor(x));
+      }
+    }
+
+    function burst() {
+      if (!ready()) return;
+      const now = actx.currentTime, start = Math.floor(Math.random() * 5);
+      for (let i = 0; i < 6; i++) {
+        voice(scale[Math.min(scale.length - 1, start + i * 2)], now + i * 0.06, 0.1, 0.6, 0.3, (Math.random() - 0.5) * 1.2, 8);
+      }
+    }
+    // A run up or down the scale: steps are scale indexes
+    function run(steps, gap, gain, dur) {
+      if (!ready()) return;
+      const now = actx.currentTime;
+      steps.forEach((s, i) => voice(scale[clamp(s, 0, scale.length - 1)], now + i * gap, gain, dur, 0.22, (i / steps.length - 0.5) * 0.9, 14));
+    }
+    // A small sigh when the pup is cold: two quiet notes sliding down
+    function whimper(x) {
+      if (!ready()) return;
+      const t = actx.currentTime, o = actx.createOscillator(), g = actx.createGain();
+      o.type = "sine";
+      o.frequency.setValueAtTime(784, t);
+      o.frequency.exponentialRampToValueAtTime(587, t + 0.32);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.03, t + 0.07);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.38);
+      o.connect(g); g.connect(comp);
+      o.start(t); o.stop(t + 0.42);
+    }
+    // Far-off thunder: a soft roll with no crack in it
+    function thunder() {
+      if (!ready()) return;
+      const t = actx.currentTime + 0.35, src = actx.createBufferSource(), f = actx.createBiquadFilter(), g = actx.createGain();
+      src.buffer = noiseBuf; src.loop = true;
+      f.type = "lowpass"; f.frequency.value = 190; f.Q.value = 0.4;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.22, t + 0.5);
+      g.gain.exponentialRampToValueAtTime(0.09, t + 1.0);
+      g.gain.exponentialRampToValueAtTime(0.16, t + 1.4);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 3.2);
+      src.connect(f); f.connect(g); g.connect(master);
+      src.start(t); src.stop(t + 3.3);
+    }
+    function ribbit() {
+      if (!ready()) return;
+      const t = actx.currentTime;
+      for (const [dt, f] of [[0, 196], [0.13, 261.63]]) {
+        const o = actx.createOscillator(), g = actx.createGain();
+        o.type = "triangle";
+        o.frequency.setValueAtTime(f, t + dt);
+        o.frequency.exponentialRampToValueAtTime(f * 1.3, t + dt + 0.09);
+        g.gain.setValueAtTime(0.0001, t + dt);
+        g.gain.exponentialRampToValueAtTime(0.07, t + dt + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + dt + 0.13);
+        o.connect(g); g.connect(comp); o.start(t + dt); o.stop(t + dt + 0.16);
+      }
+    }
+    function wind(k) { // 0..1
+      if (!ready() || !windGain) return;
+      windGain.gain.setTargetAtTime(0.045 * k * k, actx.currentTime, 0.4);
+      windFilter.frequency.setTargetAtTime(260 + 420 * k, actx.currentTime, 0.5);
+    }
+    function setEnabled(v) {
+      enabled = v;
+      if (v) resume();
+      else if (actx && windGain) windGain.gain.setTargetAtTime(0, actx.currentTime, 0.05);
+    }
+    return { resume, note, burst, run, whimper, thunder, ribbit, wind, setEnabled, isEnabled: () => enabled };
+  })();
+
+  // ---------- Color helpers ----------
+  let hueClock = 0;
+  function nextHue() { hueClock = (hueClock + 7.3) % 360; return hueClock; }
+  function hsla(h, s, l, a) { return "hsla(" + h + "," + s + "%," + l + "%," + a + ")"; }
+  function rgbMix(a, b, t) {
+    return "rgb(" + Math.round(mix(a[0], b[0], t)) + "," + Math.round(mix(a[1], b[1], t)) + "," + Math.round(mix(a[2], b[2], t)) + ")";
+  }
+
+  // Soft round glows, drawn once per color and reused, so heavier rain stays smooth
+  const glowCache = [];
+  function glow(hue) {
+    const i = ((Math.round(hue / 10) % 36) + 36) % 36;
+    if (!glowCache[i]) {
+      const c = document.createElement("canvas");
+      c.width = c.height = 64;
+      const g = c.getContext("2d");
+      const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+      gr.addColorStop(0, hsla(i * 10, 100, 75, 1));
+      gr.addColorStop(1, hsla(i * 10, 100, 75, 0));
+      g.fillStyle = gr;
+      g.fillRect(0, 0, 64, 64);
+      glowCache[i] = c;
+    }
+    return glowCache[i];
+  }
+
+  // ---------- Particles (from the original) ----------
+  const drops = [], splashes = [], ripples = [], flashes = [], sparkles = [], puddleStreaks = [];
+  const MAX_DROPS = 900, MAX_SPLASH = 1400, MAX_RIPPLE = 220, MAX_SPARK = 600;
+  const drop = (arr, i) => { arr[i] = arr[arr.length - 1]; arr.pop(); };
+
+  const wind = { v: 0, t: Math.random() * 100, a: Math.random() * 7, b: Math.random() * 7, gust: 0, gustDir: 1, nextGust: 9, push: 0 };
+
+  function spawnDrop(y0) {
+    if (drops.length >= MAX_DROPS) return;
+    const vy = 520 + Math.random() * 260;
+    const drift = wind.v * (groundY / 640);
+    const lo = -60 - Math.max(0, drift), hi = W + 60 - Math.min(0, drift);
+    drops.push({
+      x: rnd(lo, hi), y: y0 !== undefined ? y0 : -20 - Math.random() * 80,
+      vy: vy, vx: wind.v,
+      len: 14 + Math.random() * 16, w: 1.2 + Math.random() * 1.6, hue: nextHue(),
+      // where on the water it lands, nearer or farther away
+      land: groundY + 3 + Math.pow(Math.random(), 1.35) * (H - groundY) * 0.82,
+    });
+  }
+
+  function spawnSplash(x, y, hue, power, dirBias, floor) {
+    const n = Math.round((5 + Math.random() * 6) * power);
+    for (let i = 0; i < n; i++) {
+      if (splashes.length >= MAX_SPLASH) break;
+      const ang = -Math.PI / 2 + (Math.random() - 0.5) * 2.2 + (dirBias || 0);
+      const spd = (90 + Math.random() * 220) * power;
+      splashes.push({
+        x: x, y: y, vx: Math.cos(ang) * spd + (dirBias ? dirBias * 40 : 0), vy: Math.sin(ang) * spd,
+        r: 1 + Math.random() * 2.2 * power, hue: hue + (Math.random() * 30 - 15),
+        life: 0, ttl: 0.55 + Math.random() * 0.5, floor: floor || groundY + 12,
+      });
+    }
+    if (floor && ripples.length < MAX_RIPPLE) {
+      ripples.push({ x: x, y: y, r: 2, maxR: 26 + 34 * power, hue: hue, life: 0, ttl: 0.7, squash: 0.32 });
+    }
+    flashes.push({ x: x, y: y, hue: hue, life: 0, ttl: 0.18, r: 10 + 14 * power });
+    if (flashes.length > 120) flashes.splice(0, flashes.length - 120);
+  }
+
+  function colorBurst(x, y, power, quiet) {
+    const count = Math.round(70 * power);
+    for (let i = 0; i < count; i++) {
+      if (sparkles.length >= MAX_SPARK) break;
+      const ang = Math.random() * Math.PI * 2, spd = 80 + Math.random() * 380 * power;
+      sparkles.push({
+        x: x, y: y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 60,
+        r: 1.5 + Math.random() * 3, hue: nextHue(), life: 0, ttl: 0.7 + Math.random() * 0.8,
+        land: groundY + rnd(4, 60),
+      });
+    }
+    if (ripples.length < MAX_RIPPLE) {
+      ripples.push({ x: x, y: y, r: 4, maxR: 110 * power, hue: hueClock, life: 0, ttl: 0.9, squash: 1 });
+    }
+    flashes.push({ x: x, y: y, hue: hueClock, life: 0, ttl: 0.25, r: 50 * power });
+    if (!quiet) audio.burst();
+  }
+
+  function addPuddleStreak(x, y, hue) {
+    puddleStreaks.push({ x: x, y: y, hue: hue, life: 0, ttl: 2.6, w: 24 + Math.random() * 50 });
+    if (puddleStreaks.length > 110) puddleStreaks.shift();
+  }
+
+  resize();
+
+  // ---------- Pointer / Umbrella ----------
+  const umbrella = { x: 0, y: 0, tx: 0, ty: 0, r: 80, vx: 0, tilt: 0, held: false, bob: 0, touched: false, finger: null };
+  function lowestCanopy() { return feetY() - 142 * S; } // so it never squashes the pup
+  function placeUmbrella() {
+    umbrella.r = 76 * S;
+    umbrella.x = umbrella.tx = clamp(W * 0.24, umbrella.r * 0.8, W);
+    umbrella.y = umbrella.ty = groundY * 0.42;
+  }
+  function aim(e) {
+    const lift = e.pointerType === "mouse" ? 0 : TUNE.touchLift * S;
+    umbrella.finger = e.pointerType === "mouse" ? null : { x: e.clientX, y: e.clientY };
+    umbrella.tx = clamp(e.clientX, 0, W);
+    umbrella.ty = clamp(e.clientY - lift, umbrella.r + 4, lowestCanopy());
+  }
+  let activeId = null;
+  canvas.addEventListener("pointermove", e => {
+    if (e.pointerType !== "mouse" && e.pointerId !== activeId) return;
+    umbrella.held = true;
+    aim(e);
+  });
+  canvas.addEventListener("pointerdown", e => {
+    audio.resume();
+    if (activeId !== null && e.pointerId !== activeId) return; // a second finger doesn't steal it
+    activeId = e.pointerId;
+    if (canvas.setPointerCapture) { try { canvas.setPointerCapture(e.pointerId); } catch (err) {} }
+    umbrella.held = umbrella.touched = true;
+    if (game.asleep) newNight();
+    aim(e);
+    // The original's color burst, from the umbrella itself so it clears the pup
+    colorBurst(umbrella.tx, umbrella.ty - umbrella.r * 0.4, 1);
+    pup.perk = 1;
+  });
+  function release(e) {
+    if (e.pointerId !== activeId) return;
+    activeId = null;
+    umbrella.finger = null;
+    audio.resume(); // iPhones unlock sound when the finger lifts
+    if (e.pointerType !== "mouse") umbrella.held = false; // it stays in the air where you left it
+  }
+  canvas.addEventListener("pointerup", release);
+  canvas.addEventListener("pointercancel", release);
+  document.addEventListener("touchend", () => audio.resume(), { passive: true });
+  document.addEventListener("touchmove", e => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+
+  const soundBtn = document.getElementById("soundBtn");
+  soundBtn.addEventListener("click", () => {
+    const on = !audio.isEnabled();
+    audio.setEnabled(on);
+    soundBtn.setAttribute("aria-pressed", String(on));
+  });
+  const hintEl = document.getElementById("hint"), titleEl = document.getElementById("title");
+  function hint(text) {
+    if (text) hintEl.textContent = text;
+    hintEl.classList.toggle("gone", !text);
+  }
+
+  // ---------- The pup ----------
+  // Fur, shaded fur, patch, scarf. A new coat comes with each new night.
+  const COATS = [
+    { fur: [250, 236, 212], shade: [206, 180, 152], patch: [204, 134, 72], scarf: [255, 196, 64] },
+    { fur: [226, 158, 84], shade: [168, 104, 54], patch: [252, 226, 184], scarf: [94, 200, 255] },
+    { fur: [246, 246, 250], shade: [186, 190, 210], patch: [70, 66, 88], scarf: [255, 112, 112] },
+    { fur: [150, 104, 78], shade: [104, 68, 54], patch: [232, 192, 146], scarf: [130, 226, 140] },
+    { fur: [206, 212, 226], shade: [146, 154, 178], patch: [118, 128, 160], scarf: [200, 150, 255] },
+  ];
+  // Everything a pup knows about itself. The hero stays all night; a little one
+  // turns up halfway. `pup`, `P` and `S` always mean the pup being worked on,
+  // and `as(p, fn)` switches them over for the length of one call.
+  function makePup(z) {
+    return {
+      z: z, coat: 0, P: {}, pc: null, pg: null,
+      x: 0, face: 1, state: "away", t: 0,
+      wet: 0.8, mood: 0.15, fluff: 0, poof: 0, perk: 0, trust: 0, done: false,
+      stains: [], sinceHit: 0, cover: 0, shaken: false,
+      sit: 0, lie: 0, walk: 0, pause: 0, stepN: 0, phase: 0, air: 0, squash: 0, shake: 0, headTilt: 0,
+      ear: [0, 0], earV: [0, 0], gazeX: 0, gazeY: 0, blink: 0, nextBlink: 2, nextWhimper: 5,
+      target: 0, speed: 0, from: 0, land: 0, side: 1, joined: false, moving: false, rest: 1, wag: 0,
+      hx: 0, hy: 0, bx: 0, by: 0, // world centers of head and body, for the rain to hit
+    };
+  }
+  const hero = makePup(1);
+  let pup = hero, P = hero.P;
+  function as(p, fn, arg) {
+    const pup0 = pup, P0 = P, S0 = S;
+    pup = p; P = p.P; S = BS * p.z;
+    const out = fn(arg);
+    pup = pup0; P = P0; S = S0;
+    return out;
+  }
+  function everyPup(fn) { if (game.friend) as(game.friend, fn); as(hero, fn); }
+
+  const game = { round: 0, lit: 0, bands: [0, 0, 0, 0, 0, 0], clear: 0, coat: 0, asleep: false, puddle: null, rainK: 1, time: 0, finaleStep: 0,
+    friend: null, wide: 0, thundered: false, flash: 0 };
+  function feetY() { return groundY + 26 * S; }
+
+  function soak(amount) {
+    pup.wet = Math.min(pup.done ? 0.1 : 1, pup.wet + amount); // once dry, a stray drop can't undo it
+    pup.sinceHit = 0;
+  }
+  function stain(part, x, y, hue, size) {
+    pup.stains.push({ part: part, x: x, y: y, hue: hue, r: size, a: 1 });
+    if (pup.stains.length > 34) pup.stains.shift();
+  }
+  function paintAll() { // drenched in every color at once
+    for (let i = 0; i < 26; i++) {
+      const a = Math.random() * 6.283, q = Math.sqrt(Math.random());
+      stain(i % 2 ? "head" : "body", Math.cos(a) * q * 28, Math.sin(a) * q * 24, nextHue() * 1 + i * 13, rnd(9, 16));
+    }
+  }
+  function go(state) { pup.state = state; pup.t = 0; }
+
+  // Tapping after the ending: the rested pup trots off home, the rain builds
+  // again, and the opening repeats with a new pup.
+  function newNight() {
+    game.round = game.lit = 0; game.asleep = false; game.finaleStep = 0; game.thundered = false;
+    hero.face = hero.x > W / 2 ? 1 : -1;
+    if (game.friend) hero.face = game.friend.face = game.friend.side; // home together
+    everyPup(() => go("leave"));
+    hint("");
+  }
+  function offscreen(side) { return side > 0 ? W + 84 * S : -84 * S; }
+  function walkOn() {
+    const side = umbrella.tx > W / 2 ? -1 : 1; // from the far side, so it walks toward the umbrella
+    Object.assign(pup, { x: offscreen(side), face: -side, target: W * 0.5, wet: 0.8, mood: 0.15, fluff: 0.3, trust: 0, done: false, poof: 0,
+      shaken: false, sit: 0, lie: 0, walk: 0.7, pause: 0, cover: 0, sinceHit: 0 });
+    pup.speed = Math.max(46 * S, Math.abs(pup.target - pup.x) / 6.5);
+    pup.stains.length = 0;
+    paintAll();
+    pup.stains.splice(0, 16); // already soggy; the rain does the rest on the way in
+    go("enter");
+  }
+
+  // What pulls him back out into the rain, a different thing each time
+  const LURES = [null, "puddle", "frog", "friend", "puddle", "frog"];
+  function pickLure() {
+    const kind = LURES[game.round], duo = !!game.friend;
+    if (kind === "friend") { friendArrives(); return; }
+    const m = (duo ? 118 : 72) * S, far = Math.min(W * 0.62, 420);
+    let x = hero.x + (hero.x > W / 2 ? -1 : 1) * rnd(far * 0.55, far);
+    x = clamp(x, Math.min(m, W * 0.4), Math.max(W - m, W * 0.6));
+    if (Math.abs(x - hero.x) < 60 * S) x = hero.x > W / 2 ? 72 * S : W - 72 * S;
+    game.puddle = { kind: kind, x: x, a: 0, fx: x, from: x, ht: 1, hops: 0, esc: -1, dir: 1 };
+    if (kind === "frog") audio.ribbit();
+  }
+  function friendArrives() {
+    const f = game.friend = makePup(0.68), side = hero.x > W / 2 ? -1 : 1;
+    f.coat = (game.coat + 2) % COATS.length;
+    f.side = side; f.x = offscreen(side); f.face = -side;
+    f.target = side > 0 ? W - 48 * BS : 48 * BS;
+    f.wet = 1; f.mood = 0; f.trust = 0.35; f.walk = 0.7;
+    as(f, () => { paintAll(); go("come"); pose(); });
+    game.puddle = { kind: "friend", x: f.target - side * 82 * BS, a: 0 };
+  }
+  function frogHop(p) { // it bounces out of reach twice, over his head if it has to
+    const q = game.puddle, m = 50 * S;
+    let to = q.x + p.face * 96 * S;
+    if (to < m || to > W - m) to = clamp(p.x - p.face * 120 * S, m, W - m);
+    q.from = q.fx; q.x = to; q.ht = 0; q.hops++;
+    audio.note(to, "umbrella");
+  }
+  function updateLure(dt) {
+    const q = game.puddle;
+    if (!q) return;
+    if (hero.state !== "splashed") q.a = Math.min(1, q.a + dt * 2);
+    if (q.kind !== "frog") return;
+    if (q.ht < 1) {
+      q.ht = Math.min(1, q.ht + dt / 0.5);
+      q.fx = mix(q.from, q.x, q.ht);
+      if (q.ht === 1) ripples.push({ x: q.x, y: feetY() + 3, r: 2, maxR: 26 * S, hue: 140, life: 0, ttl: 0.7, squash: 0.32 });
+    }
+    if (q.esc >= 0 && q.esc < 1) {
+      q.esc = Math.min(1, q.esc + dt / 0.75);
+      if (q.esc === 1) { const e = frogExit(1); spawnSplash(e[0], e[1], 140, 1, 0, e[1] + 3); audio.note(e[0], "rain"); }
+    }
+  }
+  function frogExit(k) { // the last leap goes toward you, into the deep water
+    const q = game.puddle, y0 = feetY(), y1 = groundY + (H - groundY) * 0.74;
+    return [q.fx + q.dir * 74 * S * k, mix(y0, y1, k) - Math.sin(k * Math.PI) * 92 * S];
+  }
+
+  function splashDown(x) {
+    const y = feetY();
+    for (let i = 0; i < 12; i++) spawnSplash(x + rnd(-34, 34) * S, y, nextHue() + i * 30, 1.15 * pup.z, rnd(-0.6, 0.6), y + 8);
+    for (let i = 0; i < 4; i++) ripples.push({ x: x, y: y, r: 6 + i * 8, maxR: (90 + i * 34) * pup.z, hue: i * 80, life: 0, ttl: 0.9 + i * 0.2, squash: 0.32 });
+    colorBurst(x, y - 20 * S, 0.9 * pup.z, true);
+    audio.run(pup === hero ? [3, 5, 7, 9, 11, 13] : [8, 10, 12, 14], 0.045, 0.09, 0.7);
+  }
+  const hearts = [];
+  function heart(x, y) { hearts.push({ x: x, y: y, hue: nextHue() * 3 % 360, life: 0 }); }
+
+  // ---------- Trust ----------
+  // Each time you dry him he believes in you a little more. He perks up sooner,
+  // loses less heart when he is soaked, and starts coming to the umbrella.
+  function goal(p) {
+    const u = umbrella, f = game.friend, two = f && f.joined;
+    if (!u.touched) return null;
+    let x;
+    if (p === hero) {
+      if (p.trust < 0.15) return null;
+      x = u.x - (two ? f.side * 31 * BS : 0);
+      // with company, anywhere over the pair is good enough: no shuffling about
+      if (two && (u.x - p.x) * f.side > -34 * BS && (u.x - p.x) * f.side < 84 * BS) x = p.x;
+      if (p.trust < 0.35 && Math.abs(x - p.x) > 185 * BS) return null; // at first, only a few steps
+      x = clamp(x, 62 * BS, W - 62 * BS);
+    } else {
+      // the little one stays beside him, on whichever side has room
+      const lo = 44 * BS, hi = W - 44 * BS;
+      if (hero.x + p.side * 78 * BS > hi || hero.x + p.side * 78 * BS < lo) p.side *= -1;
+      // it snuggles in closer when that is where the shelter is
+      const gap = clamp((u.x - hero.x) * p.side + 50 * BS, 63 * BS, 82 * BS);
+      x = clamp(hero.x + p.side * gap, lo, hi);
+    }
+    // never settle under a finger that is resting at pup height
+    const g = u.finger, clear = (p === hero ? 58 : 46) * BS;
+    if (g && g.y > feetY() - 130 * BS && g.y < feetY() + 16 * BS && Math.abs(x - g.x) < clear) {
+      let side = two ? (p === hero ? -f.side : f.side) : (p.x < g.x ? -1 : 1);
+      if (g.x + side * clear < 40 * BS || g.x + side * clear > W - 40 * BS) side *= -1;
+      x = g.x + side * clear;
+    }
+    return x;
+  }
+  function walkTo(p, x, speed, dt) { // true while still on the way
+    const d = x - p.x;
+    if (Math.abs(d) < 3 * BS) return false;
+    p.face = d > 0 ? 1 : -1;
+    p.x += p.face * Math.min(Math.abs(d), speed * dt);
+    return true;
+  }
+
+  const GLAD = { joy: 1, notice: 1, trot: 1, pounce: 1, meet: 1, finale: 1, leave: 1 };
+
+  function updatePup(dt) {
+    const p = pup, f = game.friend, two = f && f.joined, t = (p.t += dt), x0 = p.x;
+    p.sinceHit += dt;
+
+    // Is anything landing on it, and is the umbrella near enough to feel safe?
+    const dx = umbrella.x - p.x, over = Math.abs(dx) < umbrella.r * 1.05 && umbrella.y < p.hy;
+    const covered = over && p.sinceHit > (two ? 0.14 : 0.3);
+    p.cover = approach(p.cover, covered ? 1 : 0, covered ? 3 : 5, dt);
+
+    const dryable = p.state === "sit" || p.state === "shake" || p.state === "hide";
+    if (dryable && covered) {
+      const warm = two && p !== hero && hero.done ? 1.6 : 1; // a dry friend is good to lean on
+      p.wet = Math.max(0, p.wet - TUNE.dryByRound[Math.min(game.round, 5)] * warm * dt);
+    }
+    if (covered && Math.random() < p.wet * dt * 5) drip();
+    for (let i = p.stains.length - 1; i >= 0; i--) {
+      const s = p.stains[i];
+      s.a = Math.min(s.a, 0.25 + p.wet * 1.4) - dt * (p.wet < 0.15 ? 0.7 : 0.02);
+      if (s.a <= 0) p.stains.splice(i, 1);
+    }
+
+    // Mood follows how wet it is. Trust softens the wet and makes cover count for more.
+    let want = clamp(1.02 - p.wet * (1.25 - 0.6 * p.trust) + p.cover * (0.12 + 0.38 * p.trust), 0, 1);
+    if (GLAD[p.state]) want = 1;
+    if (p.state === "splashed") want = t < 0.9 ? 1 : 0.1 + 0.6 * p.trust;
+    if (p.state === "startle") want = 0.1;
+    if (p.state === "hide") want = 0.12 + 0.6 * p.cover * clamp((t - 0.8) / 1.4, 0, 1);
+    p.mood = approach(p.mood, want, want > p.mood ? 1.6 : 2.4, dt);
+    p.fluff = approach(p.fluff, 1 - p.wet, 4, dt);
+    p.poof = Math.max(0, p.poof - dt * 0.75);
+    p.perk = Math.max(0, p.perk - dt * 1.3);
+
+    let sit = 1, lie = 0, walk = 0, tilt = 0;
+    p.shake = 0;
+
+    if (p.state === "away") {
+      if (t > TUNE.rainAlone) walkOn();
+    } else if (p.state === "leave") {
+      sit = 0;
+      if (t > 0.9) {
+        walk = 1;
+        p.x += p.face * 128 * BS * dt;
+        if (p === hero && (p.x < offscreen(-1) || p.x > offscreen(1))) {
+          game.coat = hero.coat = (game.coat + 1) % COATS.length;
+          game.friend = null;
+          go("away");
+        }
+      }
+    } else if (p.state === "enter") {
+      // A slow, soggy trudge. Partway in it stops and looks up at all that rain.
+      sit = 0;
+      const left = Math.abs(p.target - p.x), half = left < Math.min(W * 0.3, 190 * S);
+      if (half && p.pause < 1.5) { p.pause += dt; tilt = -0.1 * Math.sin(clamp(p.pause / 1.5, 0, 1) * Math.PI); }
+      else { walk = 0.72; p.x += p.face * p.speed * dt; }
+      if (!game.taught && p.x > 30 * S && p.x < W - 30 * S) hint("Hold the umbrella over the pup");
+      if ((p.target - p.x) * p.face <= 0) go("sit");
+    } else if (p.state === "come") { // the little one, not sure about any of this
+      sit = 0; walk = 0.72;
+      if (!walkTo(p, p.target, 50 * BS, dt)) { p.face = -p.side; go("wait"); }
+    } else if (p.state === "wait") {
+      tilt = 0.08 * Math.sin(t * 2);
+    } else if (p.state === "meet") {
+      // Nose to nose, and then he brings it back to you
+      sit = 0; p.face = f.side;
+      if (f.state === "wait") {
+        p.pause += dt;
+        tilt = 0.2 * Math.sin(p.pause * 5);
+        f.perk = Math.max(f.perk, 0.5);
+        if (p.pause > 1.5) {
+          f.joined = true;
+          heart((p.x + f.x) / 2, p.hy - 20 * S);
+          audio.run([4, 7, 9, 12], 0.1, 0.09, 1);
+          p.shaken = p.done = false; p.pause = 0;
+          as(f, () => go("sit"));
+          game.puddle = null; go("sit");
+        }
+      }
+    } else if (p.state === "sit") {
+      const x = p.done && !two ? null : goal(p);
+      if (x !== null) {
+        const far = Math.abs(x - p.x);
+        if (!p.moving && far > (p === hero ? 34 : 9) * BS) p.moving = true;
+        if (p.moving) {
+          const sp = (p === hero ? mix(46, 128, p.trust) : 124) * BS * clamp(far / (26 * BS), 0.4, 1);
+          p.moving = walkTo(p, x, sp, dt);
+          walk = sp > 80 * BS ? 0.95 : 0.7;
+        }
+      } else p.moving = false;
+      p.rest = p.moving ? 0 : p.rest + dt;
+      sit = p.rest > 0.45 ? 1 : 0;
+      if (!p.moving) {
+        walk = 0;
+        if (two && p.rest > 0.45) p.face = p === hero ? f.side : -p.side; // they face each other
+        else if (p.cover < 0.5 && Math.abs(dx) > 14) p.face = dx > 0 ? 1 : -1;
+      }
+      tilt = p.cover * (1 - p.wet) * 0.16 * Math.sin(game.time * 0.9 + p.z * 9) + p.perk * 0.12;
+
+      // Thunder rolls far away, in the third round and the last
+      if (p === hero && !game.thundered && (game.round === 2 || game.round === 5) && t > 1.8) {
+        game.thundered = true; game.flash = 1;
+        audio.thunder();
+        if (!two) go("startle");
+        else { p.perk = 1; as(f, () => go("startle")); } // this time he is the brave one
+      }
+
+      if (p.state !== "sit") { /* startled */ }
+      else if (!p.shaken && !p.moving && p.wet < TUNE.shakeAt && covered) { p.shaken = true; go("shake"); }
+      else if (p.wet <= 0 && !p.done) { p.done = true; p.poof = 0.55; p.stains.length = 0; }
+      if (p === hero && p.state === "sit" && p.done && (!two || (f.done && f.state === "sit"))) cheer();
+      p.nextWhimper -= dt;
+      if (p.nextWhimper < 0) { if (p.mood < 0.3) audio.whimper(p.x); p.nextWhimper = rnd(6, 11); }
+    } else if (p.state === "startle") {
+      // A little jump, then straight to the safest place it knows
+      sit = 0;
+      const safe = p === hero ? clamp(umbrella.x, 62 * BS, W - 62 * BS) : clamp(hero.x + p.side * 56 * BS, 44 * BS, W - 44 * BS);
+      if (t < 0.45) { p.air = Math.sin(clamp(t / 0.4, 0, 1) * Math.PI) * 13 * S; p.perk = 1; }
+      else {
+        const go2 = walkTo(p, safe, 215 * BS, dt);
+        walk = go2 ? 1.2 : 0;
+        if (!go2) go("hide");
+      }
+    } else if (p.state === "hide") {
+      sit = 0; lie = t < 2.3 ? 0.8 : 0;
+      if (p !== hero) p.face = -p.side;
+      if (t > 2.6) {
+        p.trust = Math.min(1, p.trust + 0.1);
+        if (p.cover > 0.4 || p !== hero) { heart(p.x, p.hy - 24 * S); audio.run([7, 9, 12], 0.1, 0.07, 0.9); }
+        go("sit"); p.rest = 0;
+      }
+    } else if (p.state === "shake") {
+      sit = 0.0;
+      if (t > 0.35) {
+        const k = Math.min(1, (t - 0.35) / 0.2) * clamp((1.55 - t) / 0.3, 0, 1);
+        p.shake = k * (reducedMotion ? 0.35 : 1);
+        if (Math.random() < dt * 85 * k) flick();
+        p.wet = Math.max(0.02, p.wet - dt * 0.2 * k);
+        for (const s of p.stains) s.a -= dt * 0.55 * k;
+      }
+      if (t > 1.6) { go("sit"); p.rest = 0; }
+    } else if (p.state === "joy") {
+      // Dry, enormous and delighted: two hops
+      sit = 0.0;
+      if (t > 0) {
+        const h = t % 0.55, hop = t < 1.65 ? Math.sin(clamp(h / 0.42, 0, 1) * Math.PI) : 0;
+        p.air = hop * 17 * S;
+        p.squash = hop > 0 ? -0.05 * hop : 0.12 * (t < 1.65 ? 1 : 0);
+      }
+      if (p === hero && t > 2.5) nextRound();
+    } else if (p.state === "notice") {
+      sit = 0; tilt = 0.24 * Math.sin(clamp(t / 0.9, 0, 1) * Math.PI);
+      if (t > 1.0) go("trot");
+    } else if (p.state === "trot") {
+      sit = 0;
+      const q = game.puddle;
+      if (p !== hero) { // the little one runs after him, and jumps in second
+        if (hero.state === "splashed" && hero.t > 0.12) {
+          go("pounce"); p.from = p.x;
+          p.side = hero.x + 70 * BS * p.side > W - 44 * BS || hero.x + 70 * BS * p.side < 44 * BS ? -p.side : p.side;
+          p.land = clamp(hero.x + p.side * 70 * BS, 44 * BS, W - 44 * BS);
+          p.face = p.land > p.x ? 1 : -1;
+        } else walk = walkTo(p, clamp(hero.x - hero.face * 88 * BS, 44 * BS, W - 44 * BS), 150 * BS, dt) ? 1 : 0;
+      } else if (q.kind === "friend") {
+        walk = 1;
+        if (!walkTo(p, q.x, 100 * BS, dt)) { p.pause = 0; go("meet"); }
+      } else {
+        const d = q.x - p.x, frog = q.kind === "frog", ready = !frog || (q.hops >= 2 && q.ht >= 1);
+        if (Math.abs(d) > 4 * S) p.face = d > 0 ? 1 : -1;
+        if (frog && q.hops < 2 && q.ht >= 1 && Math.abs(d) < 84 * S) frogHop(p);
+        if (Math.abs(d) < 62 * S && ready) {
+          go("pounce"); p.from = p.x; p.land = q.x;
+          if (frog) { q.esc = 0; q.dir = q.x > W / 2 ? -1 : 1; }
+        } else if (Math.abs(d) > 30 * S) { walk = 1; p.x += p.face * 118 * S * dt; }
+      }
+    } else if (p.state === "pounce") {
+      sit = 0;
+      if (t < 0.32) p.squash = 0.2 * ease(t / 0.32);
+      else {
+        const k = clamp((t - 0.32) / 0.55, 0, 1);
+        p.squash = -0.08;
+        p.x = mix(p.from, p.land, k);
+        p.air = Math.sin(k * Math.PI) * 62 * S;
+        if (k >= 1) {
+          p.air = 0; p.squash = 0.25;
+          splashDown(p.x);
+          p.wet = 1; p.sinceHit = 0; p.shaken = p.done = false; p.fluff = 0.1;
+          paintAll();
+          go("splashed");
+        }
+      }
+    } else if (p.state === "splashed") {
+      // Best splash ever. Then it notices that it is wet again, and minds a
+      // little less each time.
+      sit = t < 1.2 || p.trust > 0.5 ? 0 : 1;
+      p.squash = approach(p.squash, 0, 7, dt);
+      if (p === hero) game.puddle.a = Math.max(0, game.puddle.a - dt * 0.9);
+      if (t > 1.9) { if (p === hero) game.puddle = null; go("sit"); p.rest = sit; }
+    } else if (p.state === "finale") {
+      sit = 0;
+      const step = game.finaleStep;
+      if (p !== hero) {
+        if (step < 4) walk = walkTo(p, clamp(hero.x - hero.face * 74 * BS, 44 * BS, W - 44 * BS), 285 * BS, dt) ? 1.3 : 0;
+        else {
+          const bed = hero.x + p.side * 94 * BS;
+          if (walkTo(p, bed, 80 * BS, dt)) { walk = 0.8; p.t = Math.min(p.t, 1.6); }
+          else { p.face = -p.side; sit = t < 3 ? 1 : 0; lie = t < 3 ? 0 : 1; }
+        }
+      } else if (step < 3) { // zoomies
+        walk = 1.35;
+        p.face = p.target > p.x ? 1 : -1;
+        p.x += p.face * 270 * S * dt;
+        if ((p.target - p.x) * p.face <= 0) {
+          colorBurst(p.x, p.hy, 0.8, true);
+          audio.run([5 + step * 2, 8 + step * 2], 0.08, 0.09, 0.8);
+          game.finaleStep++;
+          p.target = [0, 60 * S, W - 60 * S, W / 2 - (f ? f.side * 36 * S : 0)][game.finaleStep];
+        }
+      } else if (step === 3) {
+        walk = 0.9;
+        if (!walkTo(p, p.target, 100 * S, dt)) {
+          game.finaleStep = 4; go("finale");
+          if (f) { p.face = f.side; as(f, () => go("finale")); }
+        }
+      } else {
+        sit = t < 2.6 ? 1 : 0; lie = t < 2.6 ? 0 : 1;
+        if (t > 5.6 && !game.asleep) { game.asleep = true; hint("Tap for another rainy night"); }
+      }
+    }
+
+    if (p.state !== "joy" && p.state !== "pounce" && p.state !== "startle") p.air = approach(p.air, 0, 12, dt);
+    if (p.state !== "joy" && p.state !== "pounce" && p.state !== "splashed") p.squash = approach(p.squash, 0, 9, dt);
+    p.sit = approach(p.sit, sit, 9, dt);
+    p.lie = approach(p.lie, lie, 3.2, dt);
+    p.walk = approach(p.walk, walk, 10, dt);
+    p.headTilt = approach(p.headTilt, tilt, 7, dt);
+    // legs keep pace with the ground, so the feet don't slide
+    const moved = Math.abs(p.x - x0) / dt / S;
+    p.phase += dt * (walk ? clamp(moved * 0.121 / walk, 4, 24) : 0);
+    const stepN = Math.floor(p.phase / Math.PI);
+    if (stepN !== p.stepN) { p.stepN = stepN; if (p.walk > 0.3 && !p.air) footfall(stepN % 2); }
+    p.wag += dt * mix(4, 25, p.mood);
+
+    // Ears are little pendulums: mood lifts them, wind and movement throw them
+    const lift = mix(-0.02, 0.62, p.mood) + p.perk * 0.35 + (p.state === "notice" ? 0.45 : 0) - p.lie * 0.4;
+    for (let i = 0; i < 2; i++) {
+      const side = i ? 1 : -1;
+      const blow = (wind.v / TUNE.windMax) * side * p.face * 0.42;
+      const goal = lift + blow + p.shake * Math.sin(game.time * 52 + i * 2.6) * 1.5 + p.air / S * 0.012 + Math.sin(p.phase) * p.walk * 0.12;
+      p.earV[i] += (goal - p.ear[i]) * 190 * dt - p.earV[i] * 13 * dt;
+      p.ear[i] = clamp(p.ear[i] + p.earV[i] * dt, -0.35, 2.2);
+    }
+
+    // Eyes: it watches the umbrella until it feels safe, then looks at you
+    let gx = 0, gy = 0;
+    if (p.state === "notice" || p.state === "trot" || p.state === "meet" || p.state === "wait") { gx = 1; gy = p === hero ? 0.35 : -0.2; }
+    else if (two && f.state !== "sit" && f.state !== "shake" && p === hero && p.state === "sit") { gx = 1; gy = 0.6; } // keeping an eye on it
+    else if (p.mood < 0.8) {
+      const ux = (umbrella.x - p.hx) * p.face, uy = umbrella.y - p.hy, d = Math.hypot(ux, uy) || 1;
+      gx = ux / d; gy = uy / d;
+    }
+    p.gazeX = approach(p.gazeX, gx, 6, dt); p.gazeY = approach(p.gazeY, gy, 6, dt);
+    p.nextBlink -= dt;
+    if (p.nextBlink < 0) { p.blink = 1; p.nextBlink = rnd(2, 5); }
+    p.blink = Math.max(0, p.blink - dt * 7);
+
+    pose();
+  }
+
+  function cheer() { // everyone is dry: a color goes up
+    const n = game.round;
+    game.lit = n + 1;
+    colorBurst(hero.x, hero.hy, 0.7, true);
+    heart(hero.x + 6 * S, hero.hy - 34 * S);
+    audio.run([n, n + 2, n + 4, n + 7, n + 9], 0.09, 0.1, 1.1);
+    everyPup(() => { go("joy"); pup.poof = 1; pup.fluff = 1; pup.stains.length = 0; pup.moving = false; if (pup !== hero) pup.t = -0.16; });
+  }
+  function nextRound() {
+    game.round++;
+    game.thundered = false;
+    hero.trust = Math.max(hero.trust, Math.min(1, game.round * 0.2));
+    if (game.friend) game.friend.trust = Math.min(1, game.friend.trust + 0.25);
+    everyPup(() => { pup.air = 0; });
+    if (game.round >= 6) {
+      game.finaleStep = 0; hero.target = W - 60 * S;
+      everyPup(() => go("finale"));
+      audio.run([0, 2, 4, 5, 7, 9, 10, 12, 14], 0.1, 0.1, 1.4);
+      return;
+    }
+    everyPup(() => go("notice"));
+    pickLure();
+    if (game.friend && game.friend.joined) game.friend.t = -0.2;
+    hero.face = game.puddle.x > hero.x ? 1 : -1;
+    if (game.puddle.kind !== "frog") audio.run([9, 11], 0.12, 0.07, 0.6);
+  }
+
+  function footfall(odd) { // each step leaves a small ring on the water
+    for (const l of odd ? [P.fn, P.hf] : [P.ff, P.hn]) {
+      const x = pup.x + (l.fx + 6) * S * pup.face, y = feetY() + (odd ? 1 : -2);
+      if (ripples.length < MAX_RIPPLE) ripples.push({ x: x, y: y, r: 2, maxR: 22 * S, hue: 205, life: 0, ttl: 0.75, squash: 0.32 });
+    }
+  }
+  function drip() {
+    const a = rnd(-26, 26) * S;
+    splashes.push({ x: pup.x + a, y: feetY() - rnd(10, 40) * S, vx: 0, vy: 40, r: 1.6, hue: nextHue() * 1, life: 0, ttl: 0.7, floor: feetY() });
+  }
+  function flick() {
+    const s = pup.stains[(Math.random() * pup.stains.length) | 0];
+    const ang = -Math.PI / 2 + rnd(-1.5, 1.5), spd = rnd(160, 420) * S;
+    splashes.push({
+      x: pup.x + rnd(-20, 20) * S, y: mix(pup.hy, pup.by, Math.random()),
+      vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, r: rnd(1.4, 3.4),
+      hue: s ? s.hue : nextHue(), life: 0, ttl: rnd(0.6, 1.1), floor: feetY() + rnd(-6, 40),
+    });
+    if (Math.random() < 0.3) audio.note(rnd(0, W), "umbrella");
+  }
+
+  // Three poses (standing, sitting, lying), blended by weight
+  function pose() {
+    const p = pup, si = p.sit, li = p.lie, st = Math.max(0, 1 - si - li);
+    const b3 = (a, b, c) => a * st + b * si + c * li;
+    const sad = (1 - p.mood) * (1 - li), breath = Math.sin(game.time * (li > 0.5 ? 1.7 : 2.6));
+    const shiver = sad * p.wet * (1 - p.cover * 0.7) * (reducedMotion ? 0 : 1) * Math.sin(game.time * 58) * 0.9;
+    P.bob = Math.abs(Math.sin(p.phase)) * p.walk * 3;
+    P.bx = b3(-7, -7, -6) + shiver; P.by = b3(-41, -35, -19) - P.bob;
+    P.brx = b3(34, 26, 37); P.bry = b3(20, 31, 17) + breath * 0.6; P.brot = b3(-0.04, 0.24, 0);
+    P.hx = b3(25, 9, 27) + sad * 2 + shiver * 1.3;
+    P.hy = b3(-73, -84, -30) + sad * 9 - P.bob * 1.4 + breath * 0.5;
+    P.cx = b3(16, 9, 18); P.cy = b3(-47, -50, -20) + sad * 3 - P.bob;
+    P.tx = b3(-37, -27, -40); P.ty = b3(-49, -14, -15) - P.bob;
+    P.hr = b3(12, 20, 17);
+    const step = (o, a) => [Math.sin(p.phase + o) * 13 * p.walk, -Math.max(0, Math.cos(p.phase + o)) * 9 * p.walk];
+    const leg = (hip, foot, o) => { const s = step(o); return { x: hip[0], y: hip[1] - P.bob, fx: foot[0] + s[0], fy: foot[1] + s[1] }; };
+    const v = (a, b, c) => [b3(a[0], b[0], c[0]), b3(a[1], b[1], c[1])];
+    P.ff = leg(v([20, -34], [16, -34], [20, -12]), v([22, -3], [19, -3], [50, -3]), 0);
+    P.fn = leg(v([10, -34], [6, -34], [14, -10]), v([11, -3], [6, -2], [42, -2]), Math.PI);
+    P.hf = leg(v([-20, -32], [-10, -18], [-18, -10]), v([-19, -3], [6, -4], [-6, -4]), Math.PI);
+    P.hn = leg(v([-28, -32], [-17, -18], [-24, -14]), v([-30, -2], [-6, -2], [-10, -2]), 0);
+    // world positions for the rain
+    p.hx = p.x + P.hx * S * p.face; p.hy = feetY() + P.hy * S - p.air;
+    p.bx = p.x + P.bx * S * p.face; p.by = feetY() + P.by * S - p.air;
+  }
+
+  // A drop that reaches the pup leaves its color in the fur
+  function hitsPup(d) {
+    const p = pup;
+    if (p.state === "finale" || p.state === "joy" || p.state === "away" || p.state === "leave" || p.state === "meet" || p.x < 0 || p.x > W) return false;
+    let lx = (d.x - p.hx) / S, ly = (d.y - p.hy) / S;
+    if (lx * lx / 900 + ly * ly / 700 < 1 && ly < 6) { wetFrom(d, "head", lx * p.face, ly); return true; }
+    lx = (d.x - p.bx) / S; ly = (d.y - p.by) / S;
+    const rx = P.brx, ry = P.bry;
+    if (lx * lx / (rx * rx) + ly * ly / (ry * ry) < 1 && ly < 8) { wetFrom(d, "body", lx * p.face, ly); return true; }
+    return false;
+  }
+  function wetFrom(d, part, lx, ly) {
+    stain(part, lx, ly + 3, d.hue, rnd(7, 12));
+    soak(TUNE.hitWet);
+    spawnSplash(d.x, d.y, d.hue, 0.42, 0);
+    audio.note(d.x, "pup");
+  }
+
+  // ---------- Update ----------
+  let last = 0, spawnAcc = 0;
+
+  function updateWind(dt) {
+    wind.t += dt;
+    const calm = pup.state === "finale" ? 0 : 1;
+    const strength = TUNE.windByRound[Math.min(game.round, 5)] * calm;
+    // slow swings plus the odd gust
+    wind.nextGust -= dt;
+    if (wind.nextGust < 0) {
+      wind.nextGust = rnd(7, 13); wind.gust = 1;
+      wind.gustDir = Math.random() < 0.5 ? -1 : 1;
+    }
+    wind.gust = Math.max(0, wind.gust - dt / 2.6);
+    const slow = 0.62 * Math.sin(wind.t * 0.29 + wind.a) + 0.38 * Math.sin(wind.t * 0.61 + wind.b);
+    const target = clamp(slow * 0.85 + Math.sin(wind.gust * Math.PI) * 0.6 * wind.gustDir, -1, 1) * strength * TUNE.windMax;
+    wind.v = approach(wind.v, target, 1.1, dt);
+    audio.wind(Math.abs(wind.v) / TUNE.windMax);
+  }
+
+  function update(dt) {
+    game.time += dt;
+    updateWind(dt);
+
+    // umbrella: quick to follow a hand, and it floats when let go
+    const u = umbrella, ox = u.x;
+    game.wide = approach(game.wide, game.friend && game.friend.joined ? 1 : 0, 2.2, dt); // room for two
+    u.r = 76 * S * (1 + 0.32 * game.wide);
+    if (!u.held && u.touched) u.tx = clamp(u.tx + wind.v * 0.05 * dt, u.r * 0.5, W - u.r * 0.5);
+    u.ty = Math.min(u.ty, lowestCanopy());
+    u.x = approach(u.x, u.tx, 24, dt); u.y = approach(u.y, u.ty, 24, dt);
+    u.vx = approach(u.vx, (u.x - ox) / Math.max(dt, 0.001), 18, dt);
+    u.bob = approach(u.bob, u.held ? 0 : 1, 3, dt);
+    u.tilt = clamp(u.vx * 0.00018 - (wind.v / TUNE.windMax) * 0.16 + Math.sin(game.time * 1.3) * 0.03 * u.bob, -0.3, 0.3);
+    const uy = u.y + Math.sin(game.time * 1.7) * 3 * u.bob;
+    const cosT = Math.cos(-u.tilt), sinT = Math.sin(-u.tilt);
+
+    // spawn
+    const calmTo = pup.state === "finale" ? (game.finaleStep >= 3 ? 0.13 : 0.4) : 1;
+    game.rainK = approach(game.rainK, calmTo, 0.8, dt);
+    const span = (W + 120 + Math.abs(wind.v) * (groundY / 640)) / 513;
+    const swell = 1 + 0.16 * Math.sin(game.time * 0.23) + 0.18 * Math.abs(wind.v) / TUNE.windMax;
+    spawnAcc += TUNE.rain * span * swell * game.rainK * dt;
+    while (spawnAcc >= 1) { spawnDrop(); spawnAcc -= 1; }
+
+    // drops
+    for (let i = drops.length - 1; i >= 0; i--) {
+      const d = drops[i];
+      d.vx += (wind.v - d.vx) * Math.min(1, 2.2 * dt);
+      d.x += d.vx * dt; d.y += d.vy * dt;
+
+      const dx = d.x - u.x, dy = d.y - uy;
+      const lx = dx * cosT - dy * sinT, ly = dx * sinT + dy * cosT;
+      if (ly < 5 && lx * lx + ly * ly < u.r * u.r) {
+        const t = clamp(dx / u.r, -1, 1), q = u.r / (Math.hypot(dx, Math.min(dy, -1)) || 1);
+        spawnSplash(u.x + dx * q, uy + Math.min(dy, -1) * q, d.hue, 0.8, t * 0.9 + u.vx * 0.0008);
+        audio.note(d.x, "umbrella");
+        drop(drops, i);
+      } else if (d.y > hero.hy - 40 * S && d.y < feetY() && (hitsPup(d) || (game.friend && as(game.friend, hitsPup, d)))) {
+        drop(drops, i);
+      } else if (d.y >= d.land) {
+        spawnSplash(d.x, d.land, d.hue, 1, 0, d.land + 3);
+        addPuddleStreak(d.x, d.land, d.hue);
+        audio.note(d.x, "rain");
+        drop(drops, i);
+      } else if (d.x < -420 || d.x > W + 420) drop(drops, i);
+    }
+
+    for (let i = splashes.length - 1; i >= 0; i--) {
+      const s = splashes[i];
+      s.life += dt; s.vy += 900 * dt;
+      s.x += s.vx * dt; s.y += s.vy * dt;
+      if (s.life >= s.ttl || s.y > s.floor) drop(splashes, i);
+    }
+    for (let i = ripples.length - 1; i >= 0; i--) { ripples[i].life += dt; if (ripples[i].life >= ripples[i].ttl) drop(ripples, i); }
+    for (let i = flashes.length - 1; i >= 0; i--) { flashes[i].life += dt; if (flashes[i].life >= flashes[i].ttl) drop(flashes, i); }
+    for (let i = sparkles.length - 1; i >= 0; i--) {
+      const p = sparkles[i];
+      p.life += dt; p.vy += 500 * dt; p.vx *= (1 - 1.4 * dt);
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      if (p.y >= p.land) { spawnSplash(p.x, p.land, p.hue, 0.6, 0, p.land + 3); drop(sparkles, i); }
+      else if (p.life >= p.ttl) drop(sparkles, i);
+    }
+    for (let i = puddleStreaks.length - 1; i >= 0; i--) { puddleStreaks[i].life += dt; if (puddleStreaks[i].life >= puddleStreaks[i].ttl) drop(puddleStreaks, i); }
+
+    everyPup(() => updatePup(dt));
+    updateLure(dt);
+    game.flash = Math.max(0, game.flash - dt / 2.2);
+    for (let i = hearts.length - 1; i >= 0; i--) { hearts[i].life += dt / 1.9; if (hearts[i].life >= 1) drop(hearts, i); }
+
+    // the rainbow draws itself, one color per happy pup
+    for (let i = 0; i < 6; i++) {
+      const b = game.bands[i];
+      if (i < game.lit) game.bands[i] = Math.min(1, b + dt / 1.9);
+      else game.bands[i] = Math.max(0, b - dt * 0.6);
+    }
+    const fin = pup.state === "finale" ? 1 : 0;
+    game.clear = approach(game.clear, fin, 0.7, dt);
+
+    if (pup.state === "away") {
+      if (umbrella.touched && pup.t > 2.5) hint("");
+    } else if (umbrella.touched && pup.cover > 0.8 && !game.taught && onScreen()) { game.taught = true; hint(""); }
+    if (game.time > 5 && umbrella.touched) titleEl.classList.add("gone");
+  }
+
+  // ---------- Draw: sky, bow, water ----------
+  const stars = [];
+  for (let i = 0; i < 70; i++) stars.push({ x: Math.random(), y: Math.pow(Math.random(), 1.4) * 0.92, r: rnd(0.5, 1.5), p: Math.random() * 6.3 });
+
+  function drawBackground() {
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, "#0a0d1f"); g.addColorStop(0.6, "#0d1230"); g.addColorStop(1, "#101a3e");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+    if (game.flash > 0) { // sheet lightning far off: one slow swell, never a strobe
+      const e = 1 - game.flash, a = (e < 0.2 ? e / 0.2 : Math.pow((1 - e) / 0.8, 1.6)) * (reducedMotion ? 0.1 : 0.24);
+      const fl = ctx.createRadialGradient(W * 0.2, groundY, 0, W * 0.2, groundY, H * 0.8);
+      fl.addColorStop(0, "rgba(176,156,255," + a + ")"); fl.addColorStop(1, "rgba(120,130,235,0)");
+      ctx.fillStyle = fl; ctx.fillRect(0, 0, W, groundY);
+    }
+    const k = game.clear;
+    const mx = W * 0.82, my = H * 0.16, moon = ctx.createRadialGradient(mx, my, 0, mx, my, 180 + 90 * k);
+    moon.addColorStop(0, "rgba(220,230,255," + (0.18 + 0.26 * k) + ")");
+    moon.addColorStop(1, "rgba(220,230,255,0)");
+    ctx.fillStyle = moon;
+    ctx.fillRect(0, 0, W, H);
+    if (k > 0.02) {
+      for (const s of stars) {
+        ctx.fillStyle = "rgba(226,234,255," + k * (0.45 + 0.4 * Math.sin(game.time * 1.6 + s.p)) + ")";
+        ctx.beginPath(); ctx.arc(s.x * W, s.y * groundY, s.r, 0, 6.284); ctx.fill();
+      }
+      ctx.fillStyle = "rgba(238,242,255," + 0.92 * k + ")";
+      ctx.beginPath(); ctx.arc(mx, my, 17 * S, 0, 6.284); ctx.fill();
+    }
+  }
+
+  function drawBow() {
+    const R = Math.min(W * 0.62, H * 0.6), cy = H * 0.135 + R, bw = 8.5 * S;
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.beginPath(); ctx.rect(0, 0, W, groundY); ctx.clip();
+    ctx.lineCap = "round";
+    for (let i = 0; i < 6; i++) {
+      const b = game.bands[i];
+      if (b <= 0) continue;
+      const e = ease(b), a0 = Math.PI * 1.0, a1 = a0 + Math.PI * e, r = R - i * bw;
+      const fresh = i === game.round ? 0.3 : 0;
+      const a = 0.24 + fresh + 0.34 * game.clear;
+      const fade = ctx.createLinearGradient(0, cy - R, 0, cy);
+      fade.addColorStop(0, hsla(BAND_HUES[i], 95, 62, a));
+      fade.addColorStop(0.62, hsla(BAND_HUES[i], 95, 62, a * 0.7));
+      fade.addColorStop(1, hsla(BAND_HUES[i], 95, 62, 0));
+      ctx.strokeStyle = fade;
+      ctx.lineWidth = bw + 0.2; ctx.beginPath(); ctx.arc(W / 2, cy, r, a0, a1); ctx.stroke();
+      if (b < 1) {
+        const x = W / 2 + Math.cos(a1) * r, y = cy + Math.sin(a1) * r, q = 34 * S;
+        ctx.drawImage(glow(BAND_HUES[i]), x - q, y - q, q * 2, q * 2);
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawWater() {
+    const g = ctx.createLinearGradient(0, groundY, 0, H);
+    g.addColorStop(0, "#1f2f66"); g.addColorStop(0.45, "#142047"); g.addColorStop(1, "#0a0e24");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, groundY, W, H - groundY);
+
+    // moonlight lying on the water
+    const k = 0.3 + 0.5 * game.clear;
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    for (let i = 0; i < 7; i++) {
+      const y = groundY + 7 + i * i * 2.4 + i * 5, w = (26 + i * 7) * (0.8 + 0.2 * Math.sin(game.time * 1.4 + i * 1.7));
+      ctx.globalAlpha = k * (1 - i / 9);
+      ctx.drawImage(glow(220), W * 0.82 - w / 2 + Math.sin(game.time * 0.9 + i) * 4, y - 3, w, 6);
+    }
+    ctx.restore();
+
+    // rainbow oil-film shimmer where drops landed
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    for (const s of puddleStreaks) {
+      ctx.globalAlpha = 0.2 * (1 - s.life / s.ttl);
+      ctx.drawImage(glow(s.hue), s.x - s.w, s.y - s.w * 0.2, s.w * 2, s.w * 0.4);
+    }
+    // the bow's reflection, once there is one
+    for (let i = 0; i < 6; i++) if (game.bands[i] > 0) {
+      ctx.globalAlpha = (0.05 + 0.12 * game.clear) * game.bands[i];
+      ctx.drawImage(glow(BAND_HUES[i]), W * (0.08 + i * 0.14) - 60, groundY + 4, 180, (H - groundY) * 0.55);
+    }
+    ctx.restore();
+
+    ctx.strokeStyle = "rgba(170,200,255,0.35)";
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(0, groundY + 0.5); ctx.lineTo(W, groundY + 0.5); ctx.stroke();
+  }
+
+  function onScreen() { return pup.state !== "away" && pup.x > -80 * S && pup.x < W + 80 * S; }
+
+  function drawPuddle() {
+    const q = game.puddle;
+    if (!q || q.a <= 0 || q.kind !== "puddle") return;
+    const y = feetY() + 1, rx = 52 * S, ry = 13 * S;
+    ctx.save();
+    ctx.globalAlpha = q.a;
+    ctx.beginPath(); ctx.ellipse(q.x, y, rx, ry, 0, 0, 6.284); ctx.clip();
+    const g = ctx.createLinearGradient(q.x - rx, 0, q.x + rx, 0);
+    for (let i = 0; i <= 6; i++) g.addColorStop(i / 6, hsla((i * 60 + game.time * 70) % 360, 90, 64, 0.62));
+    ctx.fillStyle = g; ctx.fillRect(q.x - rx, y - ry, rx * 2, ry * 2);
+    ctx.fillStyle = "rgba(10,16,44,0.45)";
+    ctx.beginPath(); ctx.ellipse(q.x, y + 2.5, rx * 0.84, ry * 0.72, 0, 0, 6.284); ctx.fill();
+    ctx.restore();
+    ctx.globalAlpha = q.a;
+    ctx.strokeStyle = "rgba(255,255,255,0.55)"; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.ellipse(q.x, y, rx, ry, 0, Math.PI * 1.08, Math.PI * 1.6); ctx.stroke();
+    for (let i = 0; i < 3; i++) { // it twinkles, so you see it when the pup does
+      const s = Math.max(0, Math.sin(game.time * 4 + i * 2.1)) * 5 * S, x = q.x + (i - 1) * 26 * S, yy = y - (7 + i % 2 * 5) * S;
+      ctx.strokeStyle = "rgba(255,255,255,0.9)"; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.moveTo(x - s, yy); ctx.lineTo(x + s, yy); ctx.moveTo(x, yy - s); ctx.lineTo(x, yy + s); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawFrog() {
+    const q = game.puddle;
+    if (!q || q.kind !== "frog" || q.esc >= 1) return;
+    let x = q.fx, y = feetY() + 5 * S, up = 0;
+    if (q.esc >= 0) { const e = frogExit(q.esc); x = e[0]; y = e[1]; up = 1; }
+    else if (q.ht < 1) { up = Math.sin(q.ht * Math.PI); y -= up * 56 * S; }
+    const idle = up ? 0 : Math.max(0, Math.sin(game.time * 5)) * 0.06, k = S * 1.05;
+    ctx.save();
+    ctx.globalAlpha = q.a;
+    if (q.esc < 0) { ctx.fillStyle = "rgba(6,8,24,0.35)"; ctx.beginPath(); ctx.ellipse(x, feetY() + 5 * S, 15 * k, 3.4 * k, 0, 0, 6.284); ctx.fill(); }
+    ctx.translate(x, y); ctx.scale(k * (1 - up * 0.1 + idle), k * (1 + up * 0.16 - idle));
+    ctx.fillStyle = "#3fae5a"; // legs
+    for (const s of [-1, 1]) {
+      ctx.beginPath(); ctx.ellipse(s * 12, -5 + up * 5, 7, 5 + up * 3, s * (0.4 + up * 0.7), 0, 6.284); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(s * 9, -1 + up * 6, 6, 2.2, 0, 0, 6.284); ctx.fill();
+    }
+    ctx.fillStyle = "#62d676";
+    ctx.beginPath(); ctx.ellipse(0, -11, 14, 11, 0, 0, 6.284); ctx.fill();
+    for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(s * 7, -21, 5.4, 0, 6.284); ctx.fill(); }
+    ctx.fillStyle = "#d9f7c4";
+    ctx.beginPath(); ctx.ellipse(0, -7, 9, 6, 0, 0, 6.284); ctx.fill();
+    ctx.fillStyle = "#20202e";
+    for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(s * 7, -21.4, 2.9, 0, 6.284); ctx.fill(); }
+    ctx.fillStyle = "#fff";
+    for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(s * 7 - 1, -22.4, 1, 0, 6.284); ctx.fill(); }
+    ctx.strokeStyle = "#20202e"; ctx.lineWidth = 1.5; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.arc(0, -15.5, 5.5, 0.35, 2.8); ctx.stroke();
+    ctx.restore();
+  }
+  function drawHearts() {
+    for (const q of hearts) {
+      const e = q.life, z = 9 * BS * Math.min(1, e * 6) * (1 + 0.12 * Math.sin(e * 16)), x = q.x + Math.sin(e * 6) * 7, y = q.y - e * 58 * BS;
+      ctx.fillStyle = hsla((330 + e * 40) % 360, 95, 70, Math.min(1, (1 - e) * 2.4));
+      ctx.beginPath(); ctx.moveTo(x, y + z);
+      ctx.bezierCurveTo(x - z * 1.7, y - z * 0.2, x - z * 0.8, y - z * 1.35, x, y - z * 0.4);
+      ctx.bezierCurveTo(x + z * 0.8, y - z * 1.35, x + z * 1.7, y - z * 0.2, x, y + z);
+      ctx.fill();
+    }
+  }
+
+  // ---------- Draw: rain (from the original) ----------
+  function drawDrops() {
+    ctx.lineCap = "round";
+    for (const d of drops) {
+      const slope = d.vx / d.vy;
+      ctx.strokeStyle = hsla(d.hue, 95, 65, 0.9);
+      ctx.lineWidth = d.w;
+      ctx.beginPath(); ctx.moveTo(d.x - slope * d.len, d.y - d.len); ctx.lineTo(d.x, d.y); ctx.stroke();
+      ctx.fillStyle = hsla(d.hue, 100, 80, 0.95);
+      ctx.beginPath(); ctx.arc(d.x, d.y, d.w * 0.9, 0, 6.284); ctx.fill();
+    }
+  }
+  function drawSplashes() {
+    for (const s of splashes) {
+      const k = 1 - s.life / s.ttl;
+      ctx.fillStyle = hsla(s.hue, 95, 68, 0.9 * k);
+      ctx.beginPath(); ctx.arc(s.x, s.y, s.r * (0.6 + 0.4 * k), 0, 6.284); ctx.fill();
+    }
+  }
+  function drawRipples() {
+    ctx.lineWidth = 1.6;
+    for (const r of ripples) {
+      const t = r.life / r.ttl, rad = r.r + (r.maxR - r.r) * (1 - Math.pow(1 - t, 2.2)), a = 0.55 * (1 - t);
+      ctx.strokeStyle = hsla(r.hue, 95, 70, a);
+      ctx.beginPath(); ctx.ellipse(r.x, r.y, rad, rad * r.squash, 0, 0, 6.284); ctx.stroke();
+      ctx.strokeStyle = hsla((r.hue + 40) % 360, 95, 75, a * 0.6);
+      ctx.beginPath(); ctx.ellipse(r.x, r.y, rad * 0.62, rad * 0.62 * r.squash, 0, 0, 6.284); ctx.stroke();
+    }
+  }
+  function drawFlashes() {
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    for (const f of flashes) {
+      ctx.globalAlpha = 0.5 * (1 - f.life / f.ttl);
+      ctx.drawImage(glow(f.hue), f.x - f.r, f.y - f.r, f.r * 2, f.r * 2);
+    }
+    ctx.restore();
+  }
+  function drawSparkles() {
+    ctx.globalCompositeOperation = "lighter";
+    for (const p of sparkles) {
+      const k = 1 - p.life / p.ttl;
+      ctx.fillStyle = hsla(p.hue, 100, 70, k);
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.r * k + 0.6, 0, 6.284); ctx.fill();
+    }
+    ctx.globalCompositeOperation = "source-over";
+  }
+
+  // The original umbrella
+  function drawUmbrella(c) {
+    const r = umbrella.r, y = umbrella.y + Math.sin(game.time * 1.7) * 3 * umbrella.bob;
+    c.save();
+    c.translate(umbrella.x, y);
+    c.rotate(umbrella.tilt);
+    c.strokeStyle = "rgba(220,228,255,0.8)";
+    c.lineWidth = 3; c.lineCap = "round";
+    c.beginPath(); c.moveTo(0, -2); c.lineTo(0, r * 0.62); c.quadraticCurveTo(0, r * 0.82, 11, r * 0.77); c.stroke();
+    for (let i = 0; i < 6; i++) {
+      c.fillStyle = hsla(BAND_HUES[i], 85, 58, 0.95);
+      c.beginPath(); c.moveTo(0, 0);
+      c.arc(0, 0, r, Math.PI + (i / 6) * Math.PI, Math.PI + ((i + 1) / 6) * Math.PI);
+      c.closePath(); c.fill();
+    }
+    c.strokeStyle = "rgba(255,255,255,0.6)"; c.lineWidth = 2;
+    c.beginPath(); c.arc(0, 0, r, Math.PI, Math.PI * 2); c.stroke();
+    c.fillStyle = "rgba(255,255,255,0.9)";
+    c.beginPath(); c.arc(0, -r, 3.4, 0, 6.284); c.fill();
+    const sheen = c.createLinearGradient(-r, -r, r, 0);
+    sheen.addColorStop(0, "rgba(255,255,255,0.22)"); sheen.addColorStop(0.5, "rgba(255,255,255,0)");
+    c.fillStyle = sheen;
+    c.beginPath(); c.arc(0, 0, r, Math.PI, Math.PI * 2); c.closePath(); c.fill();
+    c.restore();
+  }
+
+  // ---------- Draw: the pup ----------
+  const DW = 250, DH = 240, OX = 125, OY = 208; // its own small canvas, feet at OX,OY
+
+  // A furry outline: round tufts when dry, thin drooping points when wet
+  function fur(c, x, y, rx, ry, rot, n, fluff, seed) {
+    const tuft = mix(0.03, 0.15, clamp(fluff, 0, 1)) + Math.max(0, fluff - 1) * 0.12, droop = (1 - clamp(fluff, 0, 1)) * 5;
+    const grow = 1 + 0.05 * clamp(fluff, 0, 1) + Math.max(0, fluff - 1) * 0.2;
+    const cr = Math.cos(rot), sr = Math.sin(rot);
+    const at = (a, k, dy) => { const px = Math.cos(a) * rx * k * grow, py = Math.sin(a) * ry * k * grow; return [x + px * cr - py * sr, y + px * sr + py * cr + dy]; };
+    c.beginPath();
+    for (let i = 0; i <= n; i++) {
+      const a = (i / n) * 6.2832 + seed, m = a - 3.1416 / n, q = at(a, 1, 0);
+      if (!i) c.moveTo(q[0], q[1]);
+      else {
+        const wob = 1 + tuft * (1.6 + 0.7 * Math.sin(i * 2.4 + seed * 5));
+        const w = at(m, wob, Math.max(0, Math.sin(m)) * droop * (1 + Math.sin(i * 3.1)));
+        c.quadraticCurveTo(w[0], w[1], q[0], q[1]);
+      }
+    }
+    c.closePath();
+  }
+
+  function drawStains(c, part, x, y) {
+    c.save();
+    c.clip();
+    for (const s of pup.stains) if (s.part === part) {
+      c.globalAlpha = clamp(s.a, 0, 1) * 0.8;
+      c.drawImage(glow(s.hue), x + s.x - s.r * 1.5, y + s.y - s.r * 1.5, s.r * 3, s.r * 3);
+      c.fillStyle = hsla(s.hue, 88, 60, 0.4);
+      c.beginPath(); c.arc(x + s.x, y + s.y, s.r * 0.8, 0, 6.284); c.fill();
+    }
+    c.restore();
+  }
+
+  function renderPup() {
+    const p = pup, k = S * dpr;
+    if (!p.pc) { p.pc = document.createElement("canvas"); p.pg = p.pc.getContext("2d"); }
+    const pc = p.pc, c = p.pg, coat = COATS[p.coat];
+    const cw = Math.ceil(DW * k), ch = Math.ceil(DH * k);
+    if (pc.width !== cw || pc.height !== ch) { pc.width = cw; pc.height = ch; }
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.clearRect(0, 0, cw, ch);
+    c.setTransform(k * p.face, 0, 0, k, OX * k, OY * k);
+    c.scale(1 + p.squash * 0.7, 1 - p.squash);
+    if (p.shake) c.rotate(Math.sin(game.time * 52) * 0.085 * p.shake);
+
+    const wetK = p.wet * 0.36, dark = [92, 88, 116];
+    const furC = rgbMix(coat.fur, dark, wetK), shadeC = rgbMix(coat.shade, dark, wetK * 1.1), patchC = rgbMix(coat.patch, dark, wetK * 0.8);
+    const f = p.fluff + p.poof * 1.1, thick = 9 + clamp(f, 0, 1.6) * 3;
+    c.lineCap = "round"; c.lineJoin = "round";
+
+    // tail
+    const base = mix(2.75, 4.35, p.mood) - p.lie * 1.35, wagA = mix(0.05, 0.5, p.mood) * (1 - p.lie * 0.75);
+    const windA = -(wind.v / TUNE.windMax) * p.face * 0.2;
+    const ta = base + Math.sin(p.wag) * wagA + windA;
+    let x = P.tx, y = P.ty;
+    for (let i = 0; i < 9; i++) {
+      const q = i / 8, a = ta + q * mix(-0.7, 0.75, p.mood);
+      x += Math.cos(a) * 4.1; y += Math.sin(a) * 4.1;
+      y = Math.min(y, -5);
+      c.fillStyle = i > 5 ? patchC : furC;
+      c.beginPath(); c.arc(x, y, (3.8 + Math.sin(q * 2.9) * 4.2) * mix(0.72, 1.12, clamp(f, 0, 1.6)), 0, 6.284); c.fill();
+    }
+
+    // legs
+    function leg(l, col) {
+      const kx = (l.x + l.fx) / 2 + 2, ky = (l.y + l.fy) / 2;
+      c.strokeStyle = col; c.lineWidth = thick;
+      c.beginPath(); c.moveTo(l.x, l.y); c.quadraticCurveTo(kx, ky, l.fx, l.fy - 3); c.stroke();
+      c.fillStyle = col;
+      c.beginPath(); c.ellipse(l.fx + 2.5, l.fy - 2.2, 7.6, 5, 0, 0, 6.284); c.fill();
+    }
+    leg(P.hf, shadeC); leg(P.ff, shadeC);
+
+    // body
+    const bodyG = c.createLinearGradient(0, P.by - P.bry, 0, P.by + P.bry);
+    bodyG.addColorStop(0, furC); bodyG.addColorStop(0.55, furC); bodyG.addColorStop(1, shadeC);
+    c.fillStyle = bodyG;
+    fur(c, P.bx, P.by, P.brx, P.bry, P.brot, 15, f, 0.3); c.fill();
+    c.save(); c.clip();
+    c.fillStyle = patchC; c.beginPath(); c.ellipse(P.bx - P.brx * 0.42, P.by - P.bry * 0.62, 17, 13, 0.3, 0, 6.284); c.fill();
+    c.restore();
+    fur(c, P.bx, P.by, P.brx, P.bry, P.brot, 15, f, 0.3);
+    drawStains(c, "body", P.bx, P.by);
+
+    // near legs and haunch
+    leg(P.hn, furC);
+    c.fillStyle = furC;
+    fur(c, P.hn.x, P.hn.y + 2, P.hr, P.hr * 0.92, 0, 10, f, 1.1); c.fill();
+    fur(c, P.hn.x, P.hn.y + 2, P.hr, P.hr * 0.92, 0, 10, f, 1.1);
+    drawStains(c, "body", P.bx, P.by);
+    c.strokeStyle = shadeC; c.globalAlpha = 0.65; c.lineWidth = 1.6;
+    c.beginPath(); c.arc(P.hn.x, P.hn.y + 2, P.hr * 0.98, -1.3, 0.75); c.stroke();
+    c.globalAlpha = 1;
+    leg(P.fn, furC);
+    c.fillStyle = furC;
+    fur(c, P.cx, P.cy + 4, 15, 17, 0, 10, f, 0.8); c.fill();
+    c.strokeStyle = shadeC; c.lineWidth = 1.3; // toes
+    for (const l of [P.fn, P.hn]) for (const o of [2, 5]) { c.beginPath(); c.moveTo(l.fx + o, l.fy - 3.4); c.lineTo(l.fx + o + 0.5, l.fy - 0.4); c.stroke(); }
+
+    // scarf, with ends that stream in the wind
+    const sc = "rgb(" + coat.scarf + ")", nx = mix(P.cx, P.hx, 0.45), ny = P.hy + mix(23, 25, p.mood);
+    const flap = Math.sin(game.time * 9) * 0.14 * (0.4 + Math.abs(wind.v) / TUNE.windMax);
+    const stream = clamp(-(wind.v / TUNE.windMax) * p.face * 1.15 + p.walk * 0.7, -1.3, 1.5) + flap;
+    c.fillStyle = sc;
+    for (const e of [0, 0.35]) {
+      c.save(); c.translate(nx - 13, ny + 1); c.rotate(stream + e);
+      c.beginPath(); c.moveTo(-3.5, 0); c.lineTo(-5.5, 19 - e * 12); c.lineTo(0, 16 - e * 12); c.lineTo(5, 19 - e * 12); c.lineTo(3.5, 0); c.closePath(); c.fill();
+      c.restore();
+    }
+    c.beginPath(); c.ellipse(nx, ny, 19, 6.8, 0.06, 0, 6.284); c.fill();
+    c.fillStyle = "rgba(0,0,0,0.14)";
+    c.beginPath(); c.ellipse(nx, ny + 2.6, 17, 3.4, 0.06, 0, 6.284); c.fill();
+
+    // head
+    c.save();
+    c.translate(P.hx, P.hy);
+    c.rotate(p.headTilt + (p.shake ? Math.sin(game.time * 52 + 0.9) * 0.3 * p.shake : 0) + (1 - p.mood) * 0.06 + p.lie * 0.08);
+    drawHead(c, p, coat, furC, shadeC, patchC, f);
+    c.restore();
+
+    // night light: blue from below, a rim from the moon
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.globalCompositeOperation = "source-atop";
+    const ng = c.createLinearGradient(0, ch * 0.25, 0, ch * 0.88);
+    ng.addColorStop(0, "rgba(30,44,110,0.05)"); ng.addColorStop(1, "rgba(24,36,100,0.3)");
+    c.fillStyle = ng; c.fillRect(0, 0, cw, ch);
+    c.globalCompositeOperation = "source-over";
+  }
+
+  function drawHead(c, p, coat, furC, shadeC, patchC, f) {
+    const m = p.mood, asleep = p.lie > 0.6 && (p.state === "finale" || p.state === "leave");
+    const ear = (i, col) => {
+      const s = i ? 1 : -1;
+      c.save();
+      c.scale(s, 1); c.translate(20, -17); c.rotate(-p.ear[i] - 0.12);
+      const L = 33 + clamp(f, 0, 1.4) * 2, w = mix(8.5, 11.5, clamp(f, 0, 1.3));
+      c.fillStyle = col;
+      c.beginPath(); c.moveTo(-6, -4);
+      c.bezierCurveTo(w + 3, -9, w + 6, L * 0.55, 4, L);
+      c.bezierCurveTo(-3, L + 3, -w, L * 0.7, -6, -4);
+      c.fill();
+      c.strokeStyle = "rgba(20,16,50,0.16)"; c.lineWidth = 1.6;
+      c.beginPath(); c.moveTo(-5, 2); c.bezierCurveTo(-w * 0.8, L * 0.6, -3, L, 3, L); c.stroke();
+      c.restore();
+    };
+
+    // skull
+    const hg = c.createLinearGradient(0, -26, 0, 26);
+    hg.addColorStop(0, furC); hg.addColorStop(0.65, furC); hg.addColorStop(1, shadeC);
+    c.fillStyle = hg;
+    fur(c, 0, 0, 28.5, 25, 0, 17, f, 0.15); c.fill();
+    // a patch around one eye
+    c.save(); c.clip();
+    c.fillStyle = patchC;
+    c.beginPath(); c.ellipse(15, -8, 13.5, 15, 0.35, 0, 6.284); c.fill();
+    c.restore();
+    fur(c, 0, 0, 28.5, 25, 0, 17, f, 0.15);
+    drawStains(c, "head", 0, 0);
+    // forelock: a tuft when dry, a dripping fringe when wet
+    c.fillStyle = furC;
+    const up = clamp(f, 0, 1.5);
+    c.beginPath(); c.moveTo(-10, -21);
+    c.quadraticCurveTo(-7, mix(-13, -35, up), -2, mix(-10, -32, up));
+    c.quadraticCurveTo(-1, -26, 1, mix(-8, -36, up));
+    c.quadraticCurveTo(5, -27, 7, mix(-12, -31, up));
+    c.quadraticCurveTo(9, -25, 10, -21); c.closePath(); c.fill();
+    ear(0, patchC); ear(1, furC === patchC ? shadeC : shadeC);
+
+    // muzzle
+    const gx = p.gazeX * 2.2, gy = p.gazeY * 1.8;
+    c.fillStyle = rgbMix(coat.fur, [255, 255, 255], 0.45);
+    c.beginPath(); c.ellipse(gx * 0.7 - 5, 9.5 + gy * 0.5, 8.6, 7.4, 0, 0, 6.284); c.ellipse(gx * 0.7 + 5, 9.5 + gy * 0.5, 8.6, 7.4, 0, 0, 6.284); c.fill();
+
+    // mouth
+    const mx = gx * 0.8, my = 9 + gy * 0.5, dk = "#2a2136";
+    c.strokeStyle = dk; c.lineWidth = 1.9;
+    const open = asleep ? 0 : clamp((m - 0.55) / 0.35, 0, 1);
+    if (open > 0.02) {
+      c.fillStyle = "#6d2038";
+      c.beginPath(); c.moveTo(mx - 7.5, my + 2.5);
+      c.quadraticCurveTo(mx, my + 5, mx + 7.5, my + 2.5);
+      c.quadraticCurveTo(mx + 6, my + 4 + 11 * open, mx, my + 4 + 11.5 * open);
+      c.quadraticCurveTo(mx - 6, my + 4 + 11 * open, mx - 7.5, my + 2.5); c.fill();
+      const pant = Math.sin(game.time * 11) * 0.8 * open;
+      c.fillStyle = "#ff8fa6";
+      c.beginPath(); c.ellipse(mx + 0.5, my + 6 + 7 * open + pant, 4.4, 5.6 * open, 0, 0, 6.284); c.fill();
+    }
+    const curl = mix(-3.4, 3.2, clamp(m * 1.25, 0, 1));
+    c.beginPath(); c.moveTo(mx, my - 2); c.lineTo(mx, my + 2.2);
+    c.moveTo(mx, my + 2.2); c.quadraticCurveTo(mx - 4, my + 2.6 + curl, mx - 8.5, my + 2.2 - curl * 0.35);
+    c.moveTo(mx, my + 2.2); c.quadraticCurveTo(mx + 4, my + 2.6 + curl, mx + 8.5, my + 2.2 - curl * 0.35); c.stroke();
+    // nose
+    c.fillStyle = dk;
+    c.beginPath(); c.ellipse(mx, my - 4.6, 5, 3.7, 0, 0, 6.284); c.fill();
+    c.fillStyle = "rgba(255,255,255,0.6)";
+    c.beginPath(); c.ellipse(mx - 1.4, my - 5.9, 1.5, 0.9, -0.3, 0, 6.284); c.fill();
+
+    // eyes
+    const bliss = p.state === "joy" || (p.state === "sit" && m > 0.7 && Math.sin(game.time * 0.8) > 0.35 && p.cover > 0.9);
+    for (const s of [-1, 1]) {
+      const ex = s * 11.5 + gx, ey = -4 + gy;
+      if (asleep || bliss) {
+        c.strokeStyle = dk; c.lineWidth = 2.5;
+        c.beginPath();
+        if (asleep) c.arc(ex, ey - 2, 4.6, 0.35, 2.8); else c.arc(ex, ey + 2.6, 5, Math.PI * 1.14, Math.PI * 1.86);
+        c.stroke();
+      } else {
+        const big = mix(6.4, 5.7, m), bl = Math.max(0.08, 1 - p.blink);
+        c.fillStyle = dk;
+        c.beginPath(); c.ellipse(ex, ey, big * 0.88, big * bl, 0, 0, 6.284); c.fill();
+        if (bl > 0.5) {
+          c.fillStyle = "#fff";
+          c.beginPath(); c.arc(ex - 1.6 + gx * 0.3, ey - 2.1 + gy * 0.3, 2, 0, 6.284); c.arc(ex + 2, ey + 1.9, 1, 0, 6.284); c.fill();
+          if (m < 0.5) { // welling up
+            c.strokeStyle = "rgba(170,214,255," + (0.9 - m * 1.8) + ")"; c.lineWidth = 1.6;
+            c.beginPath(); c.arc(ex, ey, big * 0.74, 0.5, 2.6); c.stroke();
+          }
+        }
+      }
+      // brows carry most of the feeling
+      const w = 1 - m;
+      c.strokeStyle = s > 0 ? "rgba(60,34,40,0.55)" : patchC; c.lineWidth = 3;
+      c.beginPath(); c.moveTo(ex - s * 4, -13.5 + gy * 0.6 - w * 3.6 - m * 1.5); c.lineTo(ex + s * 3.8, -14 + gy * 0.6 + w * 3 - m * 0.5); c.stroke();
+    }
+    // warm cheeks once it feels better
+    if (m > 0.5 && !asleep) {
+      c.fillStyle = "rgba(255,120,130," + (m - 0.5) * 0.5 + ")";
+      for (const s of [-1, 1]) { c.beginPath(); c.ellipse(s * 19 + gx * 0.5, 5.5, 4.6, 3, 0, 0, 6.284); c.fill(); }
+    }
+  }
+
+  function blitPup() {
+    const pc = pup.pc;
+    const x = pup.x - OX * S, y = feetY() - OY * S, w = DW * S, h = DH * S;
+    // reflection, in wavering strips
+    ctx.save();
+    ctx.globalAlpha = 0.3;
+    const n = 26, sh = pc.height * (OY / DH) / n, px = 1 / dpr, dh = Math.round((OY * S * 0.62) / n / px) * px, y0 = Math.round((feetY() + 2 + pup.air * 0.62) / px) * px;
+    for (let i = 0; i < n; i++) {
+      const yy = y0 + i * dh;
+      if (yy > H) break;
+      ctx.globalAlpha = 0.34 * (1 - i / n);
+      ctx.drawImage(pc, 0, pc.height * (OY / DH) - (i + 1) * sh, pc.width, sh, x + Math.sin(game.time * 2.4 + i * 0.7) * (0.6 + i * 0.13), yy, w, dh);
+    }
+    ctx.restore();
+    const air = pup.air / S, q = 1 - Math.min(0.6, air / 90);
+    ctx.fillStyle = "rgba(6,8,24," + 0.4 * q + ")";
+    ctx.beginPath(); ctx.ellipse(pup.x + (pup.sit > 0.5 ? 0 : -3), feetY() - 1, 38 * S * q, 6.5 * S * q, 0, 0, 6.284); ctx.fill();
+    ctx.drawImage(pc, x, y - pup.air, w, h);
+  }
+
+  function drawUmbrellaReflection() {
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, groundY, W, H - groundY); ctx.clip();
+    ctx.translate(0, groundY); ctx.scale(1, -0.52); ctx.translate(0, -groundY);
+    ctx.globalAlpha = 0.17;
+    drawUmbrella(ctx);
+    ctx.restore();
+  }
+
+  function drawSleep() { // slow rainbow Zs, one per breath
+    if (!game.asleep) return;
+    ctx.save();
+    ctx.lineCap = "round"; ctx.lineJoin = "round";
+    for (let i = 0; i < 3; i++) {
+      const t = ((game.time * 0.27 + i / 3) % 1), s = (3 + t * 6) * S;
+      const x = pup.hx + pup.face * (26 + t * 34 + Math.sin(t * 7) * 5) * S, y = pup.hy - (24 + t * 74) * S;
+      ctx.strokeStyle = hsla((i * 110 + game.time * 20) % 360, 90, 74, Math.sin(t * Math.PI) * 0.9);
+      ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.moveTo(x - s, y - s); ctx.lineTo(x + s, y - s); ctx.lineTo(x - s, y + s); ctx.lineTo(x + s, y + s); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // ---------- Main loop ----------
+  function render() {
+    drawBackground();
+    drawBow();
+    drawWater();
+    drawUmbrellaReflection();
+    drawPuddle();
+    drawRipples();
+    drawUmbrella(ctx);
+    everyPup(() => { if (onScreen()) { renderPup(); blitPup(); } });
+    drawFrog();
+    drawDrops();
+    drawSplashes();
+    drawSparkles();
+    drawFlashes();
+    drawHearts();
+    everyPup(drawSleep);
+  }
+  function frame(now) {
+    let dt = (now - (last || now)) / 1000;
+    last = now;
+    if (dt > 0.05) dt = 0.05; // clamp tab-switch spikes
+    if (reducedMotion) dt *= 0.7; // gentler motion if requested by the phone
+    if (dt > 0) update(dt);
+    render();
+    requestAnimationFrame(frame);
+  }
+
+  function relayout() {
+    const oldW = W || 1;
+    resize();
+    umbrella.r = 76 * S;
+    umbrella.tx *= W / oldW; umbrella.x = umbrella.tx;
+    everyPup(() => { for (const k of ["x", "target", "from", "land"]) pup[k] *= W / oldW; pose(); });
+    if (game.puddle) for (const k of ["x", "fx", "from"]) game.puddle[k] *= W / oldW;
+    drops.length = 0;
+  }
+  window.addEventListener("resize", relayout);
+  if (window.visualViewport) window.visualViewport.addEventListener("resize", relayout);
+
+  placeUmbrella();
+  pup.x = offscreen(1);
+  pose();
+  // pre-seed so the scene isn't empty at load
+  for (let i = 0; i < 90; i++) spawnDrop(Math.random() * groundY);
+  requestAnimationFrame(frame);
+
+  // for the tests
+  window.__rain = { pup, game, umbrella, wind, drops, TUNE, update, render, size: () => ({ W, H, groundY, S, feetY: feetY() }) };
+})();
+</script>
+</body>
+</html>
