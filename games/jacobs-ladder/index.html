@@ -33,7 +33,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
 <body>
 <div id="app">
 <header><h1>Jacob's ladder</h1><a id="back" href="../">All games</a></header>
-<div id="stage"><canvas id="c" aria-label="A wooden Jacob's ladder toy hanging from its top block"></canvas><div id="hint">Tap, or drag down, to turn the top block over</div><div id="err">Loading the 3D view…</div><button id="tip">Tip the top block</button><p id="say" role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);margin:0"></p></div>
+<div id="stage"><canvas id="c" aria-label="A wooden Jacob's ladder toy hanging from its top block"></canvas><div id="hint">Tap, or drag down, to turn the top block over</div><div id="err"></div><button id="tip">Tip the top block</button><p id="say" role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);margin:0"></p></div>
 </div>
 <script id="sim">
 const JL=(function(){
@@ -137,13 +137,14 @@ return {N,H,T,W,S,st,step,poses,ribbons,overlap,reset,rel,fk,phases,PI,TAU,Y0};
 {
 const $=id=>document.getElementById(id);
 const stage=$('stage'),cv=$('c'),hint=$('hint'),say=$('say');
-if(!window.THREE){$('err').style.display='flex';$('err').textContent='The 3D view could not load. Check your connection and reload.';}
-else{
+let R=null;const fail=m=>{const e=$('err');e.style.display='flex';e.textContent=m;$('hint').style.display='none'};
+if(!window.THREE)fail('The 3D view could not load. Check your connection and reload.');
+else{try{R=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true})}catch(e){fail('This toy needs 3D graphics, and this browser has them turned off. Try another browser or device.')}}
+if(R){
 const {N,H,T,W,st}=JL;
 // settle into the hanging rest shape before the first frame
 JL.reset();st.q[1]=0.01;JL.step(3);st.ev.length=0;
 
-const R=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});
 R.setPixelRatio(Math.min(devicePixelRatio||1,2));R.outputEncoding=THREE.sRGBEncoding;
 R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;
 const scene=new THREE.Scene();
