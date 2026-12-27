@@ -7,11 +7,11 @@ It is hosted free on GitHub Pages.
 
 ```
 index.html                 Home page for patients (office, hours, scheduling) with links to the sims and templates
-sims/index.html            List of simulations, one card each
+sims/index.html            List of simulations, one row each
 sims/<name>/index.html     One folder per simulation (placeholder until you replace it)
 sims/starter/index.html    A working Three.js example with the mobile settings built in
 templates/index.html       List of templates and prompts
-games/index.html           List of games, one card each
+games/index.html           List of games, one row each
 games/<name>/index.html    One folder per game (Rainbow Rain is in games/rainbow-rain/)
 templates/<name>/index.html   The page for one template (you don't need to edit it)
 templates/<name>/template.txt The template text itself: paste yours here
@@ -87,13 +87,13 @@ same folder; links between them keep working.
 
 **New simulation that isn't listed yet:** make a new folder under `sims/` (lowercase,
 dashes instead of spaces, for example `sims/heart-valves/`), put the `index.html` in it,
-then edit `sims/index.html` and copy one of the `<a class="card ...">` blocks, changing
+then edit `sims/index.html` and copy one of the `<li><a class="row" ...>` blocks, changing
 the folder name, title and description.
 
 ## Add a game
 
 Same as a new simulation, but under `games/`: make a folder such as `games/my-game/`,
-put the game in it as `index.html`, then copy the Rainbow Rain card in `games/index.html`
+put the game in it as `index.html`, then copy the Rainbow Rain row in `games/index.html`
 and change its link, title and description.
 
 ## Add or update a template
