@@ -1,1208 +1,479 @@
 <!DOCTYPE html>
-
-<html>
+<html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-<title>Circulatory System - 3D</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Breathing | Martin Tinkerhess, MD</title>
+<meta name="claude:search" content="A 3D model of breathing and the circulation to turn and zoom with a finger. Air travels from the lips of a small face down the windpipe into two glassy lungs and back out with each breath. Red cells ride one loop through four beating heart chambers and their valves, turn red where oxygen crosses in the lungs, give it to a body cell and turn blue, while grey carbon dioxide leaves the cell, rides home and is breathed out. Night violet, rose and coral, with quiet serif names.">
+<link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
 <style>
-  body { margin:0; background:#0a1020; overflow:hidden; font-family:'Segoe UI',Arial,sans-serif; }
-  canvas { display:block; touch-action:none; }
-  #ui {
-    position:absolute; top:12px; left:12px;
-    color:#cfe; background:rgba(10,20,35,0.8);
-    padding:10px 14px; border:1px solid #3a5a78; border-radius:6px;
-    font-size:12px; line-height:1.5;
-    pointer-events:none;
-    text-shadow: 1px 1px 2px #000;
-  }
-  #breath {
-    position:absolute; bottom:50px; left:50%; transform:translateX(-50%);
-    color:#fff; font-size:14px; font-weight:bold;
-    font-family:'Courier New',monospace; text-align:center;
-    text-shadow: 0 0 8px rgba(0,0,0,0.9);
-    pointer-events:none;
-  }
-  #breathLabel {
-    font-size:14px;
-  }
-  #help {
-    position:absolute; bottom:12px; left:50%; transform:translateX(-50%);
-    color:rgba(200,220,240,0.5); font-size:11px;
-    font-family:'Courier New',monospace; pointer-events:none;
-    text-shadow: 1px 1px 2px #000; text-align:center;
-  }
-  #toggleBtn {
-    position:absolute; top:12px; right:12px;
-    background:rgba(10,20,35,0.8); color:#cfe;
-    border:1px solid #3a5a78; padding:6px 12px;
-    border-radius:6px; cursor:pointer; font-size:11px;
-    font-family:'Courier New',monospace;
-  }
-  #toggleBtn:active { background:rgba(30,50,80,0.9); }
+html,body{margin:0;height:100%;overflow:hidden;background:#17102a;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+body{color:#fff4ea;font:italic 400 15px/1.3 ui-serif,"New York","Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif}
+canvas{position:fixed;left:0;top:0;display:block;touch-action:none}
+#names b,#breath,#help{pointer-events:none;text-shadow:0 1px 8px rgba(20,8,34,.9),0 0 2px rgba(20,8,34,.7)}
+#turn{position:fixed;right:4px;top:2px;min-width:44px;min-height:44px;padding:10px 12px;border:0;background:none;color:inherit;font:inherit;font-size:14px;opacity:.7;cursor:pointer;text-shadow:0 1px 8px rgba(20,8,34,.9)}
+#turn[aria-pressed=true]{opacity:1;text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
+#turn:focus-visible{outline:2px solid #fff4ea;outline-offset:-4px;border-radius:8px}
+#names b{position:fixed;left:0;top:0;font-weight:400;font-size:16px;white-space:nowrap;will-change:transform}
+#breath{position:fixed;left:0;right:0;bottom:clamp(62px,13vh,118px);margin:0;text-align:center;font-size:34px;line-height:1;transition:color .5s ease}
+#help{position:fixed;left:0;right:0;bottom:56px;margin:0;text-align:center;font-size:14px;opacity:.7;transition:opacity 1.2s ease}
+@media(min-aspect-ratio:3/4){#breath{bottom:52px}}
+@media(max-height:480px),(min-aspect-ratio:1/1){#breath,#help{right:auto;left:16px;text-align:left}#breath{bottom:46px;font-size:28px}#help{bottom:18px}}
+.gone{opacity:0!important}
+#sorry{position:fixed;inset:0;display:grid;place-items:center;padding:32px;text-align:center;font-size:18px}#sorry[hidden]{display:none}
 </style>
 </head>
 <body>
-<!-- Site addition: link back to the list of simulations -->
-<a href="../" style="position:fixed;left:10px;bottom:calc(44px + env(safe-area-inset-bottom));z-index:1000;background:rgba(10,20,35,0.8);color:#cfe;border:1px solid #3a5a78;text-decoration:none;font:12px 'Segoe UI',Arial,sans-serif;padding:8px 12px;border-radius:999px">&larr; All simulations</a>
-<div id="ui">
-  <div style="font-weight:bold; color:#7cc; margin-bottom:4px;">Circulatory System</div>
-  <div id="stats">Loading...</div>
-</div>
-<div id="breath">
-  <div id="breathLabel">Loading...</div>
-</div>
-<button id="toggleBtn">Auto-Rotate: OFF</button>
-<div id="help">Drag to rotate • Pinch/scroll to zoom</div>
-
-<script type="importmap">
-{
-  "imports": {
-    "three": "https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.module.min.js"
-  }
-}
-</script>
-
+<a href="../" style="position:fixed;right:4px;bottom:calc(env(safe-area-inset-bottom,0px) + 4px);z-index:50;padding:12px;color:#fff4ea;font-size:14px;text-decoration:none;opacity:.7;text-shadow:0 1px 8px rgba(20,8,34,.9)">&larr; All simulations</a>
+<div id="names" aria-hidden="true"></div>
+<p id="breath"></p>
+<button id="turn" aria-pressed="false">Auto-rotate</button>
+<p id="help">Drag to rotate, pinch to zoom</p>
+<p id="sorry" hidden>Breathing needs 3D graphics, and this browser has them turned off.</p>
+<script type="importmap">{"imports":{"three":"https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.module.min.js"}}</script>
 <script type="module">
 import * as THREE from 'three';
 
-const CONFIG = {
-  BREATH_CYCLE_S: 5.5, INHALE_S: 1.5, HOLD_AFTER_INHALE_S: 1.5,
-  EXHALE_S: 2.0, HOLD_AFTER_EXHALE_S: 0.5,
-  HEART_CYCLE_S: 0.85, ATRIA_KICK_S: 0.18, VENTR_KICK_S: 0.20,
-  HEMO_COUNT: 450, MAX_O2: 400, MAX_CO2: 400, GAS_SPAWN_BURST: 12,
-  PICKUP_RATE_PER_S: 8.0, RELEASE_RATE_PER_S: 4.0,
-  PICKUP_RADIUS_SQ: 36,  
-  C: {
-    BG: 0x0a1020, GROUND: 0x1a2535,
-    LUNG: 0x88aacc, LUNG_GLOW: 0x4488ff, TRACHEA: 0x9aaabc,
-    HEART_R: 0x4060a0, HEART_L: 0xc04040,
-    VEIN: 0x2848a0, ARTERY: 0xa83030,
-    CAPILLARY_V: 0x3858b0, CAPILLARY_A: 0xb84040,
-    CELL: 0x60a070,
-    RBC_OXY: 0xff3838, RBC_DEOXY: 0x3858c0,
-    O2: 0x40a0ff, CO2: 0x8c928e, VALVE: 0x44dd66
-  }
-};
-const GAS = { O2: 'O2', CO2: 'CO2' };
-
-// --- SCENE ---
+// ===== Light, glass and shapes =====
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(CONFIG.C.BG);
-scene.fog = new THREE.Fog(CONFIG.C.BG, 70, 180);
-const camera = new THREE.PerspectiveCamera(55, innerWidth/innerHeight, 0.1, 400);
-const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false });
+const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 1, 400);
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' }); }
+catch (e) { document.getElementById('sorry').hidden = false; throw e; }
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
-document.body.appendChild(renderer.domElement);
+renderer.sortObjects = true;
+document.body.prepend(renderer.domElement);
+renderer.domElement.setAttribute('role', 'img');
+renderer.domElement.setAttribute('aria-label', 'Lungs, heart and red blood cells working together under a small breathing face. Grey carbon dioxide travels from a body cell to the lungs and out with the breath. Drag to turn it, pinch to zoom.');
 renderer.domElement.addEventListener('webglcontextlost', e => e.preventDefault());
-renderer.domElement.addEventListener('webglcontextrestored', () => {
-  if (typeof rbcInstMesh !== 'undefined') {
-    rbcInstMesh.instanceMatrix.needsUpdate = true;
-    if (rbcInstMesh.instanceColor) rbcInstMesh.instanceColor.needsUpdate = true;
+
+// Colors are worked out in linear light and turned into screen colors at the end of each shader
+const lin = hex => new THREE.Color(hex);
+const PAL = {
+  vein: lin(0x3c5cff), artery: lin(0xe8322c), roseRim: lin(0xff9fae), blueRim: lin(0x9db4ff), redRim: lin(0xffa08c),
+  lung: lin(0x4a78d8), lungRim: lin(0xff8ea0), airway: lin(0xe9c9c4), airwayRim: lin(0xfff0e6),
+  cell: lin(0x3f9c78), cellRim: lin(0xb6f0cf),
+  o2: lin(0x7fd0ff), valve: lin(0xf7d9c4), skin: lin(0xf2c79b)
+};
+const shared = { uTime: { value: 0 }, uFill: { value: 0 } };   // uFill: how full the lungs are, 0 to 1
+
+const GLSL = `
+  precision highp float;
+  uniform float uTime, uFill;
+  const vec3 KEY = vec3(.38,.80,.46);
+  vec3 enc(vec3 c){ c = c*(1.+c*.12)/(1.+c*.42); return pow(clamp(c,0.,1.), vec3(1./2.2)); }
+  vec3 airLight(float up){ return mix(vec3(.24,.10,.22), vec3(.52,.56,.95), up*.5+.5); }
+`;
+const VERT = `
+  varying vec3 vN, vV; varying vec2 vUv; varying vec3 vL;
+  void place(vec3 p, vec3 n){ vec4 w = modelMatrix*vec4(p,1.); vV = cameraPosition - w.xyz; vN = normalize(mat3(modelMatrix)*n); vUv = uv; vL = p; gl_Position = projectionMatrix*viewMatrix*w; }
+`;
+
+// One small picture of rounded cells that repeats: it gives the lungs their air sacs and the membranes some life
+const cells = (() => {
+  const N = 128, C = 9, d = new Uint8Array(N * N * 4), h = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
+  const P = []; for (let j = 0; j < C; j++) for (let i = 0; i < C; i++) P.push([i + .2 + .6 * h(i, j), j + .2 + .6 * h(i + 40, j + 9)]);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const u = x / N * C, v = y / N * C; let a = 9, b = 9;
+    for (const p of P) { let dx = Math.abs(u - p[0]), dy = Math.abs(v - p[1]); dx = Math.min(dx, C - dx); dy = Math.min(dy, C - dy); const l = Math.hypot(dx, dy); if (l < a) { b = a; a = l; } else if (l < b) b = l; }
+    const k = (y * N + x) * 4; d[k] = Math.min(255, (b - a) * 255); d[k + 1] = Math.min(255, a * 255); d[k + 3] = 255;
   }
-  if (typeof o2InstMesh !== 'undefined') o2InstMesh.instanceMatrix.needsUpdate = true;
-  if (typeof co2InstMesh !== 'undefined') co2InstMesh.instanceMatrix.needsUpdate = true;
-});
+  const t = new THREE.DataTexture(d, N, N); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
+})();
 
-scene.add(new THREE.AmbientLight(0x6080a0, 0.7));
-const key = new THREE.DirectionalLight(0xffffff, 0.9);
-key.position.set(30, 50, 25);
-scene.add(key);
-const fill = new THREE.DirectionalLight(0x6080c0, 0.4);
-fill.position.set(-25, 15, -20);
-scene.add(fill);
-
-// --- ZONES ---
-const Z = {};
-Z.LungL = { c: new THREE.Vector3(-14, 18, 0), r: 9 };
-Z.LungR = { c: new THREE.Vector3( 14, 18, 0), r: 9 };
-Z.Trachea = { c: new THREE.Vector3(0, 24, 0), w: 3, h: 8, top: 28, bottom: 20 };
-Z.RA = { c: new THREE.Vector3(-6, 6, 0), w: 5, h: 5, d: 5 };
-Z.RV = { c: new THREE.Vector3(-6, 0, 0), w: 5.5, h: 5, d: 5.5 };
-Z.LA = { c: new THREE.Vector3( 6, 6, 0), w: 5, h: 5, d: 5 };
-Z.LV = { c: new THREE.Vector3( 6, 0, 0), w: 5.5, h: 5, d: 5.5 };
-Z.Vein   = { a: new THREE.Vector3(-18, -14, 0), b: new THREE.Vector3(-6, 9.2, 0), r: 1.6 };
-Z.Artery = { a: new THREE.Vector3( 6, 3, 4),   b: new THREE.Vector3( 18, -14, 0), r: 1.6, midZ: 8 };
-Z.PulmArtery = { a: new THREE.Vector3(-6, 3, -5),  b: new THREE.Vector3(-14, 20, -3), r: 1.5, midZ: -10 };
-Z.PulmArteryR = { a: new THREE.Vector3(-6, 4, -3),  b: new THREE.Vector3( 14, 20, -3), r: 1.5, midZ: -6 };
-Z.PulmVein   = { a: new THREE.Vector3( 11, 14, 4), b: new THREE.Vector3( 6, 9.2, 0),   r: 1.5 };
-Z.PulmVeinL  = { a: new THREE.Vector3(-11, 14, 4), b: new THREE.Vector3( 6, 9.2, 4),   r: 1.5, midZ: 8 };
-Z.Cell = { c: new THREE.Vector3(0, -16, 0), w: 9, h: 4, d: 6 };
-Z.Venule    = { a: new THREE.Vector3(-5, -16, 0), b: new THREE.Vector3(-18, -14, 0), r: 1.2 };
-Z.Arteriole = { a: new THREE.Vector3( 18, -14, 0), b: new THREE.Vector3( 5, -16, 0), r: 1.2 };
-
-function buildLungCapillary(side) {
-  const lung = side === 'L' ? Z.LungL : Z.LungR;
-  const entry = side === 'L'
-    ? new THREE.Vector3(-14, 20, -3)
-    : new THREE.Vector3( 14, 20, -3);
-  const exit = side === 'L'
-    ? new THREE.Vector3(-11, 14, 4)
-    : new THREE.Vector3( 11, 14, 4);
-  const sx = side === 'L' ? -1 : 1;
-  const w1 = new THREE.Vector3(lung.c.x + sx * 4, lung.c.y + 4, -2);
-  const w2 = new THREE.Vector3(lung.c.x + sx * 5, lung.c.y - 1, 1);
-  const w3 = new THREE.Vector3(lung.c.x + sx * 2, lung.c.y - 3, 3);
-  const w4 = new THREE.Vector3(lung.c.x - sx * 1, lung.c.y + 1, 4);
-  return new THREE.CatmullRomCurve3([entry, w1, w2, w3, w4, exit]);
-}
-Z.PulmCapL = { curve: buildLungCapillary('L') };
-Z.PulmCapL.length = Z.PulmCapL.curve.getLength();
-Z.PulmCapR = { curve: buildLungCapillary('R') };
-Z.PulmCapR.length = Z.PulmCapR.curve.getLength();
-
-function buildBronchus(toLung) {
-  const a = new THREE.Vector3(0, 20, 0);
-  const b = toLung.clone();
-  const mid = new THREE.Vector3((a.x + b.x) / 2, (a.y + b.y) / 2, 0);
-  const curve = new THREE.CatmullRomCurve3([a, mid, b]);
-  return { curve, length: curve.getLength() };
-}
-Z.BronchusL = buildBronchus(Z.LungL.c);
-Z.BronchusR = buildBronchus(Z.LungR.c);
-
-function buildCurve(zone) {
-  const mid = new THREE.Vector3(
-    (zone.a.x + zone.b.x) / 2,
-    (zone.a.y + zone.b.y) / 2,
-    zone.midZ !== undefined
-      ? zone.midZ
-      : (zone.a.z + zone.b.z) / 2 + Math.abs(zone.a.x - zone.b.x) * 0.05
-  );
-  zone.curve = new THREE.CatmullRomCurve3([zone.a.clone(), mid, zone.b.clone()]);
-  zone.length = zone.curve.getLength();
-}
-[Z.Vein, Z.Artery, Z.PulmArtery, Z.PulmArteryR, Z.PulmVein, Z.PulmVeinL, Z.Venule, Z.Arteriole].forEach(buildCurve);
-
-// --- STATIC GEOMETRY ---
-const ground = new THREE.Mesh(
-  new THREE.CircleGeometry(50, 32),
-  new THREE.MeshStandardMaterial({ color: CONFIG.C.GROUND, roughness: 0.95 })
-);
-ground.rotation.x = -Math.PI / 2;
-ground.position.y = -22;
-scene.add(ground);
-
-const lungMat = new THREE.MeshStandardMaterial({
-  color: CONFIG.C.LUNG, emissive: CONFIG.C.LUNG_GLOW,
-  emissiveIntensity: 0.25, transparent: true, opacity: 0.3,
-  roughness: 0.4, flatShading: true, depthWrite: false
-});
-const lungGeo = new THREE.IcosahedronGeometry(9, 1);
-const lungL = new THREE.Mesh(lungGeo, lungMat);
-lungL.position.copy(Z.LungL.c); lungL.renderOrder = 2; scene.add(lungL);
-const lungR = new THREE.Mesh(lungGeo, lungMat);
-lungR.position.copy(Z.LungR.c); lungR.renderOrder = 2; scene.add(lungR);
-
-const trachMat = new THREE.MeshStandardMaterial({
-  color: CONFIG.C.TRACHEA, flatShading: true, roughness: 0.7,
-  transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide
-});
-const trachea = new THREE.Mesh(
-  new THREE.CylinderGeometry(2.1, 3, 8, 10, 1, true),
-  trachMat
-);
-trachea.position.copy(Z.Trachea.c); trachea.renderOrder = 2;
-scene.add(trachea);
-
-function makeBronchus(from, to, radius) {
-  const len = from.distanceTo(to);
-  const mesh = new THREE.Mesh(
-    new THREE.CylinderGeometry(radius*0.7, radius, len, 8, 1, true),
-    trachMat
-  );
-  mesh.position.copy(from).add(to).multiplyScalar(0.5);
-  mesh.lookAt(to);
-  mesh.rotateX(Math.PI/2);
-  mesh.renderOrder = 2;
-  return mesh;
-}
-scene.add(makeBronchus(new THREE.Vector3(0, 20, 0), Z.LungL.c, 2.5));
-scene.add(makeBronchus(new THREE.Vector3(0, 20, 0), Z.LungR.c, 2.5));
-
-function makeChamber(zone, color) {
-  const mat = new THREE.MeshStandardMaterial({
-    color: color, flatShading: true, roughness: 0.5,
-    emissive: color, emissiveIntensity: 0.15,
-    transparent: true, opacity: 0.35, depthWrite: false
+// Glass: clear in the middle, brighter where it curves away, as a thin wet membrane looks
+function glass({ a, b = a, rimA, rimB = rimA, body = .10, edge = .62, power = 2.2, gloss = .5, sacs = 0, ends = 0, glow = 0, side = THREE.DoubleSide, order = 2 }) {
+  const m = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+    uniforms: { ...shared, uA: { value: a }, uB: { value: b }, uRa: { value: rimA }, uRb: { value: rimB }, uK: { value: new THREE.Vector4(body, edge, power, gloss) }, uS: { value: new THREE.Vector3(sacs, ends, glow) }, uTex: { value: cells }, uLit: { value: 0 } },
+    vertexShader: GLSL + VERT + `void main(){ place(position, normal); }`,
+    fragmentShader: GLSL + `varying vec3 vN, vV, vL; varying vec2 vUv; uniform vec3 uA,uB,uRa,uRb,uS; uniform vec4 uK; uniform float uLit; uniform sampler2D uTex;
+      void main(){
+        vec3 V = normalize(vV), N = normalize(vN); float nv = dot(N,V), front = step(0., nv); if(nv < 0.) N = -N; nv = abs(nv);
+        float t = smoothstep(.15,.85,vUv.x); vec3 col = mix(uA,uB,t), rim = mix(uRa,uRb,t);
+        float f = pow(1.-nv, uK.z), key = max(dot(N,KEY),0.);
+        float alpha = uK.x + uK.y*f;
+        vec3 c = col*(.55+.5*key+.35*airLight(N.y))*(1.-.75*f) + rim*f*(.62+.45*key);
+        if(uS.x > 0.){ // air sacs
+          vec3 w = abs(N); w /= w.x+w.y+w.z; vec3 q = vL*.052; vec2 s = texture2D(uTex,q.zy).rg*w.x + texture2D(uTex,q.xz).rg*w.y + texture2D(uTex,q.xy).rg*w.z;
+          float seam = 1.-smoothstep(.02,.26,s.r), dome = 1.-smoothstep(.0,.62,s.g);
+          alpha += uS.x*(seam*.10 + dome*.05)*front; c += uS.x*(rim*seam*.28 + col*dome*.9*uFill);
+        }
+        c += col*uS.z*(.35+uFill); c += rim*uLit*.6; alpha += uLit*.10;
+        if(uS.y > 0.) alpha *= smoothstep(0.,uS.y,vUv.x)*smoothstep(1.,1.-uS.y,vUv.x);
+        alpha = clamp(alpha,0.,.92);
+        vec3 H = normalize(KEY+V); float sp = pow(max(dot(N,H),0.),70.)*uK.w*front;
+        gl_FragColor = vec4(enc(c)*alpha + vec3(1.,.95,.92)*sp, alpha);
+      }`
   });
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(zone.w, zone.h, zone.d), mat);
-  mesh.position.copy(zone.c);
-  mesh.renderOrder = 2;
-  const edges = new THREE.EdgesGeometry(mesh.geometry);
-  const wire = new THREE.LineSegments(edges,
-    new THREE.LineBasicMaterial({ color: color, transparent: true, opacity: 0.9 }));
-  mesh.add(wire);
-  return mesh;
+  m.userData.order = order; return m;
 }
-const meshRA = makeChamber(Z.RA, CONFIG.C.HEART_R);
-const meshRV = makeChamber(Z.RV, CONFIG.C.HEART_R);
-const meshLA = makeChamber(Z.LA, CONFIG.C.HEART_L);
-const meshLV = makeChamber(Z.LV, CONFIG.C.HEART_L);
-scene.add(meshRA, meshRV, meshLA, meshLV);
+const add = (geo, mat, parent = scene) => { const o = new THREE.Mesh(geo, mat); o.renderOrder = mat.userData.order || 0; parent.add(o); return o; };
 
-function makeValve(pos) {
-  const mat = new THREE.MeshStandardMaterial({
-    color: CONFIG.C.VALVE, emissive: CONFIG.C.VALVE,
-    emissiveIntensity: 0.3, roughness: 0.4
+// Solid, softly lit things: blood cells, gases, the face, the nucleus
+function clay(uni, { instanced = false, vary = '', color = 'uC', gloss = .35, rim = .5, extra = '' } = {}) {
+  return new THREE.ShaderMaterial({
+    uniforms: { ...shared, ...uni },
+    vertexShader: GLSL + VERT.replace('modelMatrix*vec4(p,1.)', instanced ? 'modelMatrix*instanceMatrix*vec4(p,1.)' : 'modelMatrix*vec4(p,1.)').replace('mat3(modelMatrix)*n', instanced ? 'mat3(modelMatrix)*mat3(instanceMatrix)*n' : 'mat3(modelMatrix)*n') + (vary ? 'attribute float aMix; varying float vMix;' : '') + `void main(){ ${vary ? 'vMix = aMix;' : ''} place(position, normal); }`,
+    fragmentShader: GLSL + `varying vec3 vN, vV, vL; varying vec2 vUv; ${vary ? 'varying float vMix;' : ''} ${Object.keys(uni).map(k => `uniform ${uni[k].value.isColor ? 'vec3' : 'float'} ${k};`).join('')}
+      void main(){ vec3 V = normalize(vV), N = normalize(vN); if(dot(N,V)<0.) N = -N; float nv = max(dot(N,V),0.), key = dot(N,KEY)*.5+.5; vec3 base = ${color};
+        vec3 c = base*(airLight(N.y)*.75 + vec3(1.02,.90,.80)*key*key*1.05); ${extra}
+        c += (airLight(N.y)*.35 + base*.65)*pow(1.-nv,2.6)*${rim.toFixed(2)};
+        c += vec3(1.,.95,.9)*pow(max(dot(N,normalize(KEY+V)),0.),48.)*${gloss.toFixed(2)};
+        gl_FragColor = vec4(enc(c),1.); }`
   });
-  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 0.2, 10), mat);
-  mesh.position.copy(pos);
-  return mesh;
-}
-const valveTri  = makeValve(new THREE.Vector3(-6, 3, 0));
-const valvePulm = makeValve(new THREE.Vector3(-6, 2.7, 0));
-const valveMit  = makeValve(new THREE.Vector3(6, 3, 0));
-const valveAor  = makeValve(new THREE.Vector3(6, 2.7, 0));
-scene.add(valveTri, valvePulm, valveMit, valveAor);
-
-function makeVessel(zone, color, radius) {
-  const r = radius !== undefined ? radius : zone.r;
-  const geo = new THREE.TubeGeometry(zone.curve, 32, r, 8, false);
-  const mat = new THREE.MeshStandardMaterial({
-    color: color, transparent: true, opacity: 0.3,
-    roughness: 0.5, flatShading: true,
-    side: THREE.DoubleSide, depthWrite: false
-  });
-  const m = new THREE.Mesh(geo, mat);
-  m.renderOrder = 2;
-  return m;
-}
-scene.add(makeVessel(Z.Vein, CONFIG.C.VEIN));
-scene.add(makeVessel(Z.Artery, CONFIG.C.ARTERY));
-scene.add(makeVessel(Z.PulmArtery, CONFIG.C.VEIN));
-scene.add(makeVessel(Z.PulmArteryR, CONFIG.C.VEIN));
-scene.add(makeVessel(Z.PulmVein, CONFIG.C.ARTERY));
-scene.add(makeVessel(Z.PulmVeinL, CONFIG.C.ARTERY));
-scene.add(makeVessel(Z.Venule, CONFIG.C.CAPILLARY_V));
-scene.add(makeVessel(Z.Arteriole, CONFIG.C.CAPILLARY_A));
-
-function makePulmCapillary(zone) {
-  const geo = new THREE.TubeGeometry(zone.curve, 48, 0.45, 6, false);
-  const mat = new THREE.MeshStandardMaterial({
-    color: 0xaa6688, transparent: true, opacity: 0.18,
-    roughness: 0.8, flatShading: true,
-    side: THREE.DoubleSide, depthWrite: false
-  });
-  const m = new THREE.Mesh(geo, mat);
-  m.renderOrder = 2;
-  return m;
-}
-scene.add(makePulmCapillary(Z.PulmCapL));
-scene.add(makePulmCapillary(Z.PulmCapR));
-
-const cellMesh = new THREE.Mesh(
-  new THREE.BoxGeometry(Z.Cell.w, Z.Cell.h, Z.Cell.d),
-  new THREE.MeshStandardMaterial({
-    color: CONFIG.C.CELL, transparent: true, opacity: 0.3,
-    emissive: 0x208030, emissiveIntensity: 0.15,
-    roughness: 0.5, flatShading: true, depthWrite: false
-  })
-);
-cellMesh.position.copy(Z.Cell.c);
-cellMesh.renderOrder = 2;
-scene.add(cellMesh);
-
-function makeLabel(text, pos, color = '#9cf') {
-  const cv = document.createElement('canvas');
-  cv.width = 256; cv.height = 64;
-  const c = cv.getContext('2d');
-  c.fillStyle = 'rgba(10,20,35,0.85)'; c.fillRect(0, 0, 256, 64);
-  c.strokeStyle = color; c.lineWidth = 2; c.strokeRect(2, 2, 252, 60);
-  c.fillStyle = color; c.font = 'bold 26px Arial';
-  c.textAlign = 'center'; c.textBaseline = 'middle';
-  c.fillText(text, 128, 32);
-  const tex = new THREE.CanvasTexture(cv);
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
-  sprite.position.copy(pos);
-  sprite.scale.set(5, 1.25, 1);
-  sprite.renderOrder = 10;
-  scene.add(sprite);
-}
-makeLabel('LUNGS', new THREE.Vector3(0, 30, 0), '#aaccff');
-makeLabel('RA', new THREE.Vector3(-12, 7, 0), '#aabbff');
-makeLabel('RV', new THREE.Vector3(-12, 0, 0), '#aabbff');
-makeLabel('LA', new THREE.Vector3(12, 7, 0), '#ffaaaa');
-makeLabel('LV', new THREE.Vector3(12, 0, 0), '#ffaaaa');
-makeLabel('BODY CELL', new THREE.Vector3(0, -11, 0), '#aaffaa');
-
-// --- INSTANCED PARTICLES ---
-const rbcGeo = new THREE.SphereGeometry(0.7, 8, 6);
-rbcGeo.scale(1, 0.4, 1);
-const rbcInstMesh = new THREE.InstancedMesh(
-  rbcGeo,
-  new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.5 }),
-  CONFIG.HEMO_COUNT
-);
-rbcInstMesh.instanceColor = new THREE.InstancedBufferAttribute(
-  new Float32Array(CONFIG.HEMO_COUNT * 3), 3
-);
-rbcInstMesh.renderOrder = 5;
-scene.add(rbcInstMesh);
-
-const o2InstMesh = new THREE.InstancedMesh(
-  new THREE.SphereGeometry(0.45, 6, 5),
-  new THREE.MeshStandardMaterial({
-    color: CONFIG.C.O2, emissive: CONFIG.C.O2,
-    emissiveIntensity: 0.4, flatShading: true
-  }),
-  CONFIG.MAX_O2
-);
-o2InstMesh.count = 0;
-o2InstMesh.renderOrder = 5;
-scene.add(o2InstMesh);
-
-const co2InstMesh = new THREE.InstancedMesh(
-  new THREE.SphereGeometry(0.35, 6, 5),
-  new THREE.MeshStandardMaterial({
-    color: CONFIG.C.CO2, emissive: 0x444a47,
-    emissiveIntensity: 0.8, flatShading: true
-  }),
-  CONFIG.MAX_CO2
-);
-co2InstMesh.count = 0;
-co2InstMesh.renderOrder = 5;
-scene.add(co2InstMesh);
-
-// --- PARTICLES ---
-class RBC {
-  constructor(pos) {
-    this.pos = pos.clone();
-    this.vel = new THREE.Vector3();
-    this.cargo = null;
-    this.speedVar = 0.85 + Math.random() * 0.3;
-    this.rotY = Math.random() * Math.PI * 2;
-    this.rotX = Math.random() * Math.PI * 2;
-    this.rotSpeed = (Math.random() - 0.5) * 2;
-  }
-}
-class Molecule {
-  constructor(pos, state) {
-    this.pos = pos.clone();
-    this.vel = new THREE.Vector3();
-    this.state = state;
-    this.carrier = null;
-    this.dead = false;
-    this.age = 0;
-    this.wobblePhase = Math.random() * Math.PI * 2;
-  }
 }
 
-const hemos = [];
-const molecules = [];
+// ---- backdrop: night violet with a little warmth behind the chest that rises with each breath
+const back = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+  depthTest: false, depthWrite: false, uniforms: { ...shared, uAt: { value: new THREE.Vector4(0, .2, .6, 1) } },
+  vertexShader: `varying vec2 vP; void main(){ vP = position.xy; gl_Position = vec4(position.xy,1.,1.); }`,
+  fragmentShader: `precision highp float; varying vec2 vP; uniform vec4 uAt; uniform float uFill;
+    void main(){ float h = vP.y*.5+.5; vec3 c = mix(vec3(.105,.050,.120), vec3(.060,.062,.150), smoothstep(.0,.85,h));
+      vec2 d = (vP-uAt.xy)*vec2(uAt.w,1.)/uAt.z; float r = dot(d,d); c += vec3(.225,.085,.205)*exp(-r*1.5)*(.80+.20*uFill) + vec3(.04,.05,.13)*exp(-r*5.);
+      c += (fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)/170.; gl_FragColor = vec4(c,1.); }`
+}));
+back.frustumCulled = false; back.renderOrder = -10; scene.add(back);
 
-function spawnPos(i) {
-  const r = () => (Math.random() - 0.5);
-  switch (i % 9) {
-    case 0: return Z.LungL.c.clone().add(new THREE.Vector3(r()*8, r()*8, r()*8));
-    case 1: return Z.LungR.c.clone().add(new THREE.Vector3(r()*8, r()*8, r()*8));
-    case 2: return Z.RA.c.clone().add(new THREE.Vector3(r()*3, r()*3, r()*3));
-    case 3: return Z.RV.c.clone().add(new THREE.Vector3(r()*3, r()*3, r()*3));
-    case 4: return Z.LA.c.clone().add(new THREE.Vector3(r()*3, r()*3, r()*3));
-    case 5: return Z.LV.c.clone().add(new THREE.Vector3(r()*3, r()*3, r()*3));
-    case 6: return Z.Vein.curve.getPoint(Math.random());
-    case 7: return Z.Artery.curve.getPoint(Math.random());
-    case 8: return Z.Cell.c.clone().add(new THREE.Vector3(r()*4, r()*2, r()*3));
-  }
-}
-for (let i = 0; i < CONFIG.HEMO_COUNT; i++) hemos.push(new RBC(spawnPos(i)));
-
-// --- CIRCUIT ---
-const CIRCUIT = [
-  { kind: 'kicked', target: new THREE.Vector3(-6, 3.2, 0), phase: 'kickAtria', arriveR: 1.5, idleSpeed: 4, kickSpeed: 18 },
-  { kind: 'kicked', target: new THREE.Vector3(-6, -1.5, 0), phase: 'always', arriveR: 1.5, idleSpeed: 4, kickSpeed: 6 },
-  { kind: 'kicked', target: new THREE.Vector3(-6, 5, -4), phase: 'kickVentr', arriveR: 1.5, idleSpeed: 3, kickSpeed: 25 },
-  { kind: 'curveAlt', curveL: 'PulmArtery', curveR: 'PulmArteryR', speed: 22 },
-  { kind: 'capillary', curveL: 'PulmCapL', curveR: 'PulmCapR', speed: 6 },
-  { kind: 'curveAlt', curveL: 'PulmVeinL', curveR: 'PulmVein', speed: 18 },
-  { kind: 'kicked', target: new THREE.Vector3(6, 3.2, 0), phase: 'kickAtria', arriveR: 1.5, idleSpeed: 4, kickSpeed: 18 },
-  { kind: 'kicked', target: new THREE.Vector3(6, -1.5, 0), phase: 'always', arriveR: 1.5, idleSpeed: 4, kickSpeed: 6 },
-  { kind: 'kicked', target: new THREE.Vector3(6, 5, 4), phase: 'kickVentr', arriveR: 1.5, idleSpeed: 3, kickSpeed: 25 },
-  { kind: 'curve', curve: 'Artery', speed: 22 },
-  { kind: 'curve', curve: 'Arteriole', speed: 14 },
-  { kind: 'cell', dwellMin: 0.6, speed: 4 },
-  { kind: 'curve', curve: 'Venule', speed: 14 },
-  { kind: 'curve', curve: 'Vein', speed: 22 },
-];
-
-function initStage(rbc, spawnIdx) {
-  const map = [4, 4, 0, 1, 6, 7, 13, 9, 11];
-  rbc.stage = map[spawnIdx % 9];
-  rbc.stageT = 0;
-  rbc.lungSide = (Math.random() < 0.5) ? 'L' : 'R';
-}
-for (let i = 0; i < hemos.length; i++) initStage(hemos[i], i);
-
-// --- ZONE DETECTION ---
-function inSphere(p, zone) {
-  const dx = p.x-zone.c.x, dy = p.y-zone.c.y, dz = p.z-zone.c.z;
-  return dx*dx + dy*dy + dz*dz < zone.r*zone.r;
-}
-function inBox(p, zone) {
-  return Math.abs(p.x-zone.c.x) < zone.w/2 &&
-         Math.abs(p.y-zone.c.y) < zone.h/2 &&
-         Math.abs(p.z-zone.c.z) < zone.d/2;
-}
-function inTrachea(p) {
-  return Math.abs(p.x) < 2.5 && p.y > Z.Trachea.bottom && p.y < Z.Trachea.top + 1 &&
-         Math.abs(p.z) < 2.5;
-}
-const _abx = new THREE.Vector3(), _apx = new THREE.Vector3();
-function nearTube(p, zone, slack=0) {
-  _abx.subVectors(zone.b, zone.a);
-  _apx.subVectors(p, zone.a);
-  const t = Math.max(0, Math.min(1, _apx.dot(_abx) / _abx.lengthSq()));
-  const cx = zone.a.x + _abx.x*t, cy = zone.a.y + _abx.y*t, cz = zone.a.z + _abx.z*t;
-  const dx = p.x-cx, dy = p.y-cy, dz = p.z-cz;
-  const lim = zone.r + slack;
-  return { inside: (dx*dx+dy*dy+dz*dz) < lim*lim, t };
-}
-
-// --- SIM ---
-let simT = 0;
-const tmpV = new THREE.Vector3();
-const _m4 = new THREE.Matrix4();
-const _qt = new THREE.Quaternion();
-const _eu = new THREE.Euler();
-const _scl = new THREE.Vector3(1, 1, 1);
-
-function applyEase(p, vel, target, ease, dt) {
-  vel.x += (target.x - vel.x) * ease;
-  vel.y += (target.y - vel.y) * ease;
-  vel.z += (target.z - vel.z) * ease;
-  p.x += vel.x * dt;
-  p.y += vel.y * dt;
-  p.z += vel.z * dt;
-}
-
-function tryPickupO2AtPos(rbc, dt) {
-  if (rbc.cargo) return;
-  if (Math.random() > (1 - Math.exp(-CONFIG.PICKUP_RATE_PER_S * dt))) return;
-  let best = null, bestD2 = CONFIG.PICKUP_RADIUS_SQ;
-  for (const m of molecules) {
-    if (m.carrier || m.state !== GAS.O2) continue;
-    if (!(inSphere(m.pos, Z.LungL) || inSphere(m.pos, Z.LungR))) continue;
-    const dx = m.pos.x-rbc.pos.x, dy = m.pos.y-rbc.pos.y, dz = m.pos.z-rbc.pos.z;
-    const d2 = dx*dx + dy*dy + dz*dz;
-    if (d2 < bestD2) { bestD2 = d2; best = m; }
-  }
-  if (best) {
-    rbc.cargo = best;
-    best.carrier = rbc;
-  }
-}
-
-const _dirV = new THREE.Vector3();
-function updateRBC(rbc, dt, phases) {
-  const stage = CIRCUIT[rbc.stage];
-  const target = tmpV.set(0, 0, 0);
-  const spd = rbc.speedVar;
-
-  let aimPoint = null;
-  let speed = 6;
-  let advance = false;
-
-  switch (stage.kind) {
-    case 'kicked': {
-      aimPoint = stage.target;
-      const isKick = stage.phase === 'always' ? true :
-                     stage.phase === 'kickAtria' ? phases.kickAtria :
-                     stage.phase === 'kickVentr' ? phases.kickVentr : false;
-      speed = isKick ? stage.kickSpeed : stage.idleSpeed;
-      const d2 = rbc.pos.distanceToSquared(aimPoint);
-      if (d2 < stage.arriveR * stage.arriveR) {
-        if (stage.phase === 'always') advance = true;
-        else if (isKick) advance = true;
-      }
-      break;
-    }
-    case 'point': {
-      aimPoint = stage.target;
-      speed = stage.speed;
-      if (rbc.pos.distanceToSquared(aimPoint) < stage.arriveR * stage.arriveR) advance = true;
-      break;
-    }
-    case 'curve':
-    case 'curveAlt':
-    case 'capillary': {
-      let curveName;
-      if (stage.kind === 'curve') curveName = stage.curve;
-      else curveName = (rbc.lungSide === 'L') ? stage.curveL : stage.curveR;
-      const zone = Z[curveName];
-      if (rbc.stageT === 0) {
-        const ab = _dirV.subVectors(zone.curve.getPoint(1), zone.curve.getPoint(0));
-        const ap = _abx.subVectors(rbc.pos, zone.curve.getPoint(0));
-        rbc.stageT = Math.max(0.001, Math.min(0.2, ap.dot(ab) / ab.lengthSq()));
-      }
-      rbc.stageT += (stage.speed * spd / zone.length) * dt;
-      if (rbc.stageT >= 1.0) {
-        rbc.stageT = 1.0;
-        advance = true;
-      }
-      const next = zone.curve.getPoint(rbc.stageT);
-      target.x = (next.x - rbc.pos.x) * 12;
-      target.y = (next.y - rbc.pos.y) * 12;
-      target.z = (next.z - rbc.pos.z) * 12;
-      if (stage.kind === 'capillary' && !rbc.cargo) {
-        tryPickupO2AtPos(rbc, dt);
-      }
-      break;
-    }
-    case 'cell': {
-      if (!rbc.cellO2Dropped && rbc.cargo && rbc.cargo.state === GAS.O2) {
-        const m = rbc.cargo;
-        m.carrier = null;
-        m.state = GAS.CO2;
-        m.pos.copy(rbc.pos);
-        m.vel.set((Math.random()-0.5)*3, (Math.random()-0.5)*3, (Math.random()-0.5)*3);
-        m.age = 0;
-        rbc.cargo = null;
-        rbc.cellO2Dropped = true;
-        let co2Count = 0;
-        for (const mm of molecules) if (mm.state === GAS.CO2) co2Count++;
-        const extraToAdd = Math.min(3, CONFIG.MAX_CO2 - co2Count);
-        for (let i = 0; i < extraToAdd; i++) {
-          const extra = new Molecule(
-            new THREE.Vector3(
-              rbc.pos.x + (Math.random()-0.5) * 2,
-              rbc.pos.y + (Math.random()-0.5) * 2,
-              rbc.pos.z + (Math.random()-0.5) * 2
-            ),
-            GAS.CO2
-          );
-          extra.vel.set((Math.random()-0.5)*3, (Math.random()-0.5)*3, (Math.random()-0.5)*3);
-          molecules.push(extra);
-        }
-      }
-      rbc.stageT += dt;
-      if (!rbc.cellExit) rbc.cellExit = new THREE.Vector3(-5, -16, 0);
-      aimPoint = rbc.cellExit;
-      speed = stage.speed;
-      if (rbc.stageT > stage.dwellMin && rbc.pos.distanceToSquared(aimPoint) < 9) {
-        advance = true;
-      }
-      break;
-    }
-  }
-
-  if (aimPoint) {
-    target.x = (aimPoint.x - rbc.pos.x) * speed;
-    target.y = (aimPoint.y - rbc.pos.y) * speed;
-    target.z = (aimPoint.z - rbc.pos.z) * speed;
-  }
-
-  target.x += (Math.random() - 0.5) * 1.0;
-  target.y += (Math.random() - 0.5) * 1.0;
-  target.z += (Math.random() - 0.5) * 1.0;
-
-  applyEase(rbc.pos, rbc.vel, target, 0.25, dt);
-
-  const distSq = rbc.pos.x*rbc.pos.x + rbc.pos.y*rbc.pos.y + rbc.pos.z*rbc.pos.z;
-  if (distSq > 1225) rbc.pos.multiplyScalar(35 / Math.sqrt(distSq));
-
-  rbc.rotY += rbc.rotSpeed * dt;
-  rbc.rotX += rbc.rotSpeed * 0.5 * dt;
-
-  if (advance) {
-    rbc.stage = (rbc.stage + 1) % CIRCUIT.length;
-    rbc.stageT = 0;
-    const next = CIRCUIT[rbc.stage];
-    if (next.kind === 'curveAlt' && next.curveL === 'PulmArtery') {
-      rbc.lungSide = (Math.random() < 0.5) ? 'L' : 'R';
-    }
-    if (next.kind === 'cell') {
-      rbc.cellO2Dropped = false;
-    }
-  }
-}
-
-function updateMolecule(m, dt, phases) {
-  m.age += dt;
-  m.wobblePhase += dt * 3;
-
-  if (m.carrier) {
-    m.pos.copy(m.carrier.pos);
-    m.pos.y += 0.7;
-    return;
-  }
-
-  const target = tmpV.set(0, 0, 0);
-
-  if (m.state === GAS.O2) {
-    if (m.pos.y > Z.Trachea.top) {
-      // Always pull O2 down into the trachea regardless of phase.
-      // Strong during inhale, moderate during hold, gentle (but still down) during exhale.
-      // Only kill if O2 has somehow drifted very high and exhale is active.
-      target.x += (0 - m.pos.x) * 8;
-      target.z += (0 - m.pos.z) * 8;
-      if (phases.inhaling) {
-        target.y -= 40;
-      } else if (phases.exhaling) {
-        target.y -= 5; // mild downward; exhale is pushing other things up but new O2 keeps falling
-        if (m.pos.y > Z.Trachea.top + 6) { m.dead = true; return; }
-      } else {
-        target.y -= 20;  // stronger pull during hold so O2 reliably reaches lungs
-      }
-    }
-    else if (inTrachea(m.pos)) {
-      if (phases.inhaling) {
-        target.y -= 35;
-        target.x += (0 - m.pos.x) * 5;
-        target.z += (0 - m.pos.z) * 5;
-      } else if (phases.exhaling) {
-        const p = phases.exhaleProgress;
-        const ramp = 0.3 + p * 0.7;
-        target.y += 25 * ramp;
-        target.x += (0 - m.pos.x) * 5;
-        target.z += (0 - m.pos.z) * 5;
-      } else {
-        target.x += (0 - m.pos.x) * 3;
-        target.z += (0 - m.pos.z) * 3;
-      }
-      if (m.fanSide === undefined && m.pos.y < Z.Trachea.bottom + 3) {
-        m.fanSide = Math.random() < 0.5 ? -1 : 1;
-      }
-    }
-    else if (inSphere(m.pos, Z.LungL) || inSphere(m.pos, Z.LungR)) {
-      if (phases.exhaling) {
-        const p = phases.exhaleProgress;
-        const ramp = 0.3 + p * 0.7; 
-        const lungC = m.pos.x < 0 ? Z.LungL.c : Z.LungR.c;
-        if (m.pos.y < lungC.y + 2) {
-          target.y += 30 * ramp;
-          target.x += (lungC.x - m.pos.x) * 1.5 * ramp;
-          target.z += (0 - m.pos.z) * 2 * ramp;
-        } else {
-          target.x += (0 - m.pos.x) * 8 * ramp;
-          target.y += (Z.Trachea.bottom + 2 - m.pos.y) * 6 * ramp + 10 * ramp;
-          target.z += (0 - m.pos.z) * 8 * ramp;
-        }
-        target.x += Math.sin(m.wobblePhase) * 1.5;
-        target.z += Math.cos(m.wobblePhase * 1.3) * 1.5;
-      } else if (phases.holdAfterExhale || phases.holdAfterInhale) {
-        target.x += Math.sin(m.wobblePhase) * 2;
-        target.y += Math.cos(m.wobblePhase * 1.3) * 1;
-        target.z += Math.sin(m.wobblePhase * 0.7) * 2;
-      } else {
-        const lungC = m.pos.x < 0 ? Z.LungL.c : Z.LungR.c;
-        if (m.lungHome === undefined) {
-          const r = 3 + Math.random() * 4;
-          const theta = Math.random() * Math.PI * 2;
-          const phi = Math.acos(2 * Math.random() - 1);
-          m.lungHome = new THREE.Vector3(
-            lungC.x + r * Math.sin(phi) * Math.cos(theta),
-            lungC.y + r * Math.sin(phi) * Math.sin(theta),
-            lungC.z + r * Math.cos(phi)
-          );
-        }
-        target.x += (m.lungHome.x - m.pos.x) * 4;
-        target.y += (m.lungHome.y - m.pos.y) * 4;
-        target.z += (m.lungHome.z - m.pos.z) * 4;
-        if (m.pos.distanceToSquared(m.lungHome) < 4 && Math.random() < 0.02) {
-          m.lungHome = undefined;
-        }
-        target.x += Math.sin(m.wobblePhase) * 4;
-        target.y += Math.cos(m.wobblePhase * 1.3) * 4;
-        target.z += Math.sin(m.wobblePhase * 0.7) * 4;
-      }
-    }
-    else if (m.pos.y < Z.Trachea.top && m.pos.y > 8) {
-      if (phases.exhaling) {
-        const p = phases.exhaleProgress;
-        const ramp = 0.4 + p * 0.6;
-        target.x += (0 - m.pos.x) * 8 * ramp;
-        target.y += (Z.Trachea.bottom + 1 - m.pos.y) * 6 * ramp + 12 * ramp;
-        target.z += (0 - m.pos.z) * 8 * ramp;
-      } else {
-        if (m.fanSide === undefined) m.fanSide = Math.random() < 0.5 ? -1 : 1;
-        const bronchus = m.fanSide < 0 ? Z.BronchusL : Z.BronchusR;
-        const ab = bronchus.curve.getPoint(1).clone().sub(bronchus.curve.getPoint(0));
-        const ap = m.pos.clone().sub(bronchus.curve.getPoint(0));
-        let t = Math.max(0, Math.min(1, ap.dot(ab) / ab.lengthSq()));
-        const aheadT = Math.min(1, t + 0.18);
-        const next = bronchus.curve.getPoint(aheadT);
-        target.x = (next.x - m.pos.x) * 10;
-        target.y = (next.y - m.pos.y) * 10;
-        target.z = (next.z - m.pos.z) * 10;
-      }
-    }
-    else {
-      // O2 below airway and outside lungs — recover toward nearest lung instead of dying instantly
-      // Only kill if truly far from the system
-      if (m.pos.y < -5 || Math.abs(m.pos.x) > 25 || Math.abs(m.pos.z) > 15) {
-        m.dead = true;
-        return;
-      }
-      const lungC = m.pos.x < 0 ? Z.LungL.c : Z.LungR.c;
-      target.x += (lungC.x - m.pos.x) * 8;
-      target.y += (lungC.y - m.pos.y) * 8;
-      target.z += (lungC.z - m.pos.z) * 8;
-    }
-  }
-  else { // CO2 Routing Engine — waypoint-based path
-    // CO2 follows a fixed sequence of waypoints. Each step is "go here, advance when close enough or stuck."
-    // This eliminates boundary-flipping behavior because the routing decision doesn't depend on position.
-
-    // Initialize path on first frame if missing (CO2 only spawns at body cell)
-    if (m.pathStep === undefined) {
-      m.pathStep = 0;
-      m.pathT = 0;          // for curve-following waypoints, current parameter along curve
-      m.pathEntered = m.age;
-      m.lungSide = (Math.random() < 0.5) ? 'L' : 'R';
-    }
-
-    const stepAge = m.age - m.pathEntered;
-
-    const advance = (newStep) => {
-      m.pathStep = newStep;
-      m.pathT = 0;
-      m.pathEntered = m.age;
-      m.lungHome = undefined;  // reset diffusion target on each stage
-    };
-
-    // Helper: pull toward a target point with given force
-    const pullTo = (tx, ty, tz, force) => {
-      target.x += (tx - m.pos.x) * force;
-      target.y += (ty - m.pos.y) * force;
-      target.z += (tz - m.pos.z) * force;
-    };
-
-    // Helper: follow a curve. Advances m.pathT, pulls toward a point slightly ahead.
-    const followCurve = (curve, length, speed, lookahead) => {
-      if (m.pathT === 0) {
-        // First entry: find closest point on curve
-        const p0 = curve.getPoint(0), p1 = curve.getPoint(1);
-        const ab = p1.clone().sub(p0);
-        const ap = m.pos.clone().sub(p0);
-        m.pathT = Math.max(0.001, Math.min(0.2, ap.dot(ab) / ab.lengthSq()));
-      }
-      m.pathT = Math.min(1, m.pathT + (speed / length) * dt);
-      const aheadT = Math.min(1, m.pathT + lookahead);
-      const aim = curve.getPoint(aheadT);
-      pullTo(aim.x, aim.y, aim.z, 14);
-    };
-
-    switch (m.pathStep) {
-      case 0: { // Exit body cell toward venule entry
-        pullTo(-5, -16, 0, 10);
-        if (m.pos.distanceToSquared(new THREE.Vector3(-5, -16, 0)) < 4 || stepAge > 3) advance(1);
-        break;
-      }
-      case 1: { // Ride venule curve
-        followCurve(Z.Venule.curve, Z.Venule.length, 14, 0.15);
-        if (m.pathT >= 0.95 || stepAge > 5) advance(2);
-        break;
-      }
-      case 2: { // Ride main vein curve up to RA entry
-        followCurve(Z.Vein.curve, Z.Vein.length, 22, 0.1);
-        if (m.pathT >= 0.9 || stepAge > 6) advance(3);
-        break;
-      }
-      case 3: { // RA descent toward tricuspid valve area
-        pullTo(-6, 1, 0, 12);
-        if (m.pos.y < 2 || stepAge > 2) advance(4);
-        break;
-      }
-      case 4: { // RV outflow sweep — drive z back to outflow tract
-        pullTo(-6, -1, -5, 14);
-        if (m.pos.z < -3.5 || stepAge > 2) advance(5);
-        break;
-      }
-      case 5: { // Ride pulmonary artery to lung
-        const tube = m.lungSide === 'L' ? Z.PulmArtery : Z.PulmArteryR;
-        followCurve(tube.curve, tube.length, 22, 0.1);
-        if (m.pathT >= 0.95 || stepAge > 5) advance(6);
-        break;
-      }
-      case 6: { // Diffuse in lung; wait for exhale
-        const lungC = m.lungSide === 'L' ? Z.LungL.c : Z.LungR.c;
-        if (m.lungHome === undefined) {
-          const r = 3 + Math.random() * 4;
-          const theta = Math.random() * Math.PI * 2;
-          const phi = Math.acos(2 * Math.random() - 1);
-          const isLeft = m.lungSide === 'L';
-          const xOffset = (isLeft ? -1 : 1) * Math.abs(r * Math.sin(phi) * Math.cos(theta));
-          m.lungHome = new THREE.Vector3(
-            lungC.x + xOffset,
-            lungC.y + r * Math.sin(phi) * Math.sin(theta),
-            lungC.z + r * Math.cos(phi)
-          );
-        }
-        pullTo(m.lungHome.x, m.lungHome.y, m.lungHome.z, 5);
-        if (m.pos.distanceToSquared(m.lungHome) < 4 && Math.random() < 0.02) m.lungHome = undefined;
-        if (phases.exhaling) advance(7);
-        break;
-      }
-      case 7: { // Funnel from lung up through bronchus to trachea base
-        pullTo(0, Z.Trachea.bottom + 1, 0, 10);
-        if (m.pos.y > Z.Trachea.bottom - 1 && Math.abs(m.pos.x) < 3 && Math.abs(m.pos.z) < 3) advance(8);
-        // If inhale starts while we're still here, go back to lung
-        if (phases.inhaling && stepAge > 0.5) advance(6);
-        // Safety: if stuck too long, go back to lung to retry next exhale
-        if (stepAge > 4) advance(6);
-        break;
-      }
-      case 8: { // Ride trachea up and out
-        pullTo(0, Z.Trachea.top + 3, 0, 12);
-        if (m.pos.y > Z.Trachea.top + 1) { m.dead = true; return; }
-        if (stepAge > 3) { m.dead = true; return; }
-        break;
-      }
-    }
-  }
-
-  target.x += (Math.random()-0.5) * 3;
-  target.y += (Math.random()-0.5) * 3;
-  target.z += (Math.random()-0.5) * 3;
-
-  applyEase(m.pos, m.vel, target, 0.18, dt);
-
-  if (m.pos.y < -22 || m.pos.y > Z.Trachea.top + 5 ||
-      Math.abs(m.pos.x) > 35 || Math.abs(m.pos.z) > 35) {
-    m.dead = true;
-  }
-  // Increased lifespan so they don't despawn before completing the trip
-  if (m.age > 60) m.dead = true; 
-}
-
-// --- CAMERA ---
-let camAngleY = 0, camAngleX = 0.35, camDist = 70;
-let autoRotate = false, dragging = false;
-let lastX = 0, lastY = 0;
-let pinchDistStart = 0, pinchStart = 0;
-
-const dom = renderer.domElement;
-dom.addEventListener('pointerdown', e => {
-  dragging = true; lastX = e.clientX; lastY = e.clientY;
-  dom.setPointerCapture(e.pointerId);
+// ---- the floor: a pool of light that keeps up and down clear as you turn it
+const floorMat = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, uniforms: { ...shared },
+  vertexShader: `varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+  fragmentShader: `precision highp float; varying vec2 vP; void main(){ float r = length(vP)/34.; float a = pow(max(0.,1.-r),1.6)*.34; float s = exp(-dot(vP*vec2(.12,.2),vP*vec2(.12,.2)))*.30; gl_FragColor = vec4(mix(vec3(.62,.38,.60),vec3(.10,.04,.12),s/(a+s+.001)), a*.62+s*.5); }`
 });
-dom.addEventListener('pointerup', e => {
-  dragging = false;
-  if (dom.hasPointerCapture(e.pointerId)) dom.releasePointerCapture(e.pointerId);
+const floor = new THREE.Mesh(new THREE.CircleGeometry(34, 48), floorMat); floor.rotation.x = -Math.PI / 2; floor.position.y = -18; floor.renderOrder = -5; scene.add(floor);
+
+// ---- shapes
+// a closed form from a function of direction, so organs can be drawn as soft bodies
+function body(f, nu = 40, nv = 28) {
+  const g = new THREE.SphereGeometry(1, nu, nv), p = g.attributes.position, v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); f(v); p.setXYZ(i, v.x, v.y, v.z); }
+  g.computeVertexNormals();
+  const n = g.attributes.normal, w = nu + 1; // close the seam
+  for (let j = 0; j <= nv; j++) { const a = j * w, b = a + nu; v.set(n.getX(a) + n.getX(b), n.getY(a) + n.getY(b), n.getZ(a) + n.getZ(b)).normalize(); n.setXYZ(a, v.x, v.y, v.z); n.setXYZ(b, v.x, v.y, v.z); }
+  return g;
+}
+const sgnpow = (x, e) => Math.sign(x) * Math.pow(Math.abs(x), e);
+
+// a tube along points, with its own width at each one
+function tube(points, radii, around = 18) {
+  const n = points.length, P = [], N = [], U = [], I = []; let up = new THREE.Vector3(0, 0, 1); const T = new THREE.Vector3(), X = new THREE.Vector3(), Y = new THREE.Vector3();
+  let L = [0]; for (let i = 1; i < n; i++) L.push(L[i - 1] + points[i].distanceTo(points[i - 1]));
+  for (let i = 0; i < n; i++) {
+    T.subVectors(points[Math.min(n - 1, i + 1)], points[Math.max(0, i - 1)]).normalize(); X.copy(up).addScaledVector(T, -up.dot(T)).normalize(); Y.crossVectors(T, X); up.copy(X);
+    for (let k = 0; k <= around; k++) { const a = k / around * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), nx = X.x * c + Y.x * s, ny = X.y * c + Y.y * s, nz = X.z * c + Y.z * s; N.push(nx, ny, nz); P.push(points[i].x + nx * radii[i], points[i].y + ny * radii[i], points[i].z + nz * radii[i]); U.push(L[i] / L[n - 1], k / around); }
+  }
+  for (let i = 0; i < n - 1; i++) for (let k = 0; k < around; k++) { const a = i * (around + 1) + k, b = a + around + 1; I.push(a, b, a + 1, b, b + 1, a + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); return g;
+}
+function join(list) { // several shapes into one, so they cost one draw
+  const P = [], N = [], U = [], I = []; let o = 0;
+  for (const g of list) { P.push(...g.attributes.position.array); N.push(...g.attributes.normal.array); U.push(...g.attributes.uv.array); for (const i of g.index.array) I.push(i + o); o += g.attributes.position.count; }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I); return g;
+}
+// follow the model's own curves, one after another, easing the corners between them
+function along(parts, soften = 6, each = 40) {
+  let pts = [], r = []; parts.forEach(([curve, r0, r1], k) => { for (let i = k ? 1 : 0; i <= each; i++) { pts.push(curve.getPoint(i / each)); r.push(r0 + (r1 - r0) * i / each); } });
+  for (let s = 0; s < soften; s++) { pts = pts.map((p, i) => i && i < pts.length - 1 ? pts[i - 1].clone().add(pts[i + 1]).multiplyScalar(.25).addScaledVector(p, .5) : p); r = r.map((x, i) => i && i < r.length - 1 ? (r[i - 1] + r[i + 1]) * .25 + x * .5 : x); }
+  return [pts, r];
+}
+function leaflets(n, R) {
+  const P = [], N = [], U = [], I = [], M = []; const A = 8, B = 5;
+  for (let l = 0; l < n; l++) { const o = P.length / 3; for (let j = 0; j <= B; j++) for (let i = 0; i <= A; i++) { P.push(l, i / A, j / B); N.push(0, 1, 0); U.push(i / A, j / B); } for (let j = 0; j < B; j++) for (let i = 0; i < A; i++) { const a = o + j * (A + 1) + i, b = a + A + 1; I.push(a, b, a + 1, b, b + 1, a + 1); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I);
+  const m = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { ...shared, uOpen: { value: 0 }, uLit: { value: 0 }, uN: { value: n }, uR: { value: R }, uC: { value: PAL.valve } },
+    vertexShader: `varying vec3 vN, vV; varying float vE; uniform float uOpen, uN, uR;
+      vec3 leaf(float l, float w, float v){ float S = 6.2831853/uN, a = (l+w)*S, th = mix(.10,1.25,uOpen), t = w*2.-1.; float len = v*(1.-.18*t*t*uOpen); a = mix(a, (l+.5)*S, .38*v*uOpen); float r = uR*(1.-len*cos(th)*.985); return vec3(cos(a)*r, -uR*len*sin(th) - .16*uR*sin(v*3.14159)*(1.-uOpen), sin(a)*r); }
+      void main(){ vec3 q = position, p = leaf(q.x,q.y,q.z), a = leaf(q.x,q.y+.02,q.z)-p, b = leaf(q.x,q.y,q.z+.02)-p; vec3 n = cross(a,b); vN = normalize(mat3(modelMatrix)*(n+vec3(0.,1e-6,0.))); vec4 w = modelMatrix*vec4(p,1.); vV = cameraPosition-w.xyz; vE = max(q.z, 1.-q.z*3.); gl_Position = projectionMatrix*viewMatrix*w; }`,
+    fragmentShader: GLSL + `varying vec3 vN, vV; varying float vE; uniform vec3 uC; uniform float uLit;
+      void main(){ vec3 V = normalize(vV), N = normalize(vN); if(dot(N,V)<0.) N = -N; float key = dot(N,KEY)*.5+.5; vec3 c = uC*(airLight(N.y)*.45+vec3(.85,.72,.66)*key*key); c *= .62+.5*smoothstep(.55,1.,vE); c += vec3(1.,.72,.45)*uLit*(.35+.45*vE); gl_FragColor = vec4(enc(c),1.); }` });
+  return new THREE.Mesh(g, m);
+}
+const ring = R => { const m = clay({ uC: { value: PAL.valve }, uLit: { value: 0 } }, { color: 'uC*.55', gloss: .3, extra: 'c += vec3(1.,.62,.38)*uLit*.9;' }); const o = new THREE.Mesh(new THREE.TorusGeometry(R, .11, 8, 36), m); o.rotation.x = Math.PI / 2; return o; };
+// ===== The model. Nothing here is pushed or pulled. Every molecule and cell has a place on a path, and only two things move them:
+// the lungs filling and emptying, and the heart beating. The same paths draw the airway and the vessels =====
+const FACE_Y = 36.2, V3 = (x, y, z) => new THREE.Vector3(x, y, z), clamp01 = x => Math.max(0, Math.min(1, x)), soft = x => { x = clamp01(x); return x * x * (3 - 2 * x); };
+let seedN = 7; const chance = () => { seedN = (seedN * 48271) % 2147483647; return seedN / 2147483647; };
+const place = () => { for (;;) { const a = chance() * 2 - 1, b = chance() * 2 - 1, c = chance() * 2 - 1; if (a * a + b * b + c * c < 1) return [a, b, c]; } }; // a spot of one's own across the width of a tube
+
+// ---- breath: how full the lungs are, from 0 to 1
+const BREATH = { in: 2.3, out: 2.8, rest: .5 }; BREATH.all = BREATH.in + BREATH.out + BREATH.rest; // about 11 breaths a minute, at ease
+const curve = flow => { const T = [0]; for (let i = 0; i < 200; i++) T.push(T[i] + flow((i + .5) / 200)); return p => { p = clamp01(p) * 200; const i = Math.min(199, Math.floor(p)); return (T[i] + (T[i + 1] - T[i]) * (p - i)) / T[200]; }; };
+const fillUp = curve(p => Math.min(1, p / .25, (1 - p) / .30)), letGo = curve(p => Math.min(p / .16, Math.pow((1 - p) / .84, 1.25))); // breathing out falls away by itself
+function breathAt(t) { const b = t % BREATH.all; return b < BREATH.in ? { word: 'INHALE', p: b / BREATH.in, V: fillUp(b / BREATH.in) } : b < BREATH.in + BREATH.out ? { word: 'EXHALE', p: (b - BREATH.in) / BREATH.out, V: 1 - letGo((b - BREATH.in) / BREATH.out) } : { word: 'PAUSE', p: (b - BREATH.in - BREATH.out) / BREATH.rest, V: 0 }; }
+
+// ---- heart: one beat from the atrial squeeze. filled: blood that has come into the ventricle so far; sent: blood that has left it
+const BEAT = .86; // 70 a minute
+const HEART = f => { // f: 0 to 1 through the beat
+  const filled = .25 * soft(f / .15) + .60 * soft((f - .56) / .24) + .15 * clamp01((f - .72) / .28), sent = soft((f - .19) / .31);
+  return { f, filled, sent, ventricle: .75 + filled - sent, atrium: (f - filled + .1) / .42, inOpen: f < .17 ? .45 + .55 * Math.sin(Math.PI * clamp01(f / .16)) * (f < .16 ? 1 : 0) - (f > .13 ? (f - .13) * 11 : 0) : f > .55 ? .45 * soft((f - .55) / .05) + .55 * Math.sin(Math.PI * clamp01((f - .56) / .24)) : 0, outOpen: f > .18 && f < .52 ? Math.min(1, (f - .18) / .04, (.52 - f) / .04) : 0 };
+};
+
+// ---- the airway: one trunk, two bronchi, six branches in each lung
+const swell = V => 1 + .20 * V, HILUM = s => V3(4.4 * s, 20.6, 0);
+const TRUNK = [[0, 34.7, 1.3], [0, 33.0, .3], [0, 30.6, 0], [0, 26.6, 0], [0, 23.4, 0]], TRUNK_R = [.5, 1.3, 1.55, 1.55, 1.5];
+const FORK = [[1.7, 21.8, 0], [4.4, 20.6, 0]], FORK_R = [1.2, 1.0];
+const LOBES = [[1.9, 1.7, 0], [2.7, 0, .3], [2.1, -2.0, 0]], TIPS = [[4.2, 3.4, 1.0, 0], [6.4, 2.6, 1.3, 0], [6.9, -.4, 1.2, 1], [4.8, .4, 1.5, 1], [6.0, -2.6, 1.3, 2], [3.7, -2.1, 1.1, 2]]; // from the hilum, outward
+const lungForm = (v, side) => { // the lung as a body around its hilum. v: a direction
+  const y = v.y, r = Math.min(1.24, Math.pow(Math.max(1e-6, 1 - y * y), -.09)), out = v.x * side * r, w = y > 0 ? 1 - .34 * y * y : 1 + .04 * y;
+  let X = out > 0 ? out * 6.6 * w : -4.9 * Math.tanh(-out * 1.55) * w * 1.06; const Zz = v.z * r * (1 - .16 * y) * 5.7;
+  X -= 1.2 * Math.max(0, y) ** 2; let Y = y > 0 ? y * 8.4 : y * 8.2; if (y < 0) Y += Math.pow(-y, 3) * (2.0 - (v.x * v.x + v.z * v.z) * 2.0 - X * .30);
+  return v.set((X + 4.6) * side, Y, Zz);
+};
+const airPaths = []; // [side][tip]: 81 even steps from the lips to the tip, the last part held by the lung
+for (const s of [-1, 1]) airPaths.push(TIPS.map(t => {
+  const H = HILUM(s), L = LOBES[t[3]], c = new THREE.CatmullRomCurve3([...TRUNK.map(p => V3(...p)), ...FORK.map(p => V3(p[0] * s, p[1], p[2])), V3(L[0] * s, L[1], L[2]).add(H), V3(t[0] * s, t[1], t[2]).add(H)], false, 'centripetal');
+  const n = TRUNK.length + 3, R = [...TRUNK_R, ...FORK_R, .72, .42]; c.arcLengthDivisions = 400; const len = c.getLengths(400), out = { p: [], r: [], h: 0, curve: c };
+  for (let i = 0; i <= 80; i++) { const u = c.getUtoTmapping(i / 80), k = u * n, j = Math.min(n - 1, Math.floor(k)); out.p.push(c.getPoint(u)); out.r.push(R[j] + (R[j + 1] - R[j]) * (k - j)); if (k < n - 2) out.h = i / 80; } return out;
+}));
+const DEAD = .20, HOME = .32; // the airway holds a fifth of a breath; by .32 a molecule has reached its own spot in the lung
+const _q = V3(), _h = [HILUM(-1), HILUM(1)];
+function drift(m, t, out) { // carbon dioxide wanders on its own slow, never quite repeating way through the whole open space of its lung, and cannot leave it
+  const [a, b, c] = m.own, w = (k, p) => Math.sin(t * k + p * 11), p = .62 * w(.95 + .3 * b, a) + .55 * w(1.7 - .4 * c, b + 2), q = .62 * w(.80 - .3 * a, c) + .55 * w(1.45 + .4 * b, a + 4), k = 1.12 / Math.sqrt(1 + p * p + q * q);
+  return out.set((5.5 + 3.5 * p * k) * (m.side ? 1 : -1), .6 + 4.6 * q * k, 1.7 + 1.2 * w(1.1 + .3 * a, c + 1));
+}
+function airAt(m, x, V, t, out) { // x: how deep, in breaths
+  const P = airPaths[m.side][m.tip], u = clamp01(x / DEAD), k = u * 80, i = Math.min(79, Math.floor(k)), r = (P.r[i] + (P.r[i + 1] - P.r[i]) * (k - i)) - .42;
+  out.lerpVectors(P.p[i], P.p[i + 1], k - i); const w = Math.max(0, r); out.x += m.own[0] * w; out.y += m.own[1] * w; out.z += m.own[2] * w;
+  const g = swell(V), H = _h[m.side], inn = u > P.h ? 1 : 0; if (inn) out.sub(H).multiplyScalar(1 + (g - 1) * soft((u - P.h) / .1)).add(H);
+  if (x > DEAD) { const a = t * 1.1 + m.own[0] * 9, j = soft((x - DEAD) / (HOME - DEAD)); if (m.kind === 'CO2') drift(m, t, _q); else { _q.copy(m.spot); _q.x += .45 * Math.sin(a); _q.y += .45 * Math.sin(a * 1.3 + 2); _q.z += .45 * Math.cos(a * .9); } _q.multiplyScalar(g).add(H); out.lerp(_q, j); }
+  return out;
+}
+// ---- the blood: right heart to lungs to left heart, then left heart to body to right heart. [x, y, z, speed, room to spread]
+const RA = [-3.4, 9.0, 0], LA = [3.4, 9.0, 0], TRI = [-3.2, 6.1, .4], MIT = [3.2, 6.1, 0], RV = [-2.7, 2.5, .9], LV = [2.8, 2.4, 0], PUL = [-1.35, 6.4, 2.7], AOR = [1.95, 6.4, 2.1];
+// in each lung the blood runs once around an open space, and the breath floods that space
+const LUNGROUTES = [[[1.5, 1.3, 1.5], [2.5, 4.6, 1.9], [4.7, 6.1, 1.7], [7.3, 5.0, 1.8], [9.1, 1.7, 2.0], [9.1, -1.9, 2.0], [7.4, -4.6, 2.0], [4.5, -4.5, 1.9], [2.2, -2.7, 1.5]]], LUNGS_OUT = 10 + LUNGROUTES[0].length;
+const BODYROUTES = [[[3.0, -8.7, 1.6], [0, -7.6, 2.0], [-3.0, -8.7, 1.6]], [[3.0, -11.3, -3.0], [0, -11.0, -3.5], [-3.0, -11.3, -3.0]], [[3.0, -14.5, 1.6], [0, -15.7, 2.0], [-3.0, -14.5, 1.6]]];
+const at = (p, v, r) => [...p, v, r];
+function route(points, lungSide) { // points become an even table in time, with the marks we need along it
+  const c = new THREE.CatmullRomCurve3(points.map(p => V3(p[0], p[1], p[2])), false, 'centripetal'), n = points.length - 1, M = 900, P = [], T = [0], K = [];
+  for (let i = 0; i <= M; i++) { const k = i / M * n, j = Math.min(n - 1, Math.floor(k)), f = k - j, a = points[j], b = points[j + 1]; P.push({ p: c.getPoint(i / M), r: a[4] + (b[4] - a[4]) * f, l: (a[5] || 0) + ((b[5] || 0) - (a[5] || 0)) * f }); K.push(k); if (i) T.push(T[i - 1] + P[i].p.distanceTo(P[i - 1].p) / (a[3] + (b[3] - a[3]) * f)); }
+  const all = T[M], tab = [], N = 600; let j = 0; for (let i = 0; i <= N; i++) { const t = i / N * all; while (j < M - 1 && T[j + 1] < t) j++; const f = clamp01((t - T[j]) / (T[j + 1] - T[j])), a = P[j], b = P[j + 1]; tab.push({ p: a.p.clone().lerp(b.p, f), r: a.r + (b.r - a.r) * f, l: a.l + (b.l - a.l) * f }); }
+  const mark = k => { let i = 0; while (i < M && K[i] < k) i++; return T[i] / all; }; return { curve: c, n, tab, time: all, mark, side: lungSide, points };
+}
+const pulm = []; for (const s of [-1, 1]) for (const R of LUNGROUTES) { const H = HILUM(s), L = R.map(p => [p[0] * s + H.x, p[1] + H.y, p[2] + H.z, 5.9, .04, 1]);
+  pulm.push(route([at(RA, 3.6, 1.4), at(TRI, 4.5, .7), at(RV, 2.4, 1.5), [-1.9, 3.8, 2.0, 3.6, .9], at(PUL, 11, .45), [-.8, 10, 3.0, 13, .6], [-.1, 14.2, 2.5, 13, .6], [.5 * s, 17.4, 1.7, 13, .5], [2.4 * s, 19.3, 1.4, 12, .4], [4.4 * s, 19.9, 1.1, 9, .25], ...L, [4.4 * s, 19.5, -1.2, 8, .25], ...(s < 0 ? [[-2.6, 18.0, -2.2, 10, .4], [-1.0, 15.4, -2.9, 11, .5], [1.6, 13.4, -2.6, 11, .5], [3.0, 11.9, -1.4, 9, .6]] : [[3.4, 17.6, -2.2, 10, .4], [3.2, 15.2, -2.4, 11, .5], [3.3, 13.2, -2.0, 11, .5], [3.4, 11.9, -1.2, 9, .6]]), at(LA, 3.6, 1.4)], s < 0 ? 0 : 1)); }
+const MARK_LUNG = [pulm[0].mark(9.8), pulm[0].mark(LUNGS_OUT - .8)];
+const syst = BODYROUTES.map(R => route([at(LA, 3.6, 1.4), at(MIT, 4.5, .7), at(LV, 2.4, 1.5), [2.4, 3.9, 1.3, 3.6, .9], at(AOR, 12, .45), [2.3, 9.2, 3.3, 14, .6], [4.6, 11.6, 3.7, 14, .6], [8.0, 10.9, 3.0, 14, .6], [10.4, 7, 1.8, 14, .6], [10.7, 1.5, .8, 14, .6], [9.8, -5, .2, 12, .5], [7.6, -9.4, 0, 9, .35], [5.2, -11.2, .4, 6, .15], ...R.map(p => [...p, 6.5, .05]), [-5.2, -11.2, .4, 8, .15], [-7.6, -9.4, 0, 11, .35], [-9.8, -5, .2, 13, .5], [-10.7, 1.5, .3, 13, .6], [-10.4, 7, 0, 13, .6], [-8.0, 11.2, -.2, 11, .6], [-5.2, 11.7, -.2, 8, .7], at(RA, 3.6, 1.4)], -1));
+const TP = pulm.reduce((a, r) => a + r.time, 0) / pulm.length, TS = syst.reduce((a, r) => a + r.time, 0) / 3, ROUND = TP + TS, FP = TP / ROUND; // once around, in seconds
+// marks, as parts of the whole loop
+const mP = k => pulm[0].mark(k) * FP, mS = k => FP + syst[0].mark(k) * (1 - FP);
+const MARK = { tri: mP(1), rv: mP(2), pul: mP(4), lungIn: mP(9), lungOut: mP(LUNGS_OUT), la: FP, mit: mS(1), lv: mS(2), aor: mS(4), bodyIn: mS(12), bodyOut: mS(16), end: 1 };
+// the heartbeat: blood crosses a valve only while it is open, surges in the arteries, and evens out toward the capillaries
+const bump = (u, a, b, c, d) => u < a || u > d ? 0 : u < b ? soft((u - a) / (b - a)) : u < c ? 1 : 1 - soft((u - c) / (d - c));
+const STROKE = BEAT / ROUND, SV = STROKE * 1.02; // one beat's worth of blood, as a part of the loop
+const midR = (MARK.tri + MARK.pul) / 2, midL = (MARK.mit + MARK.aor) / 2, G = .004;
+const inW = u => Math.max(bump(u, MARK.tri - SV - .05, MARK.tri - SV, midR - G, midR + G), bump(u, MARK.mit - SV - .05, MARK.mit - SV, midL - G, midL + G), bump(u - 1, MARK.tri - SV - .05, MARK.tri - SV, 1, 2));
+const outW = u => Math.max(bump(u, midR - G, midR + G, MARK.pul + SV, MARK.lungIn + .03), bump(u, midL - G, midL + G, MARK.aor + SV, MARK.bodyIn));
+const surge = (u, h) => STROKE * (inW(u) * (h.filled - h.f) + outW(u) * (h.sent - h.f));
+const _o = V3();
+function bloodAt(b, u, V, out) { // u: how far around, 0 to 1
+  u = (u % 1 + 1) % 1; const R = u < FP ? pulm[b.lung] : syst[b.body], k = (u < FP ? u / FP : (u - FP) / (1 - FP)) * 600, i = Math.min(599, Math.floor(k)), f = k - i, A = R.tab[i], B = R.tab[i + 1], r = A.r + (B.r - A.r) * f;
+  out.lerpVectors(A.p, B.p, f); if (u < FP) { const l = A.l + (B.l - A.l) * f; if (l > 0) { const H = _h[R.side]; out.sub(H).multiplyScalar(1 + (swell(V) - 1) * l).add(H); } }
+  out.x += b.own[0] * r; out.y += b.own[1] * r; out.z += b.own[2] * r; return out;
+}
+
+const spotIn = side => { const s = side ? 1 : -1, r = pulm[side], a = MARK_LUNG[0] + (MARK_LUNG[1] - MARK_LUNG[0]) * (.04 + .92 * chance()), P = r.tab[Math.round(a * 600)].p, H = HILUM(s), v = V3(5.5 * s, .6, 1.6), f = .44 + .34 * Math.sqrt(chance()); return v.lerp(_q.copy(P).sub(H), f).add(V3(0, 0, (chance() - .5) * 2.2)); }; // a spot inside the ring of blood, out near the cells
+const tipFor = (spot, side) => { let b = 0, d = 1e9; TIPS.forEach((t, i) => { const e = Math.hypot(spot.x - t[0] * (side ? 1 : -1), spot.y - t[1], spot.z - t[2]); if (e < d) { d = e; b = i; } }); return b; };
+const breather = (kind, X, side = chance() < .5 ? 0 : 1) => { const spot = spotIn(side); return { kind, X, side, spot, tip: tipFor(spot, side), own: place(), out: -1 }; };
+
+// ---- who carries what
+const CELLS = 124, FRESH = 210, KEEP = 0, CO2_PER_O2 = .8; // red cells; oxygens in each breath; how many stay in each lung after a breath out
+const DROP = i => MARK.bodyIn + (MARK.bodyOut - MARK.bodyIn) * (.10 + .55 * ((i * 37) % CELLS) / CELLS);
+const red = Array.from({ length: CELLS }, (_, i) => { const u = (i + .5) / CELLS; return { i, u, e: u, lung: i % 2, hit: 9, body: i % 3, own: place(), spin: [chance() * 6.28, chance() * 6.28, (chance() - .5) * 2], o2: u > MARK.lungIn + .4 * (MARK.lungOut - MARK.lungIn) && u < DROP(i) ? 1 : 0, pos: V3() }; });
+const air = [], waste = [], taking = [], giving = []; // gas in the lungs and airway; CO2 in the blood; oxygen on its way into a cell; oxygen on its way into the tissue
+const tissue = () => { const q = place(); return V3(q[0] * 2.7, -11.7 + q[1] * 2.3, .4 + q[2] * 1.2); }; // a spot inside the body cell
+let clock = 0, lastWord = 'PAUSE', owedCO2 = 0; const tally = { taken: 0, given: 0, made: 0, outO2: 0, outCO2: 0, inO2: 0, missed: 0 };
+for (let i = 0; i < KEEP + 60; i++) air.push(breather(i % 3 ? 'O2' : 'CO2', i < KEEP ? 1.62 + chance() : 1.0 + .6 * (i - KEEP) / 60));
+
+function step(dt) {
+  clock += dt; const B = breathAt(clock), h = HEART(clock / BEAT % 1);
+  if (B.word === 'INHALE' && lastWord !== 'INHALE') { for (let i = 0; i < FRESH; i++) air.push(breather('O2', (i + chance()) / FRESH)); tally.inO2 += FRESH; } // a new breath of air is waiting at the lips
+  if (B.word === 'EXHALE' && lastWord === 'INHALE') { // at the top of the breath the air has mixed, and nearly all of it leaves. To show the breath clearly, the lungs empty further here than in life
+    const mixed = air.filter(m => m.X > HOME); for (let i = mixed.length - 1; i > 0; i--) { const j = Math.floor(chance() * (i + 1)); [mixed[i], mixed[j]] = [mixed[j], mixed[i]]; }
+    const kept = [0, 0], stay = new Set(mixed.filter(m => m.kind === 'O2' && kept[m.side]++ < KEEP)), go = mixed.length - stay.size; mixed.forEach(m => m.turn = stay.has(m) ? 9 : chance() + (m.kind === 'CO2' ? .8 : 0)); mixed.sort((a, b) => a.turn - b.turn).forEach((m, i) => { const here = airAt(m, m.X - 1 + B.V, B.V, clock, V3()); m.from = m.glide < 1 ? m.from.clone().lerp(here, soft(m.glide)) : here; m.glide = 0; m.X = i < go ? HOME + (.97 - HOME) * (i + .5) / go : 1.62 + chance(); });
+  }
+  lastWord = B.word;
+  for (let i = air.length - 1; i >= 0; i--) { const m = air[i], x = m.X - 1 + B.V; if (m.glide !== undefined && m.glide < 1) m.glide = Math.min(1, m.glide + dt / (m.fresh && B.word === 'INHALE' ? 1.0 : .5));
+    if (B.word !== 'INHALE' && x < 0 && m.X < 1 && m.out < 0) { m.out = 0; tally[m.kind === 'O2' ? 'outO2' : 'outCO2']++; } if (m.out >= 0 && (m.out += dt) > 2.4) air.splice(i, 1); }
+  for (const b of red) {
+    const was = b.e; b.u += dt / ROUND; if (b.u >= 1) b.u -= 1; b.hit += dt; b.e = b.u + surge(b.u, h); bloodAt(b, b.e, B.V, b.pos); b.spin[0] += b.spin[2] * dt; b.spin[1] += b.spin[2] * .5 * dt;
+    if (!b.o2 && !b.wait && b.e >= MARK.lungIn + .01 && b.e < MARK.lungOut) { // in the lung: when the flood reaches a blue cell, the nearest oxygen crosses over
+      let best = null, d = b.e > MARK.lungOut - .25 * (MARK.lungOut - MARK.lungIn) ? 1e9 : 9; const side = pulm[b.lung].side; for (const m of air) { if (m.kind !== 'O2' || m.side !== side || m.out >= 0 || m.X - 1 + B.V < HOME * .85) continue; const e = airAt(m, m.X - 1 + B.V, B.V, clock, _o).distanceToSquared(b.pos); if (e < d) { d = e; best = m; } }
+      if (best) { air.splice(air.indexOf(best), 1); taking.push({ from: airAt(best, best.X - 1 + B.V, B.V, clock, V3()), b, g: 0 }); b.wait = true; tally.taken++; }
+    }
+    if (b.o2 && was < DROP(b.i) && b.e >= DROP(b.i)) { // in the body: it lets go, and the cell makes carbon dioxide
+      b.o2 = 0; const to = tissue(); giving.push({ b, from: b.pos.clone(), to, g: 0 }); tally.given++;
+      if ((owedCO2 += CO2_PER_O2) >= .999) { owedCO2 -= 1; waste.push({ u: b.u - .004, lung: Math.floor(chance() * 2), body: b.body, own: place(), from: to.clone(), g: -.9, full: .08 + .8 * chance(), lap: 0 }); tally.made++; }
+    }
+  }
+  for (let i = taking.length - 1; i >= 0; i--) { const a = taking[i]; if ((a.g += dt / .32) >= 1) { a.b.o2 = 1; a.b.wait = false; a.b.hit = 0; taking.splice(i, 1); } }
+  for (let i = giving.length - 1; i >= 0; i--) if ((giving[i].g += dt / .9) >= 1) giving.splice(i, 1);
+  for (let i = waste.length - 1; i >= 0; i--) { const c = waste[i]; c.g += dt / .6; if (c.g < 0) c.u = Math.min(c.u + dt / ROUND, MARK.bodyOut); else c.u += dt / ROUND; if (c.u >= 1) { c.u -= 1; c.lap = 1; }
+    if (c.lap && c.u >= MARK.lungIn + .03 * (MARK.lungOut - MARK.lungIn) && ((B.word === 'INHALE' && B.V > c.full) || c.u >= MARK.lungIn + .88 * (MARK.lungOut - MARK.lungIn))) { /* the grey gathers in the lungs as they fill. it crosses into the air: in time for this breath out, or waiting for the next */ const m = breather('CO2', B.word === 'EXHALE' && B.V > .5 ? HOME + 1 - B.V + (B.V - .03 - HOME) * chance() : 1.62 + chance(), pulm[c.lung].side); m.from = bloodAt(c, c.u + surge(c.u, h), B.V, V3()); m.glide = 0; m.fresh = true; air.push(m); waste.splice(i, 1); } }
+  return { B, h };
+}
+
+// ===== Shapes, drawn along the same paths =====
+const seg = (R, a, b, n, r0, r1) => { const p = []; for (let i = 0; i <= n; i++) p.push(R.curve.getPoint((a + (b - a) * i / n) / R.n)); return [p, p.map((_, i) => r0 + (r1 - r0) * i / n)]; };
+const T = (a, k = 18) => tube(a[0], a[1], k), local = (a, H) => [a[0].map(p => p.clone().sub(H)), a[1]];
+const lungMat = glass({ a: PAL.lung, rimA: PAL.lungRim, body: .06, edge: .60, power: 2.0, gloss: .30, sacs: 1, glow: .5, order: 5 });
+const airMat = glass({ a: PAL.airway, rimA: PAL.airwayRim, body: .10, edge: .58, power: 1.9, gloss: .35, ends: .05, order: 3 }), twigMat = glass({ a: PAL.airway, rimA: PAL.airwayRim, body: .10, edge: .34, power: 1.5, gloss: .06, ends: .02, order: 2 });
+const lungs = [-1, 1].map((s, k) => {
+  const g = new THREE.Group(), H = HILUM(s); g.position.copy(H); scene.add(g);
+  add(body(v => lungForm(v, s), 56, 40), lungMat, g);
+  const list = []; airPaths[k].forEach((P, i) => { const p = [], r = []; for (let j = 0; j <= 80; j++) if (j / 80 > P.h - .02) { p.push(P.p[j].clone().sub(H)); r.push(Math.max(.34, P.r[j] * .92)); } list.push(tube(p, r, 10));
+    const t = V3(TIPS[i][0] * s, TIPS[i][1], TIPS[i][2]); for (let q = 0; q < 2; q++) { const o = place(), d = V3(o[0], o[1], o[2]).addScaledVector(t.clone().normalize(), .9).normalize().multiplyScalar(1.0), c = new THREE.QuadraticBezierCurve3(t, t.clone().addScaledVector(d, .5).add(V3(0, .25, 0)), t.clone().add(d)).getPoints(6); list.push(tube(c, c.map((_, j) => .30 - j * .03), 7)); } });
+  add(join(list), twigMat, g);
+  const cap = glass({ a: PAL.airway, rimA: PAL.airwayRim, body: .05, edge: .40, gloss: .25, side: THREE.FrontSide, order: 4 }); // clear, so the change of color is the cells' own
+  add(join(LUNGROUTES.map((_, r) => T(local(seg(pulm[k + r], 9, LUNGS_OUT, 110, 1.0, 1.0), H), 16))), cap, g);
+  return g;
 });
+{ // windpipe with its rings, and the two bronchi
+  const c = airPaths[0][0].curve, p = [], r = []; const n = TRUNK.length + 3;
+  for (let i = 0; i <= 50; i++) { const y = 31.9 - i / 50 * 9.4; p.push(V3(0, y, 0)); r.push(1.62 + (i < 5 ? (5 - i) * .06 : 0) + .10 * Math.max(0, Math.sin(y * 4.6))); }
+  const arm = k => { const P = airPaths[k][2], q = [], w = []; for (let j = 0; j <= 80; j++) { const y = P.p[j].y; if (y < 24.0 && j / 80 <= P.h + .02) { q.push(P.p[j]); w.push(Math.min(1.5, P.r[j] * 1.1) + .05 * Math.max(0, Math.sin(j * 2.2))); } } return tube(q, w, 18); };
+  add(join([tube(p, r, 24), arm(0), arm(1)]), airMat);
+}
+const veinGlass = o => glass({ a: PAL.vein, rimA: PAL.blueRim, body: .14, edge: .55, gloss: .4, ends: .03, order: 3, ...o }), artGlass = o => glass({ a: PAL.artery, rimA: PAL.redRim, body: .14, edge: .55, gloss: .4, ends: .03, order: 3, ...o });
+{
+  const P0 = pulm[0], P3 = pulm[1], S = syst[0];
+  add(join([T(seg(P0, 3.7, 9.15, 70, 1.25, 1.0)), T(seg(P3, 5.6, 9.15, 50, 1.3, 1.0))]), veinGlass());
+  add(join([T(seg(P0, LUNGS_OUT - .1, LUNGS_OUT + 4.7, 60, 1.0, 1.3)), T(seg(P3, LUNGS_OUT - .1, LUNGS_OUT + 4.7, 60, 1.0, 1.3))]), artGlass({ order: 2 }));
+  add(T(seg(S, 3.7, 12.15, 110, 1.25, 1.0)), artGlass()); add(T(seg(S, 15.85, 23.6, 110, 1.0, 1.45)), veinGlass());
+  const tissueCap = glass({ a: PAL.artery, b: PAL.vein, rimA: PAL.redRim, rimB: PAL.blueRim, body: .17, edge: .42, gloss: .2, order: 4 });
+  add(join(syst.map(R => T(seg(R, 12, 16, 40, .84, .84), 14))), tissueCap);
+}
+// ---- the heart: four chambers side by side, each sized by the blood in it
+const room = (c, f, a, rim, o = {}) => { const m = add(body(f), glass({ a, rimA: rim, body: .12, edge: .64, power: 1.9, gloss: .5, order: 3, ...o })); m.position.set(...c); return m; };
+const atrium = s => v => { const l = 1 + .12 * Math.max(0, v.x * s) * Math.max(0, .4 + v.y); v.set(sgnpow(v.x, .86) * 2.75 * l, sgnpow(v.y, .86) * 2.55 * l, sgnpow(v.z, .86) * 2.5); };
+const ventricle = (s, w, lean) => v => { const d = Math.max(0, -v.y), k = 1 - .44 * d * d; v.set(sgnpow(v.x, .84) * w * k + lean * d * d, v.y > 0 ? sgnpow(v.y, .8) * 3.0 : v.y * 4.9, sgnpow(v.z, .88) * 2.9 * k); };
+const chamberRA = room(RA, atrium(-1), PAL.vein, PAL.blueRim), chamberLA = room(LA, atrium(1), PAL.artery, PAL.redRim), chamberRV = room([-2.75, 2.7, .7], ventricle(-1, 3.05, 1.7), PAL.vein, PAL.blueRim), chamberLV = room([2.9, 2.7, 0], ventricle(1, 3.15, -.9), PAL.artery, PAL.redRim, { edge: .78, power: 1.6 });
+const valves = {}; for (const [n, c, k, R, d] of [['tri', TRI, 3, 1.45, [0, -1, .1]], ['mit', MIT, 2, 1.45, [0, -1, 0]], ['pul', PUL, 3, 1.15, [.15, 1, .25]], ['aor', AOR, 3, 1.15, [.05, 1, .35]]]) { const v = valves[n] = leaflets(k, R); v.add(ring(R)); v.position.set(...c); v.quaternion.setFromUnitVectors(V3(0, -1, 0), V3(...d).normalize()); scene.add(v); }
+// ---- the body cell, with its capillaries running over it
+{ const c = add(body(v => v.set(sgnpow(v.x, .66) * 4.7, sgnpow(v.y, .72) * 4.5 + .12 * Math.sin(v.x * 5), sgnpow(v.z, .72) * 2.6), 48, 28), glass({ a: PAL.cell, rimA: PAL.cellRim, body: .20, edge: .66, power: 1.7, gloss: .45, order: 2 })); c.position.set(0, -11.7, 0); }
+
+// ---- blood cells and gases: one draw each
+const discGeo = (() => { const g = new THREE.SphereGeometry(1, 16, 9), p = g.attributes.position, R = .74; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), r2 = Math.min(1, x * x + z * z); p.setXYZ(i, x * R, Math.sign(y) * Math.sqrt(Math.max(0, 1 - r2)) * (.207 + 2.003 * r2 - 1.123 * r2 * r2) * R * .62, z * R); } g.computeVertexNormals(); return g; })();
+const redMesh = new THREE.InstancedMesh(discGeo, clay({ uV: { value: new THREE.Color(.040, .115, .74) }, uO: { value: new THREE.Color(.74, .040, .022) } }, { instanced: true, vary: 'mix', color: 'mix(uV,uO,vMix)', rim: .55, gloss: .55, extra: 'c += base*mix(.55,.22,vMix); c *= mix(.42,1.,smoothstep(.05,.62,nv));' }), CELLS);
+const hue = new THREE.InstancedBufferAttribute(new Float32Array(CELLS), 1); hue.setUsage(THREE.DynamicDrawUsage); discGeo.setAttribute('aMix', hue); red.forEach((b, i) => hue.array[i] = b.o2);
+const O2_MAX = 800, CO2_MAX = 360, o2Mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(.37, 8, 6), clay({ uC: { value: PAL.o2 } }, { instanced: true, rim: 1.1, gloss: .55, extra: 'c += base*.30;' }), O2_MAX);
+for (const m of [redMesh, o2Mesh]) { m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); }
+// carbon dioxide: one look all the way, a nearly solid grey circle with a slightly fuzzy edge. Leftover oxygen in the breath out is a fainter blue one
+const CIRCLES = CO2_MAX + 300, greyAt = new THREE.InstancedBufferAttribute(new Float32Array(CIRCLES * 4), 4), greyLook = new THREE.InstancedBufferAttribute(new Float32Array(CIRCLES * 2), 2), greyGeo = new THREE.InstancedBufferGeometry(); { const q = new THREE.PlaneGeometry(2, 2); greyGeo.index = q.index; greyGeo.setAttribute('position', q.attributes.position); greyAt.setUsage(THREE.DynamicDrawUsage); greyLook.setUsage(THREE.DynamicDrawUsage); greyGeo.setAttribute('aAt', greyAt); greyGeo.setAttribute('aLook', greyLook); greyGeo.instanceCount = 0; }
+const greyMesh = new THREE.Mesh(greyGeo, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+  vertexShader: `attribute vec4 aAt; attribute vec2 aLook; varying vec2 vP, vL; void main(){ vP = position.xy; vL = aLook; vec4 c = viewMatrix*vec4(aAt.xyz,1.); c.xy += position.xy*aAt.w; gl_Position = projectionMatrix*c; }`,
+  fragmentShader: `precision highp float; varying vec2 vP, vL; void main(){ float r = length(vP); float a = smoothstep(1.,mix(.66,.25,vL.x),r)*.96*vL.y; vec3 c = mix(vec3(.80,.81,.84)*(.93+.18*dot(vP,vec2(.35,.75))-.10*r*r), vec3(.50,.78,1.), vL.x); gl_FragColor = vec4(c*a, a); }` }));
+greyMesh.frustumCulled = false; greyMesh.renderOrder = 1; scene.add(greyMesh);
+// ===== The face: it breathes in, holds, turns aside and blows, as before =====
+const faceGroup = new THREE.Group(); faceGroup.position.set(0, FACE_Y, 0); faceGroup.scale.setScalar(1.6); scene.add(faceGroup);
+const features = new THREE.Group(); faceGroup.add(features); // eyes, brows and mouth ride on the head as it fills
+const flat = (c, o) => clay({ uC: { value: lin(c) } }, o), put = (geo, mat, x, y, z) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); features.add(o); return o; };
+const skin = clay({ uC: { value: PAL.skin }, uWarm: { value: lin(0xff6f61) } }, { rim: .45, gloss: .10, extra: `vec2 q = vec2(abs(vL.x)-1.02, vL.y+.36); c += uWarm*.22*exp(-dot(q,q)*5.5)*step(0.,vL.z);` });
+const head = put(body(v => { const j = v.y < 0 ? 1 - .10 * v.y * v.y : 1; const nose = Math.exp(-((v.x * v.x) * 60 + (v.y + .04) * (v.y + .04) * 45)) * (v.z > 0 ? .17 : 0); v.set(v.x * 1.94 * j, v.y * 2.06, v.z * (1.92 + nose)); }, 40, 30), skin, 0, 0, 0);
+for (const s of [-1, 1]) { const ear = put(new THREE.SphereGeometry(.36, 14, 10), skin, s * 1.92, -.05, -.05); ear.scale.set(.5, 1, .8); }
+const ink = flat(0x2a1a2c, { gloss: 1.1, rim: .25 }), brow = flat(0x5a3a2c, { gloss: .05 });
+const eyes = [-1, 1].map(s => { const e = put(new THREE.SphereGeometry(.21, 16, 12), ink, s * .68, .30, 1.73); e.rotation.y = s * .36; return e; });
+const brows = [-1, 1].map(s => { const b = put(new THREE.CapsuleGeometry(.055, .40, 4, 8), brow, s * .70, .84, 1.70); b.rotation.set(-.38, s * .30, Math.PI / 2 + s * .05); return b; });
+const mouth = put(new THREE.TorusGeometry(.38, .105, 10, 28), flat(0xc96a63, { gloss: .22 }), 0, -.78, 1.78); mouth.rotation.x = .32;
+const mouthCavity = put(new THREE.SphereGeometry(.42, 18, 12), flat(0x3a0f1c, { gloss: 0, rim: .1 }), 0, -.78, 1.70); mouthCavity.rotation.x = .32;
+
+// the breath itself: a soft plume in place of the cone
+const plume = new THREE.Mesh((() => { const g = new THREE.CylinderGeometry(1.35, .16, 5, 20, 12, true); g.rotateX(Math.PI / 2); g.translate(0, 0, 2.5); return g; })(), new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { ...shared, uPow: { value: 0 } },
+  vertexShader: `varying float vT; varying vec3 vN, vV; uniform float uTime; void main(){ vT = position.z/5.; vec3 p = position; float a = atan(p.y,p.x); p.xy *= 1.+.16*vT*sin(a*3.+uTime*2.-vT*7.); vec4 w = modelMatrix*vec4(p,1.); vN = normalize(mat3(modelMatrix)*normal); vV = cameraPosition-w.xyz; gl_Position = projectionMatrix*viewMatrix*w; }`,
+  fragmentShader: GLSL + `varying float vT; varying vec3 vN, vV; uniform float uPow; void main(){ float nv = abs(dot(normalize(vN),normalize(vV))); float a = pow(nv,1.5)*smoothstep(0.,.10,vT)*pow(1.-vT,1.6)*.7*(.7+.3*sin(vT*16.-uTime*9.)); gl_FragColor = vec4(enc(vec3(.60,.62,.68)), a*uPow); }`
+}));
+plume.position.set(0, -.78, 1.85); plume.renderOrder = 6; faceGroup.add(plume);
+
+// The same movements, phase by phase, eased so nothing snaps
+const faceNow = { mx: .9, my: .25, cx: .3, cy: .1, lid: 0, puff: .98 };
+function updateFace(phase, progress, dt) {
+  const p = Math.min(1, progress), w = faceNow; let t, turnY = 0, turnX = 0, air = 0;
+  if (phase === 'INHALE') t = { mx: .6 + p * .2, my: .6 + p * .2, cx: .7 + p * .5, cy: .7 + p * .5, lid: 0, puff: 1 + p * .05 };
+  else if (phase === 'HOLD') t = { mx: .7, my: .4, cx: .5, cy: .2, lid: 0, puff: 1.05 };
+  else if (phase === 'EXHALE') { const i = Math.sin(p * Math.PI); const turn = Math.min(1, i * 2.2); turnY = turn * (Math.PI / 5); turnX = turn * (Math.PI / 16); air = i; t = { mx: .5 + i * .1, my: .5 + i * .1, cx: .4, cy: .4, lid: .1 + i * .2, puff: 1.05 - p * .07 }; }
+  else t = { mx: .9, my: .25, cx: .3, cy: .1, lid: 0, puff: .98 };
+  const e = 1 - Math.exp(-dt * 14); for (const k in w) w[k] += (t[k] - w[k]) * e;
+  mouth.scale.set(w.mx, w.my, 1); mouthCavity.scale.set(w.mx * .92, w.my * .92, .28);
+  for (const q of eyes) q.scale.set(1, 1.28 * (1 - w.lid * 2.6), .55);
+  brows.forEach(b => { b.position.y = .84 + (w.puff - 1) * 1.4 - w.lid * .25; });
+  features.scale.setScalar(w.puff); plume.material.uniforms.uPow.value = air * .22;
+  faceGroup.rotation.y += (turnY - faceGroup.rotation.y) * .15; faceGroup.rotation.x += (turnX - faceGroup.rotation.x) * .15;
+  faceGroup.position.y = FACE_Y + Math.sin(performance.now() * .001) * .15; faceGroup.updateMatrixWorld();
+}
+
+// ===== Looking around: drag to turn, pinch to zoom =====
+let camAngleY = 0, camAngleX = .16, camDist = 70, zoomed = false;
+const LOOK = V3(0, 11.2, 0), roomy = () => { // fit the figure above the words
+  const t = 2 * Math.tan(55 * Math.PI / 360), W = innerWidth, H = innerHeight, tall = W < H, top = tall ? 44 : 12, low = tall ? Math.max(62, Math.min(118, H * .13)) + 40 : 12, px = Math.min((H - top - low) / 61, W / 38.5);
+  LOOK.y = 12.2 + (top - low) / 2 / px; return Math.min(140, H / px / t); };
+camDist = roomy();
+let autoRotate = false, dragging = false, lastX = 0, lastY = 0, pinchDistStart = 0, pinchStart = 0;
+const dom = renderer.domElement, $ = id => document.getElementById(id), touched = () => $('help').classList.add('gone');
+dom.addEventListener('pointerdown', e => { dragging = true; lastX = e.clientX; lastY = e.clientY; dom.setPointerCapture(e.pointerId); });
+dom.addEventListener('pointerup', e => { dragging = false; if (dom.hasPointerCapture(e.pointerId)) dom.releasePointerCapture(e.pointerId); });
 dom.addEventListener('pointercancel', () => dragging = false);
-dom.addEventListener('pointermove', e => {
-  if (!dragging) return;
-  camAngleY -= (e.clientX - lastX) * 0.005;
-  camAngleX = Math.max(-0.8, Math.min(1.2, camAngleX + (e.clientY - lastY) * 0.005));
-  lastX = e.clientX; lastY = e.clientY;
-});
-dom.addEventListener('wheel', e => {
-  e.preventDefault();
-  camDist = Math.max(35, Math.min(140, camDist + e.deltaY * 0.05));
-}, { passive: false });
-dom.addEventListener('touchstart', e => {
-  if (e.touches.length === 2) {
-    const dx = e.touches[0].clientX - e.touches[1].clientX;
-    const dy = e.touches[0].clientY - e.touches[1].clientY;
-    pinchDistStart = Math.sqrt(dx*dx+dy*dy);
-    pinchStart = camDist;
-    dragging = false;
-  }
-}, { passive: true });
-dom.addEventListener('touchmove', e => {
-  if (e.touches.length === 2) {
-    const dx = e.touches[0].clientX - e.touches[1].clientX;
-    const dy = e.touches[0].clientY - e.touches[1].clientY;
-    const d = Math.sqrt(dx*dx+dy*dy);
-    if (pinchDistStart > 0) camDist = Math.max(35, Math.min(140, pinchStart * (pinchDistStart / d)));
-    e.preventDefault();
-  }
-}, { passive: false });
+dom.addEventListener('pointermove', e => { if (!dragging) return; camAngleY -= (e.clientX - lastX) * .005; camAngleX = Math.max(-.8, Math.min(1.2, camAngleX + (e.clientY - lastY) * .005)); lastX = e.clientX; lastY = e.clientY; touched(); });
+dom.addEventListener('wheel', e => { e.preventDefault(); zoomed = true; camDist = Math.max(26, Math.min(140, camDist + e.deltaY * .05)); touched(); }, { passive: false });
+const apart = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+dom.addEventListener('touchstart', e => { if (e.touches.length === 2) { pinchDistStart = apart(e.touches); pinchStart = camDist; dragging = false; } }, { passive: true });
+dom.addEventListener('touchmove', e => { if (e.touches.length === 2) { if (pinchDistStart > 0) { zoomed = true; camDist = Math.max(26, Math.min(140, pinchStart * (pinchDistStart / apart(e.touches)))); } touched(); e.preventDefault(); } }, { passive: false });
+$('turn').addEventListener('click', () => { autoRotate = !autoRotate; $('turn').setAttribute('aria-pressed', autoRotate); });
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); if (!zoomed) camDist = roomy(); });
 
-document.getElementById('toggleBtn').addEventListener('click', e => {
-  autoRotate = !autoRotate;
-  e.target.textContent = `Auto-Rotate: ${autoRotate ? 'ON' : 'OFF'}`;
-});
-addEventListener('resize', () => {
-  camera.aspect = innerWidth/innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(innerWidth, innerHeight);
-});
-
-// --- 3D BREATH FACE ---
-const faceGroup = new THREE.Group();
-faceGroup.position.set(0, 36, 0);
-faceGroup.scale.setScalar(1.6);
-scene.add(faceGroup);
-
-const headGeo = new THREE.SphereGeometry(2.0, 24, 18);
-const headMat = new THREE.MeshStandardMaterial({ color: 0xf2c79b, roughness: 0.6, metalness: 0.0 });
-const head = new THREE.Mesh(headGeo, headMat);
-faceGroup.add(head);
-
-const eyeWhiteGeo = new THREE.SphereGeometry(0.32, 16, 12);
-const eyeWhiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff });
-const pupilGeo = new THREE.SphereGeometry(0.14, 12, 8);
-const pupilMat = new THREE.MeshStandardMaterial({ color: 0x222222 });
-const eyeL = new THREE.Mesh(eyeWhiteGeo, eyeWhiteMat);
-const eyeR = new THREE.Mesh(eyeWhiteGeo, eyeWhiteMat);
-const pupilL = new THREE.Mesh(pupilGeo, pupilMat);
-const pupilR = new THREE.Mesh(pupilGeo, pupilMat);
-eyeL.position.set(-0.7, 0.4, 1.75);
-eyeR.position.set( 0.7, 0.4, 1.75);
-pupilL.position.set(-0.7, 0.4, 2.0);
-pupilR.position.set( 0.7, 0.4, 2.0);
-faceGroup.add(eyeL); faceGroup.add(eyeR);
-faceGroup.add(pupilL); faceGroup.add(pupilR);
-
-const lidGeo = new THREE.SphereGeometry(0.34, 16, 12);
-const lidMat = new THREE.MeshStandardMaterial({ color: 0xf2c79b, roughness: 0.6 });
-const lidL = new THREE.Mesh(lidGeo, lidMat);
-const lidR = new THREE.Mesh(lidGeo, lidMat);
-lidL.position.copy(eyeL.position); lidL.position.z += 0.05;
-lidR.position.copy(eyeR.position); lidR.position.z += 0.05;
-lidL.scale.y = 0; lidR.scale.y = 0;
-faceGroup.add(lidL); faceGroup.add(lidR);
-
-const mouthOuterGeo = new THREE.TorusGeometry(0.55, 0.18, 8, 20);
-const mouthOuterMat = new THREE.MeshStandardMaterial({ color: 0x8a3030, roughness: 0.5 });
-const mouth = new THREE.Mesh(mouthOuterGeo, mouthOuterMat);
-mouth.position.set(0, -0.7, 1.85);
-faceGroup.add(mouth);
-
-const mouthCavityGeo = new THREE.SphereGeometry(0.4, 16, 12);
-const mouthCavityMat = new THREE.MeshStandardMaterial({ color: 0x1a0808, roughness: 1.0 });
-const mouthCavity = new THREE.Mesh(mouthCavityGeo, mouthCavityMat);
-mouthCavity.position.copy(mouth.position);
-mouthCavity.position.z -= 0.05;
-faceGroup.add(mouthCavity);
-
-const browGeo = new THREE.BoxGeometry(0.7, 0.15, 0.15);
-const browMat = new THREE.MeshStandardMaterial({ color: 0x3a2810 });
-const browL = new THREE.Mesh(browGeo, browMat);
-const browR = new THREE.Mesh(browGeo, browMat);
-browL.position.set(-0.7, 0.95, 1.75);
-browR.position.set( 0.7, 0.95, 1.75);
-faceGroup.add(browL); faceGroup.add(browR);
-
-// Breath air cone
-const airGeo = new THREE.ConeGeometry(1.2, 5, 16, 1, true);
-airGeo.rotateX(-Math.PI / 2); // Reverse rotation so the base points out
-airGeo.translate(0, 0, 2.5); // Move the base forward
-const airMat = new THREE.MeshBasicMaterial({
-    color: 0x88ccff, transparent: true, opacity: 0,
-    depthWrite: false, side: THREE.DoubleSide, blending: THREE.NormalBlending
-});
-const breathAir = new THREE.Mesh(airGeo, airMat);
-breathAir.position.set(0, -0.7, 1.85); 
-faceGroup.add(breathAir);
-
-const FACE_BASE_Y = 36;
-function updateFace(breathPhase, progress) {
-  let mouthSx = 1, mouthSy = 1, mouthSz = 1;
-  let cavitySx = 1, cavitySy = 1, cavitySz = 0.4;
-  let lidClose = 0;
-  let headPuff = 1;
-
-  let targetRotY = 0;
-  let targetRotX = 0;
-  let airOpacity = 0;
-
-  if (breathPhase === 'INHALE') {
-    const p = Math.min(1, progress);
-    mouthSx = 0.6 + p * 0.2;
-    mouthSy = 0.6 + p * 0.2;
-    cavitySx = 0.7 + p * 0.5;
-    cavitySy = 0.7 + p * 0.5;
-    cavitySz = 0.4;
-    headPuff = 1 + p * 0.05;
-    lidClose = 0;
-  } else if (breathPhase === 'HOLD') {
-    mouthSx = 0.7;
-    mouthSy = 0.4;
-    cavitySx = 0.5;
-    cavitySy = 0.2;
-    cavitySz = 0.25;
-    headPuff = 1.05;
-    lidClose = 0;
-  } else if (breathPhase === 'EXHALE') {
-    const p = Math.min(1, progress);
-    const intensity = Math.sin(p * Math.PI); 
-
-    targetRotY = intensity * (Math.PI / 5);  
-    targetRotX = intensity * (Math.PI / 16); 
-
-    mouthSx = 0.5 + intensity * 0.1;
-    mouthSy = 0.5 + intensity * 0.1;
-    cavitySx = 0.4;
-    cavitySy = 0.4;
-    cavitySz = 0.4;
-    headPuff = 1.05 - p * 0.07;
-    lidClose = 0.1 + intensity * 0.2; 
-
-    airOpacity = intensity * 0.4; 
-  } else {
-    mouthSx = 0.9;
-    mouthSy = 0.25;
-    cavitySx = 0.3;
-    cavitySy = 0.1;
-    cavitySz = 0.15;
-    headPuff = 0.98;
-    lidClose = 0;
-  }
-  
-  mouth.scale.set(mouthSx, mouthSy, mouthSz);
-  mouthCavity.scale.set(cavitySx, cavitySy, cavitySz);
-  lidL.scale.y = lidClose;
-  lidR.scale.y = lidClose;
-  head.scale.set(headPuff, headPuff, headPuff);
-
-  faceGroup.rotation.y += (targetRotY - faceGroup.rotation.y) * 0.15;
-  faceGroup.rotation.x += (targetRotX - faceGroup.rotation.x) * 0.15;
-  breathAir.material.opacity = airOpacity;
-
-  faceGroup.position.y = FACE_BASE_Y + Math.sin(performance.now() * 0.001) * 0.15;
+// ===== Names =====
+const names = [['Lungs', -6.6, 31.6, 0], ['RA', -7.4, 7.3, 0], ['RV', -7.3, 1.6, 0], ['LA', 7.4, 7.3, 0], ['LV', 7.5, 1.6, 0], ['Body cell', 0, -5.7, 0]].map(([t, x, y, z]) => { const b = document.createElement('b'); b.textContent = t; $('names').append(b); return { b, p: V3(x, y, z) }; }), _v = V3();
+function placeNames() {
+  for (const n of names) { n.d = camera.position.distanceTo(n.p); _v.copy(n.p).project(camera); n.x = (_v.x + 1) / 2 * innerWidth; n.y = (1 - _v.y) / 2 * innerHeight; n.b.style.transform = `translate(${n.x.toFixed(1)}px,${n.y.toFixed(1)}px) translate(-50%,-50%)`; }
+  for (const n of names) { const o = names.some(k => k !== n && k.d < n.d && Math.abs(k.x - n.x) < 30 && Math.abs(k.y - n.y) < 20) ? 0 : 1; if (n.o !== o) n.b.style.opacity = n.o = o; } // turned side on, the nearer one shows
 }
 
-// --- LOOP ---
-let lastTime = performance.now();
-let frame = 0;
-const oxyColor = new THREE.Color(CONFIG.C.RBC_OXY);
-const deoxyColor = new THREE.Color(CONFIG.C.RBC_DEOXY);
+// ===== Drawing =====
+let nO2 = 0, nGrey = 0; const _a = V3(), _b = V3(), _lips = V3(), _ahead = V3(), _aside = V3(Math.sin(.6), -.12, Math.cos(.6)).normalize(), _m = new THREE.Matrix4(), _qt = new THREE.Quaternion(), _eu = new THREE.Euler(), _size = V3(), inLung = u => soft((u - MARK.lungIn) / .02) * soft((MARK.lungOut - u) / .02);
+function dot(kind, p, s) {
+  if (s <= .01) return; if (kind === 'O2') { if (nO2 >= O2_MAX) return; const a = o2Mesh.instanceMatrix.array, k = nO2++ * 16; a[k] = a[k + 5] = a[k + 10] = s; a[k + 15] = 1; a[k + 12] = p.x; a[k + 13] = p.y; a[k + 14] = p.z; }
+  else circle(p, .46, 0, s);
+}
+function circle(p, r, blue, strength) { if (nGrey >= CIRCLES || strength <= .01) return; greyAt.array.set([p.x, p.y, p.z, r], nGrey * 4); greyLook.array.set([blue, strength], nGrey++ * 2); }
+function where(m, V, out) { // where a gas molecule is drawn, and how large. In front of the lips it fades in or out
+  const x = m.X - 1 + V;
+  if (m.out >= 0) { const o = m.out, far = 1 - Math.exp(-o * 1.15); m.size = 1 - soft((o - 1.1) / 1.3); if (!m.left) m.left = _lips.clone(); return out.copy(m.left).addScaledVector(_aside, .3 + 15 * far * (.45 + .4 * (m.own[2] + 1))).add(_b.set(m.own[0], m.own[1], 0).multiplyScalar(.3 + 5.2 * far + .5 * Math.sin(o * 2.1 + m.own[2] * 9) * far)).add(_b.set(0, 1.1 * o * o * .5, 0)); }
+  if (x < 0) { const k = -x / .05; m.size = k > 1 ? 0 : 1 - k; return out.copy(_lips).add(_b.set(m.own[0] * 1.3 * k, (m.own[1] * .6 - .9) * k, .2 + 3 * k)); }
+  m.size = 1; airAt(m, x, V, clock, out); if (m.glide !== undefined && m.glide < 1) out.lerpVectors(m.from, out.clone(), soft(m.glide)); return out;
+}
+const WORD = { INHALE: ['Inhale', '#a9dcff'], EXHALE: ['Exhale', '#d5d8e2'], PAUSE: ['Pause', '#d9cbdc'] };
+function draw(S, dt) {
+  const { B, h } = S, g = swell(B.V); shared.uTime.value = clock % 600; shared.uFill.value = B.V; for (const l of lungs) l.scale.setScalar(g);
+  const v = .80 + .20 * h.ventricle, a = .87 + .15 * clamp01(h.atrium); for (const c of [chamberRV, chamberLV]) { c.scale.setScalar(v); c.position.y = 2.7 + (1 - v) * 2.8; c.material.uniforms.uLit.value = h.outOpen * .8; } for (const c of [chamberRA, chamberLA]) { c.scale.setScalar(a); c.position.y = 9 - (1 - a) * 2.4; c.material.uniforms.uLit.value = h.f < .15 ? Math.sin(h.f / .15 * Math.PI) * .8 : 0; }
+  for (const [n, o] of [['tri', h.inOpen], ['mit', h.inOpen], ['pul', h.outOpen], ['aor', h.outOpen]]) { const u = valves[n].material.uniforms; u.uOpen.value = clamp01(o); u.uLit.value = valves[n].children[0].material.uniforms.uLit.value = clamp01(o) * .35; }
+  const M = redMesh.instanceMatrix, k = 1 - Math.exp(-dt * 9);
+  for (const b of red) { _eu.set(b.spin[0], b.spin[1], 0); _qt.setFromEuler(_eu); _m.compose(b.pos, _qt, _size.setScalar((1 + .22 * inLung(b.e)) * (1 + .38 * Math.exp(-b.hit * 5) * soft(b.hit / .06)))).toArray(M.array, b.i * 16); hue.array[b.i] += (b.o2 - hue.array[b.i]) * k; } M.needsUpdate = hue.needsUpdate = true;
+  updateFace(B.word, B.word === 'PAUSE' ? 0 : B.p, dt); _lips.set(0, -.78, 1.75); faceGroup.localToWorld(_lips);
+  nO2 = nGrey = 0; for (const m of air) { where(m, B.V, _a); if (m.kind === 'O2' && m.out >= 0) circle(_a, .34, 1, .5 * (1 - soft((m.out - .3) / 1.1))); else dot(m.kind, _a, m.size); }
+  for (const t of taking) dot('O2', _a.lerpVectors(t.from, t.b.pos, soft(t.g)), 1.25 - .4 * t.g);
+  for (const b of red) if (b.hit < .5) circle(b.pos, .9 + 2.2 * b.hit, 1, .55 * (1 - b.hit / .5)); // the moment oxygen lands
+  for (const t of giving) dot('O2', _a.lerpVectors(t.g < .3 ? t.b.pos : t.from, t.to, soft(t.g / .6)), 1 - soft((t.g - .6) / .4));
+  for (const c of waste) { if (c.g <= 0) dot('CO2', c.from, soft((c.g + .9) / .5)); else { bloodAt(c, c.u + surge(c.u, h), B.V, _a); if (c.g < 1) _a.lerpVectors(c.from, _b.copy(_a), soft(c.g)); dot('CO2', _a, 1); } }
+  o2Mesh.count = nO2; o2Mesh.instanceMatrix.needsUpdate = true; greyGeo.instanceCount = nGrey; greyAt.needsUpdate = greyLook.needsUpdate = true;
+  if (autoRotate && !dragging) camAngleY += dt * .15;
+  camera.position.set(Math.sin(camAngleY) * Math.cos(camAngleX) * camDist, LOOK.y + Math.sin(camAngleX) * camDist, Math.cos(camAngleY) * Math.cos(camAngleX) * camDist); camera.lookAt(LOOK); camera.updateMatrixWorld();
+  _v.set(0, 15, 0).project(camera); back.material.uniforms.uAt.value.set(_v.x, _v.y, 52 / camDist, camera.aspect); placeNames();
+  const [word, color] = WORD[B.word], b = $('breath'); if (b.textContent !== word) { b.textContent = word; b.style.color = color; }
+}
 
+// ===== Loop. The model moves in steps of 1/60 s, so it runs the same on every screen, and it is already flowing when the page opens =====
+const STEP = 1 / 60; let lastTime = performance.now(), frame = 0, owed = 0, slow = 0, S = null;
+for (let i = 0; i < Math.round(BREATH.all * 4 / STEP); i++) S = step(STEP);
+for (let i = air.length - 1; i >= 0; i--) if (air[i].out >= 0) air.splice(i, 1);
 function animate() {
-  const now = performance.now();
-  const dt = Math.min(0.05, (now - lastTime) / 1000);
-  lastTime = now;
-  simT += dt;
-  frame++;
-
-  const heartT = simT % CONFIG.HEART_CYCLE_S;
-  const breathT = simT % CONFIG.BREATH_CYCLE_S;
-  const HOLD1_END = CONFIG.INHALE_S + CONFIG.HOLD_AFTER_INHALE_S;
-  const EXHALE_END = HOLD1_END + CONFIG.EXHALE_S;
-
-  const phases = {
-    kickAtria: heartT < CONFIG.ATRIA_KICK_S,
-    kickVentr: heartT >= CONFIG.ATRIA_KICK_S && heartT < (CONFIG.ATRIA_KICK_S + CONFIG.VENTR_KICK_S),
-    inhaling: breathT < CONFIG.INHALE_S,
-    holdAfterInhale: breathT >= CONFIG.INHALE_S && breathT < HOLD1_END,
-    exhaling: breathT >= HOLD1_END && breathT < EXHALE_END,
-    holdAfterExhale: breathT >= EXHALE_END,
-    exhaleProgress: (breathT >= HOLD1_END && breathT < EXHALE_END)
-      ? (breathT - HOLD1_END) / CONFIG.EXHALE_S
-      : 0
-  };
-
-  let scaleFactor = 1;
-  if (phases.inhaling) scaleFactor = 1 + (breathT / CONFIG.INHALE_S) * 0.25;
-  else if (phases.holdAfterInhale) scaleFactor = 1.25;
-  else if (phases.exhaling) {
-    const p = (breathT - HOLD1_END) / CONFIG.EXHALE_S;
-    scaleFactor = 1 + (1 - p) * 0.25;
-  }
-  lungL.scale.setScalar(scaleFactor);
-  lungR.scale.setScalar(scaleFactor);
-  lungMat.emissiveIntensity = 0.2 + (scaleFactor - 1) * 1.5;
-
-  meshRA.scale.setScalar(phases.kickAtria ? 1.15 : 1);
-  meshLA.scale.setScalar(phases.kickAtria ? 1.15 : 1);
-  meshRV.scale.setScalar(phases.kickVentr ? 1.2 : 1);
-  meshLV.scale.setScalar(phases.kickVentr ? 1.2 : 1);
-
-  valveTri.material.emissiveIntensity = phases.kickAtria ? 1.2 : 0.3;
-  valveMit.material.emissiveIntensity = phases.kickAtria ? 1.2 : 0.3;
-  valvePulm.material.emissiveIntensity = phases.kickVentr ? 1.2 : 0.3;
-  valveAor.material.emissiveIntensity = phases.kickVentr ? 1.2 : 0.3;
-
-  if (phases.inhaling && frame % 2 === 0) {
-    let free = 0;
-    for (const m of molecules) if (!m.carrier && m.state === GAS.O2) free++;
-    if (free < CONFIG.MAX_O2) {
-      for (let i = 0; i < CONFIG.GAS_SPAWN_BURST; i++) {
-        const pos = new THREE.Vector3(
-          (Math.random()-0.5) * 1.5,
-          Z.Trachea.top + 1 + Math.random() * 1,
-          (Math.random()-0.5) * 1.5
-        );
-        const m = new Molecule(pos, GAS.O2);
-        m.vel.y = -20;
-        molecules.push(m);
-      }
-    }
-  }
-
-  for (const h of hemos) updateRBC(h, dt, phases);
-  for (const m of molecules) updateMolecule(m, dt, phases);
-
-  for (let i = molecules.length - 1; i >= 0; i--) {
-    if (molecules[i].dead) molecules.splice(i, 1);
-  }
-
-  for (let i = 0; i < hemos.length; i++) {
-    const h = hemos[i];
-    _eu.set(h.rotX, h.rotY, 0);
-    _qt.setFromEuler(_eu);
-    _m4.compose(h.pos, _qt, _scl);
-    rbcInstMesh.setMatrixAt(i, _m4);
-    rbcInstMesh.setColorAt(i, (h.cargo && h.cargo.state === GAS.O2) ? oxyColor : deoxyColor);
-  }
-  rbcInstMesh.instanceMatrix.needsUpdate = true;
-  if (rbcInstMesh.instanceColor) rbcInstMesh.instanceColor.needsUpdate = true;
-
-  let o2Count = 0, co2Count = 0;
-  for (const m of molecules) {
-    if (m.carrier) continue;
-    _qt.identity();
-    _m4.compose(m.pos, _qt, _scl);
-    if (m.state === GAS.O2 && o2Count < CONFIG.MAX_O2) {
-      o2InstMesh.setMatrixAt(o2Count++, _m4);
-    } else if (m.state === GAS.CO2 && co2Count < CONFIG.MAX_CO2) {
-      co2InstMesh.setMatrixAt(co2Count++, _m4);
-    }
-  }
-  o2InstMesh.count = o2Count;
-  co2InstMesh.count = co2Count;
-  o2InstMesh.instanceMatrix.needsUpdate = true;
-  co2InstMesh.instanceMatrix.needsUpdate = true;
-
-  if (autoRotate && !dragging) camAngleY += dt * 0.15;
-  camera.position.x = Math.sin(camAngleY) * Math.cos(camAngleX) * camDist;
-  camera.position.y = Math.sin(camAngleX) * camDist + 5;
-  camera.position.z = Math.cos(camAngleY) * Math.cos(camAngleX) * camDist;
-  camera.lookAt(0, 8, 0);
-
-  if (frame % 10 === 0) {
-    let oxy = 0;
-    for (const h of hemos) if (h.cargo && h.cargo.state === GAS.O2) oxy++;
-    const sat = ((oxy / hemos.length) * 100).toFixed(0);
-    const breathPhase = phases.inhaling ? 'INHALE' :
-                        phases.holdAfterInhale ? 'HOLD' :
-                        phases.exhaling ? 'EXHALE' : 'PAUSE';
-    const heartPhase = phases.kickAtria ? 'ATRIA' :
-                       phases.kickVentr ? 'VENTRICLES' : 'FILLING';
-    document.getElementById('stats').innerHTML =
-      `RBCs: ${hemos.length} | O₂ Sat: ${sat}%<br>` +
-      `Gas: ${molecules.length}<br>` +
-      `Breath: <span style="color:#aaccff">${breathPhase}</span><br>` +
-      `Heart: <span style="color:#ffaaaa">${heartPhase}</span>`;
-    const phaseColor = {
-      INHALE: '#40a0ff',
-      HOLD:   '#88ff88',
-      EXHALE: '#ff6666',
-      PAUSE:  '#aaaaaa'
-    }[breathPhase];
-    document.getElementById('breathLabel').innerHTML =
-      `<span style="color:${phaseColor}; text-shadow: 0 0 12px ${phaseColor};">${breathPhase}</span>`;
-  }
-
-  let faceProgress = 0;
-  if (phases.inhaling) faceProgress = breathT / CONFIG.INHALE_S;
-  else if (phases.holdAfterInhale) faceProgress = (breathT - CONFIG.INHALE_S) / CONFIG.HOLD_AFTER_INHALE_S;
-  else if (phases.exhaling) faceProgress = (breathT - HOLD1_END) / CONFIG.EXHALE_S;
-  else faceProgress = (breathT - EXHALE_END) / CONFIG.HOLD_AFTER_EXHALE_S;
-  const facePhaseName = phases.inhaling ? 'INHALE' :
-                        phases.holdAfterInhale ? 'HOLD' :
-                        phases.exhaling ? 'EXHALE' : 'PAUSE';
-  updateFace(facePhaseName, faceProgress);
-
-  renderer.render(scene, camera);
-  requestAnimationFrame(animate);
+  const now = performance.now(), dt = Math.min(.05, (now - lastTime) / 1000);
+  if (++frame > 30) slow = slow * .97 + (now - lastTime) * .03; if (slow > 24 && renderer.getPixelRatio() > 1.5) { renderer.setPixelRatio(1.5); slow = 0; } // if a phone can't keep up, draw less finely rather than stutter
+  lastTime = now; owed += frame === 1 ? STEP : dt; let n = Math.max(0, Math.min(3, Math.round(owed / STEP))); owed = Math.max(-STEP, Math.min(STEP, owed - n * STEP)); while (n--) S = step(STEP);
+  draw(S, dt); renderer.render(scene, camera); requestAnimationFrame(animate);
 }
 animate();
 </script>
-
 </body>
 </html>
