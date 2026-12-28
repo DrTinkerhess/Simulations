@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
+<title>Round Trip | Martin Tinkerhess, MD</title>
+<meta name="description" content="Ride one red blood cell around the body: out through the aorta to an organ you choose, back to the heart and through the lungs.">
+<meta property="og:title" content="Round Trip">
+<meta property="og:description" content="Ride one red blood cell around the body: out through the aorta to an organ you choose, back to the heart and through the lungs.">
+<link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+<style>
+#back{position:fixed;top:calc(env(safe-area-inset-top,0px) + 6px);right:calc(env(safe-area-inset-right,0px) + 6px);z-index:50;padding:12px 14px;color:#fff6ec;font:500 13px/1.2 system-ui,-apple-system,sans-serif;text-decoration:none;text-shadow:0 1px 8px rgba(0,0,0,.6);opacity:.7}#back:focus-visible{outline:2px solid #fff6ec;opacity:1}
+html,body{margin:0;height:100%;overflow:hidden;background:#2a0c20;overscroll-behavior:none;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+#c{position:fixed;left:0;top:0;display:block;touch-action:none;outline:none}
+#title,#place{position:fixed;left:0;right:0;margin:0;text-align:center;pointer-events:none;color:#fff4ea;font:italic 400 clamp(44px,13.5vw,76px)/1 ui-serif,"New York","Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;letter-spacing:-.01em;text-shadow:0 2px 26px rgba(40,0,20,.5);transition:opacity 1.6s ease}
+#title{top:13%}
+#place{top:calc(6% + env(safe-area-inset-top,0px));font-size:19px;letter-spacing:.01em;text-shadow:0 1px 10px rgba(40,0,20,.6);transition:opacity .9s ease}
+#heme{position:fixed;left:0;right:0;top:34.5%;margin:0;text-align:center;pointer-events:none;color:#fff4ea;font:italic 400 15px/1.35 ui-serif,"New York","Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;text-shadow:0 1px 8px rgba(20,8,40,.85),0 0 2px rgba(20,8,40,.6);transition:opacity .7s ease}#heme span{display:block;font-style:normal;font-variant-numeric:tabular-nums;opacity:.9}
+#place span{display:block;margin-top:5px;font-size:14px;line-height:1.25;opacity:.92}#place.quiet{opacity:.66}
+#ways,#note{position:fixed;left:0;right:0;margin:0;pointer-events:none;color:#fff4ea;font:italic 400 15px/1.3 ui-serif,"New York","Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;text-shadow:0 1px 8px rgba(40,0,20,.8),0 0 2px rgba(40,0,20,.5);transition:opacity .6s ease}
+#ways{top:46%;display:flex;justify-content:space-between;padding:0 14px}#ways span{max-width:34%;opacity:.62;transition:opacity .4s ease}#ways span+span{text-align:right}#ways .on{opacity:1}
+#note{bottom:calc(6% + env(safe-area-inset-bottom,0px));text-align:center;padding:0 24px;transition-duration:1.2s}
+#hint{position:fixed;left:50%;bottom:15%;width:46px;height:46px;margin-left:-23px;border-radius:50%;pointer-events:none;border:2px solid rgba(255,244,234,.95);background:radial-gradient(circle at 36% 30%,rgba(255,255,255,.7),rgba(255,255,255,.12) 60%);transition:opacity .6s ease;animation:lean 3.4s cubic-bezier(.45,0,.4,1) infinite}
+@keyframes lean{0%,100%{transform:translate(-58px,0)}50%{transform:translate(58px,-10px)}}
+.gone{opacity:0!important}#hint.gone{animation:none}
+#sorry{position:fixed;inset:0;display:grid;place-items:center;padding:32px;text-align:center;color:#fff4ea;font:18px/1.5 ui-serif,Georgia,serif}#sorry[hidden]{display:none}
+@media(prefers-reduced-motion:reduce){#hint{animation-duration:7s}#title,#place,#heme,#ways,#note{transition:none}}
+</style>
+</head>
+<body>
+<a id="back" href="../" ontouchstart="event.stopPropagation()" ontouchmove="event.stopPropagation()" ontouchend="event.stopPropagation()" onpointerdown="event.stopPropagation()">All simulations</a>
+<canvas id="c" tabindex="0" role="img" aria-label="A red blood cell riding the bloodstream. Drag to steer it, or use the arrow keys. It picks up oxygen in the lungs, gives it to the cells you lean toward, and returns to the heart."></canvas>
+<h1 id="title">Round Trip</h1>
+<p id="place" class="gone"></p>
+<p id="heme" class="gone" aria-hidden="true"></p>
+<p id="ways" class="gone" aria-hidden="true"><span></span><span></span></p>
+<p id="note" class="gone"></p>
+<div id="hint" aria-hidden="true"></div>
+<p id="sorry" hidden>Round Trip needs 3D graphics, and this browser has them turned off.</p>
+<script>
+'use strict';
+// ---------- small helpers ----------
+const TAU = Math.PI * 2, { sin, cos, abs, min, max, sqrt, floor, exp, pow, PI, hypot, atan2, sign } = Math;
+const clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x;
+const lerp = (a, b, t) => a + (b - a) * t;
+const smooth = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
+const ease = (dt, k) => 1 - exp(-dt * k);
+const fract = x => x - floor(x);
+const bump = (x, a, b) => x <= a || x >= b ? 0 : sin((x - a) / (b - a) * PI) ** 2;
+const lin = h => [16, 8, 0].map(s => pow(((h >> s) & 255) / 255, 2.2));
+const mixc = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const len = a => hypot(a[0], a[1], a[2]);
+const unit = a => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const rng = seed => () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+const hash = (x, y, z) => { let h = Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(z | 0, 1274126177) | 0; h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
+// a turn that takes local y to axis `a` and keeps local z as near to `f` as it can; quaternions are [x,y,z,w]
+const aim = (a, f) => {
+  const y = unit(a); let x = cross(y, f); if (len(x) < 1e-4) x = cross(y, [y[1], y[2], -y[0]]); x = unit(x); const z = cross(x, y), t = x[0] + y[1] + z[2]; let q;
+  if (t > 0) { const s = sqrt(t + 1) * 2; q = [(y[2] - z[1]) / s, (z[0] - x[2]) / s, (x[1] - y[0]) / s, s / 4]; }
+  else if (x[0] > y[1] && x[0] > z[2]) { const s = sqrt(1 + x[0] - y[1] - z[2]) * 2; q = [s / 4, (y[0] + x[1]) / s, (z[0] + x[2]) / s, (y[2] - z[1]) / s]; }
+  else if (y[1] > z[2]) { const s = sqrt(1 + y[1] - x[0] - z[2]) * 2; q = [(y[0] + x[1]) / s, s / 4, (z[1] + y[2]) / s, (z[0] - x[2]) / s]; }
+  else { const s = sqrt(1 + z[2] - x[0] - y[1]) * 2; q = [(z[0] + x[2]) / s, (z[1] + y[2]) / s, s / 4, (x[1] - y[0]) / s]; }
+  return q;
+};
+const qrot = (q, v) => { const tx = 2 * (q[1] * v[2] - q[2] * v[1]), ty = 2 * (q[2] * v[0] - q[0] * v[2]), tz = 2 * (q[0] * v[1] - q[1] * v[0]); return [v[0] + q[3] * tx + q[1] * tz - q[2] * ty, v[1] + q[3] * ty + q[2] * tx - q[0] * tz, v[2] + q[3] * tz + q[0] * ty - q[1] * tx]; };
+
+// ---------- the numbers a physiologist would check ----------
+// Oxygen on hemoglobin at a given pressure (mmHg): Severinghaus 1979. 40 gives 75%, 100 gives 98%, half full near 27.
+const satAt = P => P <= 0 ? 0 : 1 / (23400 / (P * P * P + 150 * P) + 1);
+const P_OF = (() => { const a = new Float32Array(1001); let P = 0; for (let i = 0; i <= 1000; i++) { while (satAt(P) < i / 1000 && P < 160) P += .05; a[i] = P; } return a; })();
+const pressureAt = S => { const x = clamp(S) * 1000, i = min(999, floor(x)); return lerp(P_OF[i], P_OF[i + 1], x - i); };
+const AIR_O2 = 100;          // alveolar oxygen, mmHg
+// Bohr effect: acid and carbon dioxide loosen hemoglobin's grip. log(P50) moves by .48 for each unit of pH, so resting tissue (pH about 7.37) shifts it 4 percent, hard work (7.2, and warmer) about 30.
+const bohrAt = work => lerp(1.05, 1.32, work);
+const CO2_PER_O2 = .8;       // carbon dioxide made for each oxygen used, at rest
+const AS_BICARB = .85;       // of the carbon dioxide ADDED in tissue, the share that rides home as bicarbonate (Geers and Gros 2000)
+const O2_FULL = 20.1;        // mL of oxygen in 100 mL of full blood
+const mixedS = wake => lerp(.75, .46, wake), wasteOf = S => max(0, .98 - S) * O2_FULL * CO2_PER_O2; // carbon dioxide added on the way through tissue, mL in 100 mL: about 4 on top of the 48 that arterial blood already holds
+const pco2Of = waste => 40 + 1.5 * waste;                                  // and what it does to the pressure: 40 leaving the lungs, about 46 coming home
+// What each tissue does at rest and at work. P is the oxygen pressure around its cells.
+const TISSUE = {
+  muscle: { name: 'leg muscle', bed: 'in leg muscle', art: 'femoral artery', ven: 'femoral vein', into: 'inferior vena cava', rest: 45, work: 13 },
+  heart: { name: 'heart muscle', bed: 'in heart muscle', art: 'coronary artery', ven: 'cardiac vein', into: 'coronary sinus', rest: 18, work: 16, reach: 1.7 },    // takes most of what passes, even at rest
+  brain: { name: 'brain', bed: 'in the brain', art: 'carotid artery', ven: 'jugular vein', into: 'superior vena cava', rest: 28, work: 27 },          // steady, awake or asleep
+  kidney: { name: 'kidney', bed: 'in the kidney, around its tubules', art: 'renal artery', ven: 'renal vein', into: 'inferior vena cava', rest: 59, work: 55 },         // plenty of flow, takes little
+};
+// One beat, as a fraction from the start of the squeeze. Squeezing takes about a third of it at rest.
+const ejecting = x => bump(x, .03, .40);                                  // out through the pulmonary and aortic valves, both sides at once
+const filling = x => .95 * bump(x, .44, .74) + .22 * bump(x, .55, 1) + .42 * bump(x, .84, 1); // most of it falls in, the atria add the last part
+const squeezeOf = x => smooth(.0, .22, x) * (1 - smooth(.38, .58, x));    // ventricle walls
+const atrialOf = x => bump(x, .82, 1);                                    // atria squeeze last
+const outOpen = x => smooth(.02, .08, x) * (1 - smooth(.35, .41, x)), inOpen = x => smooth(.41, .5, x) * (1 - smooth(.955, 1, x));
+const pulseAt = x => { x = fract(x); return smooth(0, .11, x) * exp(-max(0, x - .11) * 4.6) + .16 * bump(x, .40, .62); }; // pressure: how far the wall is stretched
+const flowAt = x => { x = fract(x); return smooth(0, .09, x) * (1 - smooth(.16, .46, x)) - .10 * bump(x, .40, .50); }, FLOW_MEAN = .26; // flow: one shove a beat, a flick of backflow as the valve shuts, then almost nothing
+const tugAt = x => { x = fract(x); return bump(x, .06, .44) + .7 * bump(x, .50, .80) - .55 * bump(x, .84, 1) - .25; };                 // the great veins, close to the heart only: drawn in twice a beat, held back when the atrium squeezes
+
+// ---------- hemoglobin: four parts, four hemes, two shapes ----------
+// Two-state model (Monod, Wyman, Changeux). T is tense and holds oxygen weakly, R is relaxed and holds it tightly; each oxygen on board tips the balance toward R.
+const MWC_L = 9000, MWC_C = .014, WAYS4 = [1, 4, 6, 4, 1];
+const relaxedShare = n => 1 / (1 + MWC_L * MWC_C ** n);                    // 0, 1, 36, 98, 100 percent relaxed with 0 to 4 oxygens on
+const loadsAt = S => { // when the cell is S full, what share of its hemoglobins carry 0, 1, 2, 3, 4 oxygens
+  let lo = -6, hi = 8, w, y; for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2, a = 10 ** m; w = WAYS4.map((k, n) => k * a ** n * (1 + MWC_L * MWC_C ** n)); const z = w.reduce((p, q) => p + q); w = w.map(v => v / z); y = w.reduce((p, q, n) => p + q * n, 0) / 4; if (y < S) lo = m; else hi = m; } return w; };
+const LOADS = Array.from({ length: 201 }, (_, i) => { let c = 0; return loadsAt(clamp(i / 200, .001, .999)).map(v => c += v); });
+const HBS = 12;              // hemoglobins drawn in your cell, 4 oxygens each (a real one holds about 280 million)
+const loadOf = (S, j) => { const c = LOADS[Math.round(clamp(S) * 200)], u = 1 - (j + .5) / HBS; let n = 0; while (n < 4 && c[n] < u) n++; return n; }; // hemoglobin 0 is the last to let go
+// ---------- the vessels: one unit of length is the radius of a red cell, about 4 micrometers ----------
+// Big vessels are drawn far narrower and shorter than life, or a cell would see no wall at all.
+const SKINS = { // wall, light through the wall, far haze, and what lies outside when the wall is clear: above, below
+  lungArt: { wall: 0x464478, glow: 0x7c8cd6, fog: 0x20244e, top: 0x86a4dc, bot: 0x5a4c96 },
+  lung: { wall: 0xc890a4, glow: 0xffdcc4, fog: 0x9dbcec, top: 0x7fb0f0, bot: 0xd994ac },
+  lungVein: { wall: 0xbc3a38, glow: 0xffa078, fog: 0xf0a488, top: 0x7fb0f0, bot: 0xd994ac },
+  leftHeart: { wall: 0xb42434, glow: 0xff7c5a, fog: 0xf0705a, top: 0xf0705a, bot: 0x8a1c34 },
+  aorta: { wall: 0xdc4a34, glow: 0xffbe74, fog: 0xffc48c, top: 0xffc48c, bot: 0xc04038 },
+  artery: { wall: 0xcc3c34, glow: 0xff9c60, fog: 0xe88468, top: 0xe88468, bot: 0x9c3440 },
+  muscle: { wall: 0xc85c60, glow: 0xffa080, fog: 0x5c3466, top: 0x64488e, bot: 0x7c2c4c },
+  heart: { wall: 0xc05068, glow: 0xff8c80, fog: 0x6a2050, top: 0x8a3468, bot: 0x4c1440 },
+  brain: { wall: 0xb0689c, glow: 0xd8a8f0, fog: 0x34408c, top: 0x4a66b8, bot: 0x54398c },
+  kidney: { wall: 0xc87860, glow: 0xffc090, fog: 0x4c4478, top: 0x587aa0, bot: 0x8a5040 },
+  vein: { wall: 0x443e70, glow: 0x7480c8, fog: 0x1c1e46, top: 0x34346e, bot: 0x221a40 }, // blue for venous blood is the textbook color code
+  cava: { wall: 0x484278, glow: 0x7886d0, fog: 0x1e224e, top: 0x1e224e, bot: 0x1a163c },
+  rightHeart: { wall: 0x584078, glow: 0x9482d6, fog: 0x28224e, top: 0x28224e, bot: 0x1e163c },
+};
+for (const k of ['muscle', 'heart', 'brain', 'kidney']) SKINS[k + 'Out'] = { ...SKINS[k], wall: 0x5a5aa8, glow: 0x90a0f0 }; SKINS.lungOut = { ...SKINS.lung, wall: 0xc8504c, glow: 0xffa48c }; // a venule: the vein's color, the tissue still around it
+for (const k in SKINS) for (const c in SKINS[k]) SKINS[k][c] = lin(SKINS[k][c]);
+const HUES = ['wall', 'glow', 'fog', 'top', 'bot'];
+const WAVE = 170;            // how fast the pulse runs down the arteries: several times faster than the blood itself
+const RINGS = 36, SPAN = 12; // corners around a vessel, and slices in one piece of wall
+
+// A strand is a stretch of vessel with no choice in it. It grows ahead of you as you ride.
+class Strand {
+  constructor(o) { // o: s0, p, yaw, pitch, r, skin, v, pu, d, script, seed, n0 (the cut end it grows from), back (runs upstream)
+    Object.assign(this, { par: null, kids: null, side: 0, off0: 0, back: false, n0: null, things: [], gates: [], places: [], stubs: [], sprouts: [], chunks: [], breaks: [], cut: 0 }, o);
+    this.rnd = rng(this.seed); this.nodes = []; this.script = this.script.slice(); this.wait = []; this.done = false; this.ph = this.rnd() * 50; this.cont = null; this.r0 = this.r; this.push(this.p, { r: this.r, off: 0, rb: 0, j: 0, jr: 0, hw: 0, mus: this.mus || 0 });
+  }
+  get end() { return this.s0 + this.nodes.length - 1; }
+  dir() { return [sin(this.yaw) * cos(this.pitch), sin(this.pitch), -cos(this.yaw) * cos(this.pitch)]; }
+  push(p, x) {
+    const t = this.dir(); let n = [cos(this.yaw), 0, sin(this.yaw)]; const i = this.nodes.length;
+    if (this.n0 && i < 12) n = unit(add([0, 0, 0].map((_, k) => this.n0[k] * (1 - smooth(0, 12, i))), n, smooth(0, 12, i))); // the first slices still face the way the parent did, so no seam shows
+    let u = cross(n, t); u = unit(u); this.d += (x.pu === undefined ? this.pu : x.pu) > .02 ? 1 / WAVE : 0;
+    const k = this.skin, gl = (this.back || ['ven', 'pv'].includes(x.k || this.kind) && !x.gas ? .92 * (1 - smooth(.95, 2.7, x.r)) : 1 - smooth(1.7, 3.4, x.r)) * (1 - .75 * (x.mus || 0));
+    this.nodes.push({ p, t, n, u, r: x.r, off: x.off, rb: x.rb, j: x.j, jr: x.jr, hw: x.hw, tug: x.tug || 0, mus: x.mus || 0, gl, v: x.v === undefined ? this.v : x.v, pu: x.pu === undefined ? this.pu : x.pu, d: this.d, k: x.k || this.kind || '', gas: x.gas || null, ...k });
+  }
+  grow(to) { while (!this.done && this.end < to) this.piece(); this.settle(); return this; }
+  piece() {
+    let q = this.script.shift(); while (typeof q === 'function') { this.script = [...q(), ...this.script]; q = this.script.shift(); } if (!q) { this.done = true; return; }
+    const s1 = this.end, L = q.len, r0 = this.r, from = this.skin, to = q.skin ? SKINS[q.skin] : from, v0 = this.v, v1 = q.v === undefined ? v0 : q.v, u0 = this.pu, u1 = q.pu === undefined ? u0 : q.pu, r1 = q.r === undefined ? r0 : q.r; if (q.kind) this.kind = q.kind;
+    if (q.kids) { // a fork: two tubes that start as one
+      const O = q.apart || r1 * 1.62, slope = 2 * O / L;
+      for (let i = 1; i <= L; i++) { const u = i / L, e = smooth(0, 1, u); this.p = add(this.p, this.dir()); this.blend(from, to, e); this.v = lerp(v0, v1, e); this.pu = lerp(u0, u1, e); this.r = lerp(r0, r1, e); this.push(this.p, { r: this.r, mus: q.mus || 0, off: O * u * u, rb: this.r, j: 0, jr: 0, hw: 0, gas: q.gas }); }
+      this.fork = { s: s1, end: this.end, O, main: q.main, ways: q.ways, say: q.say }; const last = this.nodes[this.nodes.length - 1];
+      this.kids = [-1, 1].map((side, i) => { const t = unit(add(last.t, last.n, side * slope)); return { side, make: () => new Strand({ par: this, side, off0: O * side, s0: this.end, p: add(last.p, last.n, side * O), yaw: atan2(t[0], -t[2]), pitch: Math.asin(t[1]), r: r1, skin: this.skin, v: this.v, pu: this.pu, d: this.d, kind: this.kind, n0: last.n, script: q.kids[i](), seed: hash(this.seed, side, s1) * 1e9 | 0, slot: q.slots ? q.slots[i] : 0 }) }; });
+      this.done = true; return;
+    }
+    if (q.place !== undefined) this.places.push({ s: s1 + (q.placeAt || 0), name: q.place, sub: q.sub, of: q.of });
+    if (q.valve) this.gates.push({ s: s1, ...q.valve, r: r0, open: 0 });
+    let j = null; if (q.join) { const r2 = q.join.r, side = q.join.side, C = (max(r0, r2) + r2) * 1.15, last = this.nodes[this.nodes.length - 1]; j = { r2, side, C }; const slope = 2 * C / L, t = unit(add(last.t, last.n, -side * slope)), b = t.map(x => -x); last.j = side * C; last.jr = r2; this.breaks.push(this.nodes.length - 1, this.nodes.length - 1 + L);
+      this.stubs.push(new Strand({ back: true, par: this, s0: s1, p: add(last.p, last.n, side * C), yaw: atan2(b[0], -b[2]), pitch: Math.asin(clamp(b[1], -.9, .9)), r: r2, skin: q.join.skin ? SKINS[q.join.skin] : from, mouth: { s1: s1 + L }, v: this.v, pu: 0, d: 0, n0: last.n.map(x => -x), kind: this.kind, script: [{ len: q.join.len || 60, r: max(.84, r2 * .8), turn: -side * (q.join.turn || .5) }], seed: this.seed + s1 | 0, side }).grow(1e9)); }
+    let w = null; if (q.split) { const r2 = q.split.r, side = q.split.side; w = { r2, side, C: (max(r0, r1) + r2) * 1.15 }; this.breaks.push(this.nodes.length - 1, this.nodes.length - 1 + L); } // a side branch leaves: the mirror of a join
+    const m0 = this.mus || 0, m1 = q.mus === undefined ? m0 : q.mus; this.mus = m1; const turn = (q.turn || 0), dip = q.dip === undefined ? clamp(-this.pitch * .5 + (this.rnd() - .5) * .5, -.45, .45) : q.dip, p0 = this.pitch, tight = q.gas ? .075 : .8 / max(r0, r1, q.bulge || 0, 6);
+    for (let i = 1; i <= L; i++) {
+      const u = i / L, e = smooth(0, 1, u); this.ph += 1; const wander = q.gas ? .022 : .010;
+      const kap = clamp(turn / L * (1 - cos(u * TAU)) + (q.still ? 0 : wander * (sin(this.ph * .11) + .6 * sin(this.ph * .047 + 1))), -tight, tight); this.yaw += kap;
+      this.pitch = clamp(lerp(p0, dip, e) + (q.still || q.bulge ? 0 : .09 * sin(this.ph * .063) * sin(u * PI)), -.8, .8); this.p = add(this.p, this.dir());
+      this.blend(from, to, smooth(0, .6, u)); this.v = lerp(v0, v1, smooth(0, .5, u)); this.pu = lerp(u0, u1, smooth(0, .6, u)); const re = lerp(r0, r1, smooth(0, 1, u / (q.quick || 1)));
+      const belly = q.bulge ? pow(sin(PI * clamp(u)), .8) : 0; this.r = re; const R = lerp(re, q.bulge || re, belly);
+      this.push(this.p, { r: R, off: 0, rb: 0, j: j ? j.side * j.C * (1 - u) ** 2 : w ? w.side * w.C * u * u : 0, jr: j ? lerp(j.r2, r1 * .92, u * u) : w ? lerp(w.r2, r0 * .92, (1 - u) ** 2) : 0, mus: lerp(m0, m1, smooth(0, .5, u)), hw: q.hw ? q.hw * smooth(0, .3, u) * smooth(1, .7, u) : 0, tug: q.tug ? q.tug * smooth(0, .8, u) : 0, gas: q.gas, k: q.kind });
+    }
+    if (w) { const last = this.nodes[this.nodes.length - 1], t = unit(add(last.t, last.n, w.side * 2 * w.C / L)), sp = new Strand({ s0: this.end, p: add(last.p, last.n, w.side * w.C), yaw: atan2(t[0], -t[2]), pitch: Math.asin(clamp(t[1], -.9, .9)), r: w.r2, skin: this.skin, v: this.v * .9, pu: this.pu, d: this.d, n0: last.n, kind: this.kind, mus: this.mus, script: [{ len: q.split.len || 46, r: max(.84, w.r2 * .6), turn: w.side * .8 }], seed: this.seed + s1 + 7 | 0 }).grow(1e9); this.sprouts.push({ s: s1, s1: this.end, side: w.side, r2: w.r2, str: sp }); }
+    if (q.chamber) for (let i = s1 + 1; i <= this.end; i++) this.nodes[i - this.s0].chamber = q.chamber;
+    if (q.things) for (const t of q.things) this.wait.push({ ...t, s: s1 + t.at });
+  }
+  blend(a, b, t) { if (a === b) { this.skin = a; return; } const o = {}; for (const k of HUES) o[k] = mixc(a[k], b[k], t); this.skin = o; }
+  settle() { // finished slices become wall; finished surroundings become things
+    const n = this.nodes.length - 1; while (n - this.cut >= SPAN + 1 || this.done && this.cut < n) { const a = this.cut; let b = min(n, a + SPAN); for (const k of this.breaks) if (k > a && k < b) b = k; this.cut = b; const f = this.fork ? this.fork.s - this.s0 : 1e9; const mk = (x, y, side) => { if (y > x) this.chunks.push({ str: this, a: x, b: y, side, s: this.s0 + (this.back ? -x : x) }); };
+      if (b > f) { mk(a, min(b, f), 0); mk(max(a, f), b, -1); mk(max(a, f), b, 1); } else { mk(a, b, 0); if (this.nodes[a].jr && this.nodes[b].jr) mk(a, b, 2); } }
+    if (this.wait.length) this.wait = this.wait.filter(t => { if (t.s + (t.long || 0) - (t.past || 0) > this.end - 1 && !this.done) return true; this.things.push({ ...t, str: this }); return false; });
+  }
+  node(s) { const i = clamp(this.back ? this.s0 - s : s - this.s0, 0, this.nodes.length - 1); return this.nodes[Math.round(i)]; }
+}
+// a value part way between two slices
+const between = (str, s, k) => { const x = clamp(str.back ? str.s0 - s : s - str.s0, 0, str.nodes.length - 1), i = min(str.nodes.length - 2, floor(x)), a = str.nodes[i], b = str.nodes[i + 1], f = x - i; return typeof a[k] === 'number' ? lerp(a[k], b[k], f) : mixc(a[k], b[k], f); };
+// where a point of the stream is in the world. x is to the right, y up; upstream of a fork the parent holds the answer.
+const place = (str, s, x, y) => {
+  while (!str.back && s < str.s0 && str.par) { x += str.side * between(str.par, s, 'off'); str = str.par; }
+  if (str.back && s > str.s0) { x += between(str.par, s, 'j'); str = str.par; }
+  const q = clamp(str.back ? str.s0 - s : s - str.s0, 0, str.nodes.length - 1), i = min(str.nodes.length - 2, floor(q)), a = str.nodes[i], b = str.nodes[i + 1], f = q - i, m = str.back ? -1 : 1, o = [0, 0, 0];
+  for (let k = 0; k < 3; k++) o[k] = lerp(a.p[k] + (a.n[k] * m * x + a.u[k] * y), b.p[k] + (b.n[k] * m * x + b.u[k] * y), f); return o;
+};
+const owner = (str, s) => { while (!str.back && s < str.s0 && str.par) str = str.par; if (str.back && s > str.s0) str = str.par; return str; };
+
+// ---------- the wall: two round tubes melt into one where they meet ----------
+const melt = (a, b, k) => { const h = max(k - abs(a - b), 0) / k; return min(a, b) - h * h * k * .25; };
+const buildWall = ch => {
+  const { str, a, b, side } = ch, N = str.nodes, W = RINGS + 1, out = new Float32Array((b - a + 1) * W * 20), idx = new Uint16Array((b - a) * RINGS * 6), O = N[a].p; let w = 0;
+  const shape = i => { const q = N[clamp(i, 0, N.length - 1)]; return side === 0 && !q.j ? [0, q.r, 0, 0] : abs(side) === 1 ? [side * q.off, q.rb, -side * q.off, q.rb] : side === 2 ? [q.j, q.jr, 0, q.r] : [0, q.r, q.j, q.jr]; };
+  const field = (g, x, y) => { const d1 = hypot(x - g[0], y) - g[1]; if (!g[3]) return d1; const c = abs(g[0] - g[2]); return melt(d1, hypot(x - g[2], y) - g[3], .5 * min(g[1], g[3]) * smooth(0, min(g[1], g[3]), c) + 1e-4); };
+  for (let i = a; i <= b; i++) {
+    const q = N[i], g = shape(i), lo = side ? a : 0, hi = side ? b : N.length - 1, g0 = shape(max(i - 1, lo)), g1 = shape(min(i + 1, hi)); let mid = 1e9, all = false;
+    if (g[3]) { const dir = g[2] >= g[0] ? 1 : -1, c = abs(g[2] - g[0]); mid = (c + g[1] - g[3]) / 2; if (side === 2 && mid <= 0) all = true; if (side === 0 && c - mid <= 0) mid = 1e9; g.dir = side && abs(side) === 1 ? -side : dir; }
+    for (let j = 0; j <= RINGS; j++) {
+      const th = (j % RINGS) / RINGS * TAU, cx = cos(th), cy = sin(th); let t = g[1], open = q.mus || 0;
+      let px, py; if (g[3]) { const toward = cx * g.dir, stop = toward > 1e-4 ? mid / toward : 1e9, hi0 = g[1] * 1.9, f = x => field(g, g[0] + cx * x, cy * x), root = (f, hi) => { let lo = 0; for (let k = 0; k < 13; k++) { const m = (lo + hi) / 2; if (f(m) < 0) lo = m; else hi = m; } return hi; };
+        if (stop < hi0 && f(stop) < 0) { px = g[0] + g.dir * mid; const up = abs(cy) < .02 ? 0 : sign(cy); py = up * root(y => field(g, px, up * y), hi0); if (!up) open = -60; } else t = root(f, min(hi0, stop)); if (all) open = -60; } // where the tubes share an opening, the two walls meet along its lip
+      const x = px === undefined ? g[0] + cx * t : px, y = px === undefined ? cy * t : py, e = .02 * g[1]; const gx = field(g, x + e, y) - field(g, x - e, y), gy = field(g, x, y + e) - field(g, x, y - e), l = hypot(gx, gy) || 1, gs = (field(g1, x, y) - field(g0, x, y)) / 2; let nn = [0, 1, 2].map(k => -(q.n[k] * gx / l + q.u[k] * gy / l) - q.t[k] * gs); nn = unit(nn);
+      for (let k = 0; k < 3; k++) out[w++] = q.p[k] - O[k] + q.n[k] * x + q.u[k] * y; out[w++] = nn[0]; out[w++] = nn[1]; out[w++] = nn[2];
+      out[w++] = str.s0 % 720 + (str.back ? -i : i); out[w++] = j / RINGS; out[w++] = open; out[w++] = g[1]; out[w++] = q.pu; out[w++] = q.d; out[w++] = q.chamber && q.chamber[1] === 'a' ? -q.hw : q.hw; out[w++] = q.gl;
+      for (let k = 0; k < 3; k++) out[w++] = q.wall[k]; for (let k = 0; k < 3; k++) out[w++] = q.glow[k];
+    }
+  }
+  let k = 0; for (let i = 0; i < b - a; i++) for (let j = 0; j < RINGS; j++) { const v = i * W + j; idx[k++] = v; idx[k++] = v + 1; idx[k++] = v + W; idx[k++] = v + 1; idx[k++] = v + W + 1; idx[k++] = v + W; }
+  return { v: out, i: idx, o: O };
+};
+
+// ---------- what lies beyond the clear wall of a capillary ----------
+// a soft cord along any line: muscle fibers, kidney tubules, the arms of a nerve cell
+const cord = (axis, radius, n, m, kind = 0, seed = 0) => {
+  const v = [], ix = [], P = []; for (let i = 0; i <= n; i++) P.push(axis(i / n)); let arc = 0, N = [0, 1, 0];
+  for (let i = 0; i <= n; i++) { const t = unit(sub(P[min(n, i + 1)], P[max(0, i - 1)])); N = unit(sub(N, t.map(x => x * dot(N, t)))); const B = cross(t, N); if (i) arc += len(sub(P[i], P[i - 1])); const r = radius(i / n), dr = (radius(min(1, i / n + .01)) - radius(max(0, i / n - .01)));
+    for (let j = 0; j <= m; j++) { const a = j / m * TAU, d = add(N.map(x => x * cos(a)), B, sin(a)), nn = unit(add(d, t, -clamp(dr * 6 / max(r, .05), -3, 3) * (i === 0 || i === n ? 2 : 1))); v.push(...add(P[i], d, r), ...nn, arc, j / m, kind === 0 ? smooth(.72, 1, abs(i / n * 2 - 1)) : kind, seed); } }
+  for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const a = i * (m + 1) + j; ix.push(a, a + 1, a + m + 1, a + 1, a + m + 2, a + m + 1); } return { v, i: ix };
+};
+const blob = (c, r, seed) => cord(u => add(c, [0, 0, 1], -cos(u * PI) * r), u => r * sin(u * PI) * (1 + .10 * sin(u * 9 + seed)) + .02, 14, 18, 1, seed);
+const joinMeshes = ms => { const v = [], i = []; for (const m of ms) { const b = v.length / 10; for (const x of m.v) v.push(x); for (const x of m.i) i.push(x + b); } return { v: new Float32Array(v), i: new Uint16Array(i) }; };
+const buildThing = t => { // a tissue cell, modeled around its own middle so it stays exact far from the start
+  const str = t.str, O = place(str, t.s + t.long / 2, 0, 0), at = (s, x, y) => sub(s > str.end ? add(place(str, str.end, x, y), str.nodes[str.nodes.length - 1].t, s - str.end) : place(str, s, x, y), O), R = t.R, sd = t.seed; let m;
+  if (t.type === 'muscle' || t.type === 'heart') { const reach = R + 1.0 + (t.far || 0), w = t.type === 'heart' ? 1.1 : .25; m = cord(u => at(t.s + u * t.long, t.x * reach + w * sin(u * 7 + sd), t.y * reach + w * cos(u * 6 + sd)), u => R * pow(max(0, 1 - pow(abs(u * 2 - 1), 2.4)), .75) + .02, 28, 20, 0, sd);
+    if (t.type === 'heart') m = joinMeshes([m, cord(u => at(t.s + (.3 + u * .75) * t.long, t.x * (reach + u * u * R * 1.9), t.y * (reach + u * u * R * 1.9) - u * u * R), u => R * .62 * pow(max(0, 1 - pow(u, 8)), .5) + .02, 14, 14, 0, sd + 3)]); else m = joinMeshes([m]); }
+  else if (t.type === 'kidney') { const reach = R + 1.0 + (t.far || 0); m = joinMeshes([cord(u => { const a = u * 11 + sd, o = reach + 2.4 * (1 - cos(a)), w = 3.4 * sin(a); return at(t.s + u * t.long, t.x * o - t.y * w, t.y * o + t.x * w); }, u => R * .8, 44, 14, 0, sd)]); }
+  else { const c = at(t.s + t.long / 2, t.x * (R + 1.2 + (t.far || 0)), t.y * (R + 1.2 + (t.far || 0))), h = i => hash(sd * 1000 | 0, i, 3), ms = [blob(c, R, sd)], out = unit(at(t.s + t.long / 2, t.x * 9, t.y * 9 - 2)), ahead = unit(sub(at(t.s + t.long, 0, 0), at(t.s, 0, 0)));
+    for (let i = 0; i < 7; i++) { const a = i / 7 * TAU + h(i), d = unit(add(add(ahead.map(x => x * cos(a)), cross(ahead, out), sin(a)), out, .15 + .75 * h(i + 9))), L = 9 + 9 * h(i + 20), b = unit(cross(d, out)); ms.push(cord(u => add(add(add(c, d, R * .6 + u * L), b, 2.2 * sin(u * 4 + i) * u), [0, 1, 0], -1.6 * u * u * h(i + 4)), u => lerp(R * .40, .13, pow(u, .45)), 12, 7, 2, i)); } m = joinMeshes(ms); }
+  return { ...m, o: O };
+};
+// ---------- the route, in the order blood really takes it ----------
+const inTubes = (skin, gas, things, slots, after) => { // a capillary bed: three stretches, with two choices between them
+  const stretch = (len, code, turn, side = 0) => ({ ...(code === 1 && gas !== 'air' ? { place: 'capillary', sub: TISSUE[gas].bed, placeAt: 1 } : null), kind: gas, skin, len, r: .84, v: gas === 'air' ? 8 : 6.6, pu: .03, gas, turn, things: things(code, len, side) });
+  const fork = (code, next) => ({ kind: gas, skin, len: 11, r: .84, apart: 2.6, gas, kids: [-1, 1].map((side, i) => () => next(code * 2 + i, side)) });
+  return [stretch(25, 1, 0), fork(1, (a, sa) => [stretch(25, a, sa * .4, sa), fork(a, (b, sb) => [stretch(27, b, sb * .4, sb), ...after(b)])])];
+};
+const shared = (x, y, side) => side && x * side < -.2 && y > -.7; // the ground between two branches: leave it open until they have parted
+const airSacs = (code, L, side) => { const o = [], h = i => hash(code, i, 41); for (let i = 0; i * 7.5 < L + 5; i++) for (const [x, y, far] of [[-1, .12, 0], [1, .12, 0], [-.6, -.8, .4], [.6, -.8, .4], [-.98, .2, 8.5], [.98, .2, 8.5], [-.75, .66, 10], [.78, .63, 11], [-.1, 1, 15]]) { if (shared(x, y, side) && (i < 2 || far)) continue; const R = 4.3 + 2.2 * h(i * 9 + x * 3 + y) + far * .12; o.push({ type: 'alv', at: i * 7.5 + 3 * h(i + x * 5) - 1.5, long: 0, x, y, far, R, seed: h(i * 7 + x + y * 3), touch: far === 0 }); } return o; };
+const tissueCells = kind => (code, L, side) => {
+  const o = [], h = i => hash(code, i, kind.length), R = { muscle: 4.4, heart: 3.6, brain: 3.4, kidney: 2.7 }[kind], one = (x, y, i, far, slot) => { const mid = shared(x, y, side); if (mid && far) return; const at = mid ? 9 : side ? (slot === undefined ? 5 * h(i) - 4 : 0) : slot === undefined ? 6 * h(i) - 9 : -3; const past = slot === undefined && y < .5 && kind !== 'brain' ? 34 : 0; o.push({ type: kind, at, past, long: L - at + (side ? 2 : -1) + past, x, y, far, R: R * (.9 + .25 * h(i + 5)), seed: h(i + 11) * 9, slot }); };
+  one(-1, .06, 1, 0, code * 2); one(1, .06, 2, 0, code * 2 + 1); one(-.15, -1, 3, .6); one(-.85, -.7, 4, R * 1.7); one(.85, -.7, 5, R * 1.7); one(-1, .25, 6, R * 2.4); one(1, .25, 7, R * 2.4); one(-.6, .8, 8, 9); one(.6, .8, 9, 11); return o;
+};
+// Going down, one vessel becomes many; coming home, many become one. Every bed, in the lungs or the body, has the same three stages: arteriole, capillary, venule.
+const downTo = (kind, skin, r, side, pu, v) => [
+  { kind, len: 20, r: r * .66, v, pu, mus: 1, split: { r: r * .46, side }, ...(kind === 'art' ? { place: 'arteriole', sub: 'smooth muscle around it sets the flow', placeAt: 3 } : null) }, { kind, len: 20, r: r * .46, v: v * .85, pu: pu * .5, split: { r: r * .36, side: -side } },
+  { kind, skin, len: 18, r: .84, v: 7.4, pu: .04, mus: 0, quick: .8, ...(kind === 'pa' ? { place: 'alveoli', sub: 'the lung\'s air sacs, where oxygen comes aboard', placeAt: 2 } : null) }];
+const backUp = (kind, skin, side) => [
+  { kind, skin, len: 13, r: 1.2, v: 6.4, pu: 0, join: { r: .84, side, len: 34, turn: .9 }, ...(kind === 'ven' ? { place: 'venule', sub: 'capillaries flow together', placeAt: 3 } : { place: '', placeAt: 3 }) }, { kind, len: 15, r: 1.75, v: 6.4, join: { r: 1.1, side: -side, len: 40, turn: .8 } }, { kind, len: 17, r: 2.5, v: 6.6, join: { r: 1.5, side, len: 46, turn: .7 } }];
+const outward = first => [ // out of the heart, full of oxygen. The ride begins here
+      { kind: 'ao', skin: 'aorta', valve: first ? null : { type: 'out', leaves: 3, side: 'left' }, len: first ? 58 : 26, r: 11.5, v: 27, pu: 1, dip: .3, place: 'ascending aorta', sub: first ? 'full of oxygen, on the way to the body' : 'through the aortic valve', placeAt: 1 },
+      { kind: 'ao', len: 34, r: 9.2, ways: [['heart'], ['muscle', 'brain', 'kidney']], say: ['heart muscle', 'rest of the body'], kids: [() => toTissue('heart', -1), () => [
+        { kind: 'ao', len: 54, r: 11, turn: -1.35, dip: .1, place: 'aortic arch', placeAt: 6 },
+        { kind: 'ao', len: 34, r: 8.8, ways: [['muscle', 'kidney'], ['brain']], say: ['kidneys and legs', 'brain'], kids: [() => [
+          { kind: 'ao', len: 48, r: 10.5, turn: -.8, dip: -.5, place: 'descending aorta', placeAt: 6 },
+          { kind: 'ao', len: 34, r: 8.4, ways: [['muscle'], ['kidney']], say: ['leg muscle', 'kidney'], kids: [() => toTissue('muscle', -1), () => toTissue('kidney', 1)] }], () => toTissue('brain', 1)] }]] }];
+const toLungs = () => [
+  { kind: 'pa', skin: 'lungArt', valve: { type: 'out', leaves: 3, side: 'right' }, len: 44, r: 9, v: 18, pu: .85, turn: .9, place: 'pulmonary trunk', sub: 'through the pulmonary valve', placeAt: 3 },
+  { kind: 'pa', len: 28, r: 6.6, v: 16, pu: .7, kids: [-1, 1].map(side => () => [
+    { kind: 'pa', len: 26, r: 4, v: 13, pu: .5, turn: side * .6, split: { r: 2.6, side: -side }, place: 'pulmonary artery', sub: 'the artery that runs blue', placeAt: 3 }, ...downTo('pa', 'lung', 4, side, .3, 10),
+    ...inTubes('lung', 'air', airSacs, 0, () => [ ...backUp('pv', 'lungOut', side),
+      { kind: 'pv', skin: 'lungVein', len: 18, r: 3.6, v: 9, join: { r: 2.2, side: -side, len: 46 } }, { kind: 'pv', len: 24, r: 5.4, v: 11, join: { r: 3, side }, place: 'pulmonary vein', sub: 'full', placeAt: 3 }, { kind: 'pv', len: 30, r: 7, v: 12, turn: -side * .8 }, { kind: 'pv', skin: 'leftHeart', len: 26, r: 8, v: 12, join: { r: 5, side: -side } },
+      { kind: 'la', chamber: 'la', len: 36, bulge: 13.5, r: 9, hw: .5, v: 9, place: 'left atrium', sub: 'all four pulmonary veins meet here', placeAt: 1 },
+      { kind: 'lv', chamber: 'lv', valve: { type: 'in', leaves: 2, side: 'left' }, len: 44, bulge: 15.5, r: 9.5, hw: 1, v: 9, turn: 1.0, place: 'left ventricle', sub: 'through the mitral valve', placeAt: 1 },
+      ...outward(false)])]) }];
+const toTissue = (kind, side) => { const T = TISSUE[kind]; return [
+  { kind: 'art', skin: 'artery', len: 34, r: 5.8, v: 20, pu: .9, turn: side * .7, dip: kind === 'brain' ? .5 : kind === 'muscle' ? -.4 : 0, place: T.art, sub: 'to the ' + T.name, of: kind, placeAt: 3 }, { kind: 'art', len: 26, r: 3.6, v: 13, pu: .55, turn: -side * .5, split: { r: 2.6, side } }, ...downTo('art', kind, 3.6, -side, .3, 10.5),
+  ...inTubes(kind, kind, tissueCells(kind), 1, () => [ ...backUp('ven', kind + 'Out', side),
+    { kind: 'ven', skin: 'vein', len: 16, r: 3.4, v: 6.8, join: { r: 2, side: -side, len: 46 } }, { kind: 'ven', len: 20, r: 5.4, v: 7, join: { r: 3, side }, place: T.ven, sub: 'from', of: kind, placeAt: 3 },
+    ...(kind === 'muscle' ? [{ kind: 'leg', len: 22, r: 6.4, v: 7.6, pu: -.6, valve: { type: 'vein', leaves: 2 }, dip: .35 }, { kind: 'leg', len: 22, r: 6.8, valve: { type: 'vein', leaves: 2 }, dip: .5 }, { kind: 'vein', len: 22, r: 7.4, v: 8, pu: 0, valve: { type: 'vein', leaves: 2 } }] : kind === 'heart' ? [{ kind: 'vein', len: 26, r: 6.4, v: 7.6, turn: side }] : [{ kind: 'vein', len: 36, r: 7.2, v: 8, turn: side, dip: kind === 'brain' ? -.5 : .3 }]),
+    { kind: 'vein', skin: 'cava', len: kind === 'heart' ? 24 : 32, r: kind === 'heart' ? 7.6 : 9.4, v: 9.5, tug: kind === 'heart' ? .5 : .8, join: { r: kind === 'heart' ? 3.4 : 6, side }, place: T.into, sub: 'held', of: kind, placeAt: 3 },
+    { kind: 'ra', skin: 'rightHeart', chamber: 'ra', len: 36, bulge: 14, r: 9, hw: .5, v: 9, place: 'right atrium', sub: 'both venae cavae and the coronary sinus end here', placeAt: 1 },
+    { kind: 'rv', chamber: 'rv', valve: { type: 'in', leaves: 3, side: 'right' }, len: 42, bulge: 15, r: 8.6, hw: 1, v: 9, turn: -1.0, place: 'right ventricle', sub: 'through the tricuspid valve', placeAt: 1 }, () => toLungs()])]; };
+
+// ---------- the ride ----------
+const VIEW = 104, CROWD = 540;
+class Ride {
+  constructor(o = {}) {
+    this.on = o.on || (() => {}); this.calm = !!o.calm; this.rnd = rng(o.seed || (Math.random() * 1e9 | 0)); this.t = 0; this.ph = .86; this.mp = 0; this.laps = 0; this.lapT = 0; this.touched = false; this.stick = { on: false, x: 0, y: 0 };
+    this.lastSeen = { kidney: -1, brain: -2, heart: -3, muscle: -4 }; this.will = 0; this.choice = null; this.wake = 0; this.day = { mode: 'rise', n: 1, laps: 0 }; this.fed = {}; for (const k in TISSUE) this.fed[k] = new Float32Array(16).fill(.06);
+    const str = new Strand({ s0: 0, p: [0, 0, 0], yaw: 0, pitch: 0, r: 11.5, skin: SKINS.aorta, v: 27, pu: 1, d: 0, kind: 'ao', script: outward(true), seed: this.rnd() * 1e9 | 0 });
+    this.h = { str, s: 8, x: 0, y: 0, vx: 0, vy: 0, v: 14, S: .98, shown: .98, lean: 0, lift: 0, cup: 0, sq: 0, flow: 0, on: 0, q: [0, 0, 0, 1], ripple: 0, co2: 0, bic: 0, spin: 0, side: 1 };
+    this.hb = Array.from({ length: HBS }, (_, j) => { const n = loadOf(.98, j); return { sites: [0, 1, 2, 3].map(k => ({ want: k < n, on: k < n ? 1 : 0 })), relaxed: n > 2, r: n > 2 ? 1 : 0, wait: 0 }; }); this.lens = { show: 0, sites: [1, 1, 1, 1], glow: [0, 0, 0, 0], n: 4, relaxed: true, r: 1, wait: 0, motes: [], acid: 0, bpg: 0 }; this.vslow = 14; this.surge = 0; this.drift = 0;
+    this.old = []; this.motes = []; this.sparks = []; this.gone = []; this.shownPlaces = new Set(); this.passed = new Set(); this.co2due = 0; this.taken = 0; this.waste = 0; this.wasteTo = this.waste; this.pco2 = 40; this.po2 = 100; this.eye = null; this.kick = 0; this.last = {}; this.gather();
+    this.cells = Array.from({ length: CROWD }, (_, i) => ({ str, s: 0, x: 0, y: 0, side: 0, rank: (i + .5) / CROWD, S: .75, a: this.rnd() * TAU, w: this.rnd() * 2 - 1, tilt: this.rnd() * TAU, size: .92 + .14 * this.rnd(), show: 0, vx: 0, vy: 0, hit: 0, pos: [0, 0, 0] })); for (const c of this.cells) this.spawn(c, this.rnd() * VIEW);
+    this.pal = { young: 1, mode: 'away', trust: 0, ds: 14, x: 0, y: 0, vx: 0, vy: 0, S: .97, show: 0, q: [0, 0, 0, 1], cup: 0, sq: 0, pos: [0, 0, 0], hop: 0 };
+    this.white = { show: 0, s: -99, str, a: 0, pos: [0, 0, 0], r: 1.7, roll: 0 }; this.camera(0, true);
+  }
+  // every strand in reach: behind, here, and both ways ahead
+  gather() {
+    const h = this.h, all = [], down = (str, far) => { str.grow(h.s + far + 14); all.push(str); if (str.done && str.kids && str.end < h.s + far) for (const k of str.kids) { if (!k.str) k.str = k.make(); down(k.str, far); } }; down(h.str, VIEW); this.strands = [...this.old, ...all]; this.ahead = all;
+    for (const s of this.strands.slice()) { for (const b of s.stubs) if (b.s0 + 30 > h.s && b.s0 - b.nodes.length < h.s + VIEW + 10) this.strands.push(b); for (const p of s.sprouts) if (p.str.end + 6 > h.s && p.s1 < h.s + VIEW + 10) this.strands.push(p.str); }
+    this.feeders = this.strands.filter(b => b.back && b.mouth && b.s0 > h.s - 4 && b.s0 < h.s + 78); this.hungry = []; if (this.cells) { const top = new Map(); for (const c of this.cells) if (!c.off && c.str.back) { const a = top.get(c.str); if (!a || c.s < a) top.set(c.str, c.s); } // the vessels that join keep a stream of their own cells coming
+      for (const b of this.feeders) { const a = top.get(b), first = b.s0 - b.nodes.length + 5, gap = lerp(3.4, 1.1, smooth(.9, 3, b.r0)); if (a === undefined) this.hungry.push([b, b.s0 - 2, gap]); else if (a - gap > first) this.hungry.push([b, a - gap, gap]); } }
+  }
+  look(s) { let str = this.h.str, x = 0; while (s > str.end && str.kids) { const k = str.kids[this.h.side < 0 ? 0 : 1]; if (!k.str) k.str = k.make().grow(s + 4); str = k.str; x += str.off0; } return { str, x }; } // which strand you will be on there, and how far its middle has moved
+  at(s, x, y) { const l = this.look(s); return place(l.str, s, x - l.x, y); }
+  gates(from, to) { const o = []; for (const s of this.strands) for (const g of s.gates) if (g.s > from && g.s < to) o.push([g, s]); return o; }
+  openOf(g) { return g.type === 'in' ? inOpen(this.ph) : g.type === 'out' ? outOpen(this.ph) : lerp(.86, .46 + .5 * this.pump, this.wake); }
+  speed(str, s, rho) { // how fast the stream runs here, now
+    const v = between(str, s, 'v'), r = between(str, s, 'r'), pu = between(str, s, 'pu'), q = str.node(s), pace = lerp(1, 1.7, this.wake), slow = 1 - .5 * min(1, (rho / max(r, .5)) ** 2) * smooth(1, 4, r); let o;
+    if (q.chamber) o = q.chamber[1] === 'a' ? 7 + 44 * filling(this.ph) : 6 + (this.calm ? 40 : 60) * ejecting(this.ph);
+    else if (pu < -.02) o = v * pace * (1 - 1.5 * pu * this.wake * (this.pump - .25)); // a resting leg lets blood drift home evenly; a working one squeezes it along
+    else o = v * pace * (1 + (this.calm ? 1.9 : 3.5) * pu * (flowAt(this.ph - between(str, s, 'd')) - FLOW_MEAN) + q.tug * tugAt(this.ph)); // each beat shoves the arteries' blood on, then it all but stops. The same blood on average, so the farther out, the smoother
+    o = max(0, o * slow); return o > 66 ? 66 + (o - 66) * .3 : o;
+  }
+  fast(str, s) { const r = between(str, s, 'r'), a = s * .042 + 1.3 * sin(s * .021), k = .52 * max(0, r - 1.2); return [cos(a) * k, sin(a) * k * .8]; } // the fastest thread of the stream wanders, as it does in a bending artery
+  hold(o, str, s, tight) { // keep a cell inside the wall
+    const own = owner(str, s), q = own.node(s); let cx = 0, r = q.r; if (q.off || q.rb) { cx = (o.x >= 0 ? 1 : -1) * between(own, s, 'off'); r = q.rb; } else r = between(own, s, 'r'); if (q.hw) r *= 1 - .20 * q.hw * (q.chamber && q.chamber[1] === 'a' ? atrialOf(this.ph) : squeezeOf(this.ph)); if (q.pu < 0) r *= 1 + .34 * q.pu * this.squeeze;
+    const b = max(.06, r - (tight || 1.25)), dx = o.x - cx, d = hypot(dx, o.y); if (d > b) { const k = b / d; o.x = cx + dx * k; o.y *= k; const n = [dx / d, (o.y / k) / d], v = o.vx * n[0] + o.vy * n[1]; if (v > 0) { o.vx -= n[0] * v; o.vy -= n[1] * v; } return d - b; } return 0;
+  }
+  update(dt) {
+    this.t += dt; this.lapT += dt; const h = this.h, st = this.stick, hr = lerp(60, 128, this.wake) / 60, was = this.ph; this.hr = hr; if (st.on) this.touched = true;
+    this.ph = fract(this.ph + dt * hr); if (this.ph < was) this.on('lub', { near: this.nearHeart }); if (was < .39 && this.ph >= .39) this.on('dub', { near: this.nearHeart });
+    this.mp = fract(this.mp + dt * lerp(.5, .95, this.wake)); this.pump = bump(this.mp, 0, .5); this.squeeze = this.pump * lerp(.12, 1, this.wake); this.gather();
+    const q = owner(h.str, h.s).node(h.s), r = between(owner(h.str, h.s), h.s, 'r'), small = 1 - smooth(1.4, 3.6, r), rho = hypot(h.x, h.y); this.r = r; this.small = small; this.nearHeart = q.chamber ? 1 : clamp(.10 + .75 * max(0, q.pu) + .5 * q.tug); this.kindNow = q.k; this.node = q;
+    // steering
+    h.lean += (st.x - h.lean) * ease(dt, 9); h.lift += (-st.y - h.lift) * ease(dt, 9); const top = 4 + .95 * r; let ax = st.x * top, ay = -st.y * top; const f = this.fast(h.str, h.s), fk = owner(h.str, h.s).fork, open = smooth(4.2, 5.6, r) * (q.chamber || q.off || fk && h.s > fk.s - 12 ? 0 : 1), d = hypot(h.x - f[0], h.y - f[1]);
+    h.on = open * exp(-((d / (.36 * r + .5)) ** 2)); if (open && d > .01) { const pull = 3.2 * h.on * (st.on ? .8 : .3); ax += (f[0] - h.x) / d * pull * min(1, d); ay += (f[1] - h.y) / d * pull * min(1, d); }
+    h.vx += (ax - h.vx) * ease(dt, 8); h.vy += (ay - h.vy) * ease(dt, 8); h.x += h.vx * dt; h.y += h.vy * dt; if (small > .5) { h.y *= 1 - ease(dt, 6); if (!q.off && !q.rb) h.x *= 1 - ease(dt, 6); }
+    h.flow = clamp(h.flow + (h.on > .4 ? dt * .75 * h.on : -dt * (open ? .5 : .22)));
+    this.will += (h.lean - this.will) * ease(dt, 2.6);
+    // forward
+    let v = this.speed(owner(h.str, h.s), h.s, rho) * (1 + lerp(.35, .75, clamp(q.pu * 2)) * h.flow * smooth(4, 6, r)); if (v > 80) v = 80 + (v - 80) * .3; for (const [g] of this.gates(h.s - .1, h.s + 26)) { g.o = this.openOf(g); const room = g.s - 2.4 - h.s; if (g.o < .4) v = min(v, max(0, room * 4)); }
+    { const p = clamp(q.pu); h.v += (v - h.v) * ease(dt, v > h.v ? lerp(9, 24, p) : lerp(5, 11, p)); } this.vslow += (h.v - this.vslow) * ease(dt, 1.6); this.surge += (clamp((h.v - this.vslow) * .05, -.9, 2.1) * (this.calm ? .3 : 1) - this.surge) * ease(dt, 9); this.drift += dt * (.85 * h.v + 4) / 64; const s0 = h.s; h.s += h.v * dt; this.kick += ((smooth(34, 84, h.v) + .35 * h.flow) - this.kick) * ease(dt, 6);
+    for (const [g] of this.gates(s0, h.s + 1e-6)) if (!this.passed.has(g)) { this.passed.add(g); this.on('valve', { g }); if (g.type === 'out' && g.side === 'right') { this.laps++; this.day.laps++; this.on('lap', { n: this.laps, t: this.lapT }); this.lapT = 0; } }
+    // choosing a way
+    const own = owner(h.str, h.s); if (own.fork && h.s > own.fork.s) { const off = between(own, h.s, 'off'); if (off < q.rb * .95 || small > .5) { const want = this.wants(own, small); if (small > .5) { if (off < 1.0) h.side = want; h.x += (h.side * off - h.x) * ease(dt, 10); } else if (off < q.rb * .7) { h.side = want; h.x += (h.side * max(off, q.rb * .45) - h.x) * ease(dt, 7); } else h.side = h.x >= 0 ? 1 : -1; } }
+    else if (h.str.fork && small < .5) { h.side = this.wants(h.str, small); const near = smooth(18, 4, h.str.fork.s - h.s); h.x += (h.side * r * .4 - h.x) * ease(dt, 5 * near); }
+    { const f = own.fork, on = f && f.say && h.s > f.s - 34 && h.s < f.end - 3; this.choice = on ? { say: f.say, side: h.side, late: h.s > f.s + 16 } : null; }
+    this.hold(h, h.str, h.s, lerp(1.3, .75, small)); if (h.s > h.str.end && h.str.kids) this.commit();
+    for (const s of this.strands) for (const p of s.places) if (h.s > p.s && h.s < p.s + 8 && s === owner(h.str, h.s) && !this.shownPlaces.has(p)) { this.shownPlaces.add(p); this.tellPlace(p); }
+    this.gas(dt, q, small); this.lensNow(dt, q, small); this.fly(dt); this.crowd(dt); this.part(dt); this.friend(dt); this.roller(dt); this.days(dt); this.pose(dt, small); this.camera(dt);
+  }
+  wants(str, small) { return abs(this.will) > (small > .5 ? .12 : .28) && abs(this.h.lean) > .12 ? sign(this.will) : this.guide(str); } // a lean you hold is a choice; a resting finger is not
+  guide(str) { if (str.guess === undefined) { let g = this.rnd() < .5 ? -1 : 1; const f = str.fork; if (f && f.ways) { const old = w => min(...w.map(k => this.lastSeen[k])); g = old(f.ways[0]) < old(f.ways[1]) ? -1 : 1; } // left alone, the stream takes you to the organ you haven't seen for longest
+    else if (f && f.main) g = f.main; else if (TISSUE[str.kind]) { const code = this.code || 1, f = this.fed[str.kind], a = f[(code * 4) % 16] + f[(code * 4 + 1) % 16], b = f[(code * 4 + 2) % 16] + f[(code * 4 + 3) % 16]; g = a < b ? -1 : a > b ? 1 : g; } str.guess = g; } return str.guess; } // with no lean from you, the stream takes you the usual way, or to the hungrier side
+  tellPlace(p) { const pc = Math.round(this.h.S * 100); if (p.sub && p.sub.startsWith('to the')) this.lastSeen[p.of] = this.t; const back = p.of && TISSUE[p.of].name, sub = p.sub === 'full' ? `the vein that runs red, ${pc}% full` : p.sub === 'from' ? `from the ${back}, ${pc}% full` : p.sub === 'held' ? `${pc}% full until the lungs: veins trade no oxygen` : p.sub || ''; if (p.sub === 'from' && !this.hazeTold) { this.hazeTold = true; this.on('haze', {}); } this.on('place', { name: p.name, sub, raw: p.sub === 'from' ? 'vein' : p.name }); if (p.name === 'venule' && this.h.S < .79 && !this.blueTold) { this.blueTold = true; this.on('blue', {}); } }
+  commit() {
+    const h = this.h, from = h.str, k = from.kids[h.side < 0 ? 0 : 1]; for (const kid of from.kids) { if (!kid.str) kid.str = kid.make(); if (kid !== k) this.gone.push(kid.str); } h.str = k.str; h.x -= k.str.off0; this.lx = (this.lx || 0) - k.str.off0; this.old.push(from, ...this.old.includes(from) ? [] : []);
+    if (TISSUE[from.kind]) this.code = (this.code || 1) * 2 + (h.side < 0 ? 0 : 1); else this.code = 1; if (from.kind === 'ao') this.on('turn', {});
+    const tail = str => [str, ...(str.kids || []).filter(c => c.str).flatMap(c => tail(c.str))]; for (const g of this.gone.splice(0)) for (const s of tail(g)) { s.lost = true; this.old.push(s); }
+    this.old = this.old.filter(s => (s.lost ? s.s0 + 40 : s.end + 30) > h.s); for (const s of this.old) if (s.par && !this.old.includes(s.par) && s.par !== h.str) s.par.par = null;
+  }
+  // ---- gas: oxygen only ever moves down its own pressure, and slows as the two sides even out ----
+  gas(dt, q, small) {
+    const h = this.h, side = h.lean; this.near = null; if (['ra', 'rv', 'pa'].includes(q.k)) this.wasteTo = wasteOf(mixedS(this.wake)); this.waste += (this.wasteTo - this.waste) * ease(dt, 1.4); this.pco2 = pco2Of(this.waste); if (!q.gas || small < .5) { h.shown += (h.S - h.shown) * ease(dt, 6); return; } h.shown += (h.S - h.shown) * ease(dt, 4);
+    const things = []; for (const s of this.strands) if (!s.lost) for (const t of s.things) if ((t.slot !== undefined || t.touch) && h.s > t.s - (t.touch ? 7 : 0) && h.s < t.s + t.long + (t.touch ? 7 : 0)) things.push(t);
+    const weight = t => max(.12, 1 + 1.25 * side * sign(t.x)); this.near = things; const have = pressureAt(h.S);
+    if (q.gas === 'air') { const w = things.length ? things.reduce((a, t) => a + weight(t), 0) / things.length : .7; h.S = min(.985, h.S + dt * .00166 * (AIR_O2 - have) * lerp(.85, 1.3, clamp(w - .6)) * lerp(1, 1.5, this.wake)); this.load(dt, things, weight);
+      this.off0 = this.off0 || { n: max(1, h.bic + h.co2), w: this.wasteTo }; const o = this.off0; if (this.t > (this.puff || 0) && h.bic + h.co2 > 0) { this.puff = this.t + min(.40, 7 / o.n); if (h.bic > 0) { h.bic--; this.mote('bicin'); } else { h.co2--; this.mote('co2out', this.pick(things, weight)); } } this.wasteTo = o.w * (h.bic + h.co2) / o.n; if (this.laps && !this.outTold && h.bic < o.n * .7) { this.outTold = true; this.on('out', {}); } return; }
+    this.off0 = null;
+    const T = TISSUE[q.gas], work = q.gas === 'heart' ? .5 + .5 * this.wake : this.wake, f = this.fed[q.gas], P = t => lerp(T.rest, T.work, work) * (t ? lerp(.8, 1.12, f[t.slot % 16]) : 1); let flux = 0; const bohr = bohrAt(q.gas === 'muscle' || q.gas === 'heart' ? work : 0); this.po2 = have * bohr; const pull = t => weight(t) * max(0, have * bohr - P(t));
+    if (things.length) for (const t of things) flux += pull(t) / things.length; else flux = .6 * max(0, have * bohr - P()); const lose = dt * .00129 * flux * lerp(1, 1.75, this.wake) * (T.reach || 1); h.S = max(.12, h.S - lose); this.wasteTo = wasteOf(h.S); this.load(dt, things, pull);
+  }
+  load(dt, things, weight) { // your hemoglobins follow the cell's fullness. Because the four sites help one another, most are full or nearly empty and few are half way
+    this.hb.forEach((b, j) => { b.wait -= dt; const n = loadOf(this.h.S, j), have = b.sites.reduce((a, s) => a + s.want, 0); if (n === have || b.wait > 0) return; b.wait = .16; const up = n > have, ks = [0, 1, 2, 3].filter(k => !!b.sites[k].want !== up), k = ks[floor(this.rnd() * ks.length)], t = this.pick(things, weight); b.sites[k].want = up; if (!up) b.sites[k].on = 0; this.mote(up ? 'in' : 'out', t, [j, k]); });
+  }
+  lensNow(dt, q, small) { // one of them, seen large while gas is moving
+    for (const b of this.hb) { const n = b.sites.reduce((a, s) => a + s.on, 0); b.relaxed = relaxedShare(n) > .5; b.r += ((b.relaxed ? 1 : 0) - b.r) * ease(dt, 7); }
+    const l = this.lens, want = q.gas && small > .8 ? 1 : 0; if (q.gas === 'air') this.po2 = pressureAt(this.h.S); l.show += (want - l.show) * ease(dt, want ? 2.6 : 4); l.wait -= dt; l.air = q.gas === 'air' || !q.gas && l.air; const f = 4 * this.h.S, up = f > l.n + .6, dn = f < l.n - .6;
+    if ((up || dn) && l.wait < 0 && (l.show > .7 || !want)) { l.wait = 1; const ks = [0, 1, 2, 3].filter(k => !!l.sites[k] !== up), k = ks[ks.length > 1 ? floor(this.rnd() * ks.length) : 0]; l.n += up ? 1 : -1; if (want) l.motes.push({ k, t: 0, up, a: this.rnd() * TAU }); l.sites[k] = up && want ? 0 : +up; if (!want) l.sites[k] = +up; l.told = false; }
+    for (const m of l.motes) { m.t += dt / 1.15; if (m.t >= 1) { m.done = true; if (m.up) { l.sites[m.k] = 1; l.glow[m.k] = 1; } } } l.motes = l.motes.filter(m => !m.done); for (let k = 0; k < 4; k++) l.glow[k] = max(0, l.glow[k] - dt * 1.3); const on = l.sites.reduce((a, b) => a + b, 0), was = l.relaxed; l.relaxed = relaxedShare(on) > .5; if (was !== l.relaxed) { l.snap = 1; if (want) this.on('flip', { relaxed: l.relaxed }); }
+    l.snap = max(0, (l.snap || 0) - dt * 1.6); l.r += ((l.relaxed ? 1 : 0) - l.r) * ease(dt, 6); l.acid += ([2, 1, 1, 0, 0][on] - l.acid) * ease(dt, 1.6); l.bpg += ((l.relaxed ? 0 : 1) - l.bpg) * ease(dt, 2.2); l.on = on;
+  }
+  pick(ts, w) { if (!ts.length) return null; let a = ts.reduce((s, t) => s + w(t), 0) * this.rnd(); for (const t of ts) { a -= w(t); if (a <= 0) return t; } return ts[ts.length - 1]; }
+  skinOf(t) { // the nearest place on a neighbor's surface
+    const h = this.h; if (!t) return this.at(h.s + 1, (this.rnd() < .5 ? -1 : 1) * 3, -1); const s = t.type === 'alv' ? t.s : clamp(h.s + 1.5, t.s + 2, t.s + t.long - 2), k = t.type === 'alv' ? 2.8 : t.type === 'brain' ? 2.2 : 2.4; if (t.type === 'brain') { const c = place(t.str, t.s + t.long / 2, t.x * (t.R + 1.2), t.y * (t.R + 1.2)), p = place(t.str, h.s, 0, 0), l = len(sub(p, c)); return add(c, sub(p, c), min(1, t.R * .8 / l)); }
+    const j = (this.rnd() - .5) * 3; return place(t.str, clamp(s + j, t.str.s0, t.str.end), t.x * k, t.y * k + (this.rnd() - .3) * 1.4);
+  }
+  mote(kind, t, site) { const T = { in: .95, out: 1.15, co2in: 1.0, co2out: 1.1, bicout: 1.1, bicin: .8 }[kind], m = { kind, t: 0, T: T * (.85 + .3 * this.rnd()), th: t, site, a: this.rnd() * TAU, b: this.rnd() }; if (kind === 'in' || kind === 'out' || kind[0] === 'c') m.far = this.skinOf(t); else m.far = null; this.motes.push(m); if (kind === 'out') this.on('give', { th: t }); if (kind === 'out') { this.co2due += CO2_PER_O2; if (this.co2due >= 1) { this.co2due--; this.mote('co2in', t); } } }
+  fly(dt) {
+    const h = this.h; for (const m of this.motes) { m.t += dt / m.T; if (m.t < 1 || m.done) continue; m.done = true;
+      if (m.kind === 'in') { if (m.site) { const s = this.hb[m.site[0]].sites[m.site[1]]; if (s.want) s.on = 1; } h.ripple = min(1, h.ripple + .16); this.on('take', { S: h.S }); }
+      if (m.kind === 'out' && m.th && m.th.slot !== undefined) { const f = this.fed[m.th.type], i = m.th.slot % 16, b = f[i]; f[i] = min(1, b + .21); m.th.glow = 1; if (b < .97 && f[i] >= .97) { m.th.bloom = 1; this.on('bloom', { type: m.th.type }); } else this.on('fed', { type: m.th.type, f: f[i] }); }
+      if (m.kind === 'co2in') { this.taken = fract(this.taken + AS_BICARB); if (this.taken < AS_BICARB) this.mote('bicout'); else h.co2++; } if (m.kind === 'bicout') h.bic++; if (m.kind === 'bicin') this.mote('co2out', this.pick(this.near || [], () => 1)); }
+    this.motes = this.motes.filter(m => !m.done);
+    for (const s of this.strands) for (const t of s.things) { if (t.glow > 0) t.glow = max(0, t.glow - dt * 1.4); if (t.bloom > 0) t.bloom = max(0, t.bloom - dt * .55); }
+  }
+  // ---- the other cells ----
+  spawn(c, ds) {
+    const s = this.h.s + ds; c.tube = null; c.fed = false; const c0 = this.ahead.filter(x => s >= x.s0 && s <= x.end); if (!c0.length) { c.off = true; return; } c.off = false; const str = c0[floor(this.rnd() * c0.length)], r = between(str, s, 'r'), a = this.rnd() * TAU, q = max(0, r - 1.1) * sqrt(this.rnd()); c.str = str; c.s = s; c.side = 0; c.x = cos(a) * q; c.y = sin(a) * q; const o = str.node(s); if (o.off) c.x += (c.x < 0 ? -1 : 1) * o.off; c.show = 0; c.vx = c.vy = 0; const mixed = mixedS(this.wake) + (this.rnd() - .5) * .16; c.S = o.gas === 'air' ? .9 : o.k === 'pv' ? .97 : ['ven', 'vein', 'leg'].includes(o.k) ? (this.h.S < .95 ? clamp(this.h.S + (this.rnd() - .5) * .12) : mixed) : o.gas || ['pa', 'ra', 'rv'].includes(o.k) ? mixed : .97; // the harder the body works, the darker the blood that comes home
+  }
+  crowd(dt) {
+    const h = this.h, eye = this.eye || [0, 0, 0], room = [...this.gates(h.s - 8, h.s + VIEW)], k = ease(dt, 6);
+    for (const c of this.cells) {
+      if (c.off || c.s < h.s - 9 || c.s > h.s + VIEW + 12 || c.str.lost && c.s > c.str.s0 + 34) { this.spawn(c, c.off || c.s < h.s ? VIEW - 6 * this.rnd() : this.rnd() * VIEW); if (c.off) { c.show = 0; continue; } }
+      const own = owner(c.str, c.s), r = between(own, c.s, 'r'), cap = c.str.back || c.fed && r < 5 ? 1 : r < 1.5 ? .013 : min(1, (r / 10) ** 2 * .95 + .02), tiny = 1 - smooth(1.2, 3, r), want = c.rank < cap ? 1 : 0; c.show += (want - c.show) * ease(dt, 5); if (!want && c.show < .02) { if (this.hungry.length) { this.feed(c, this.hungry.pop()); continue; } const g = own.node(c.s).gas; if (g) c.S = g === 'air' ? .97 : min(c.S, lerp(.78, .46, this.wake) + .1 * cos(c.rank * 99)); c.s += h.v * dt * .9; if (c.s > c.str.end && c.str.kids) this.turnCell(c); continue; }
+      let v = this.speed(own, c.s, hypot(c.x - (c.x < 0 ? -1 : 1) * between(own, c.s, 'off'), c.y)); for (const [g] of room) if (g.s > c.s && g.s - c.s < 14 && (g.o = this.openOf(g)) < .4) v = min(v, max(0, (g.s - 1.8 - c.rank * 9 - c.s) * 4)); const s0 = c.s; c.s += v * dt; this.doors(c, s0);
+      const n = c.rank * 97; c.vx += (cos(this.t * .7 + n) * .5 * r * .16 - c.vx) * k; c.vy += (sin(this.t * .8 + n * 1.7) * .5 * r * .16 - c.vy) * k; c.x += c.vx * dt; c.y += c.vy * dt; if (tiny > .5) { const m = c.x < 0 ? -1 : 1, o = between(own, c.s, 'off'); c.x += (m * o - c.x) * k; c.y *= 1 - k; }
+      let ds = c.s - h.s; const same = owner(h.str, c.s) === own || c.str === h.str || own === owner(h.str, h.s); if (same) {
+        if (tiny > .5) { const gap = this.pal.mode === 'away' ? 3.4 : 6.8; if (ds < gap && ds > -3) c.s += (h.s + gap - c.s) * ease(dt, 6); else if (ds <= -3 && ds > -9) c.s -= 14 * dt; }
+        else { const dx = c.x - h.x, dy = c.y - h.y, d3 = hypot(dx, dy, ds) || .01; if (d3 < 2.7) { const p = (2.7 - d3) * ease(dt, 14); c.x += dx / d3 * p; c.y += dy / d3 * p; c.vx += dx / d3 * 5 * dt * 10; c.vy += dy / d3 * 5 * dt * 10; if (!c.hit) { c.hit = 1; c.w += (this.rnd() - .5) * 7; h.vx -= dx / d3 * 1.2; h.vy -= dy / d3 * 1.2; h.ripple = min(1, h.ripple + .15); this.on('brush', {}); } } else if (d3 > 4) c.hit = 0;
+          if (ds < 1 && ds > -12) { const u = clamp(-ds / 7), lx = lerp(h.x, this.lx || 0, u), ly = lerp(h.y, (this.ly || 0) + 2, u), ex = c.x - lx, ey = c.y - ly, e = hypot(ex, ey) || .01, w = 2.4; if (e < w) { c.x += ex / e * (w - e) * ease(dt, 10); c.y += ey / e * (w - e) * ease(dt, 10); } } } }
+      if (c.tube) { const t = c.tube, j = between(c.str, c.s, 'j'), jr = max(.05, between(c.str, c.s, 'jr') - lerp(1.15, .8, tiny)); c.x = j + t.x * jr; c.y = t.y * jr; c.vx = c.vy = 0; } else this.hold(c, c.str, c.s, lerp(1.15, .8, tiny)); if (c.s > c.str.end && c.str.kids) this.turnCell(c);
+      const q = own.node(c.s); if (q.gas === 'air') c.S += (.97 - c.S) * dt * .5; else if (q.gas) c.S += (min(c.S, h.S) - c.S) * dt * .8; c.w *= 1 - ease(dt, .5) * (abs(c.w) > 1.2 ? 1 : 0); c.a += c.w * dt; c.tiny = tiny; c.pos = place(c.str, c.s, c.x, c.y); c.t = q.t; c.n = q.n; c.u = q.u;
+    }
+  }
+  feed(c, [b, s]) { const r = between(b, s, 'r'), a = this.rnd() * TAU, q = max(0, r - 1) * sqrt(this.rnd()), g = b.kind; Object.assign(c, { str: b, s, x: cos(a) * q, y: sin(a) * q, vx: 0, vy: 0, tube: null, fed: true, show: 0, side: 0 }); c.S = g === 'pv' ? .97 : clamp((this.h.S < .95 ? this.h.S : .72) + (this.rnd() - .5) * .12); }
+  doors(c, s0) {
+    const st = c.str, ride = (s1, out, j, jr) => { const R = max(.3, jr - 1); let x = (c.x - j) / R, y = c.y / R; const l = hypot(x, y); if (l > 1) { x /= l; y /= l; } c.tube = { s1, out, x, y }; };
+    if (st.back) { if (c.s >= st.s0 && st.par) { const p = st.par, j = between(p, st.s0, 'j'); c.str = p; c.x += j; ride(st.mouth.s1, null, j, between(p, st.s0, 'jr')); } return; }
+    if (c.tube) { if (c.s >= c.tube.s1) { const t = c.tube; c.tube = null; if (t.out) { c.str = t.out; c.x = t.x * max(.05, t.out.r0 - 1); } } return; }
+    for (const p of st.sprouts) if (s0 <= p.s && c.s > p.s && c.x * p.side > 0 && fract(c.rank * 57.3) < .55) { ride(p.s1, p.str, 0, between(st, p.s, 'r')); c.tube.x = abs(c.tube.x) * p.side * .8; }
+  }
+  part(dt) { // red cells slide past one another; they don't overlap
+    const g = this.grid = this.grid || new Map(); g.clear(); const h = this.h, key = (a, b, c) => a * 73856093 ^ b * 19349663 ^ c * 83492791, near = []; for (const c of this.cells) if (!c.off && c.show > .1 && c.tiny < .6 && c.s - h.s < 62) { near.push(c); const k = key(floor(c.pos[0] / 2), floor(c.pos[1] / 2), floor(c.pos[2] / 2)); if (!g.has(k)) g.set(k, []); g.get(k).push(c); }
+    const w = ease(dt, 12) * .5; for (const c of near) { const a = floor(c.pos[0] / 2), b = floor(c.pos[1] / 2), d = floor(c.pos[2] / 2); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) { const l = g.get(key(a + i, b + j, d + k)); if (l) for (const o of l) if (o.rank > c.rank) { const v = [c.pos[0] - o.pos[0], c.pos[1] - o.pos[1], c.pos[2] - o.pos[2]], q = len(v); if (q > 1.85 || q < 1e-4) continue; const m = (1.85 - q) / q * w, dx = dot(v, c.n) * m, dy = dot(v, c.u) * m, ds = dot(v, c.t) * m; c.x += dx; c.y += dy; c.s += ds; o.x -= dx; o.y -= dy; o.s -= ds; } } }
+  }
+  turnCell(c) { const k = c.str.kids[c.x < 0 ? 0 : 1]; if (!k.str) { c.off = true; return; } c.str = k.str; c.x -= k.str.off0; }
+  // ---- a young red cell, a day or two old: shy, then not ----
+  friend(dt) {
+    const p = this.pal, h = this.h, r = this.r, k = this.kindNow; const wide = r > 4.6, busy = this.node.chamber || this.node.off; if (p.mode === 'away') { if (this.t > 24 && wide && !busy && k === 'pv') { p.mode = 'shy'; p.ds = 30; p.side = this.rnd() < .5 ? -1 : 1; p.x = p.side * r * .7; p.y = r * .3; p.show = 0; p.born = this.t; this.on('pal', { say: 'hello' }); } else return; }
+    p.show = min(1, p.show + dt * 1.2); let tx, ty, ts; const small = this.small, slowV = k === 'vein' || k === 'leg' || k === 'ven';
+    if (p.mode === 'shy') { const near = hypot(p.x - h.x, p.y - h.y), gentle = near < 4.8 && p.ds < 7; p.trust = clamp(p.trust + dt * (gentle ? .24 : p.ds < 9 ? .035 : 0)); if (p.trust > .5) { p.mode = 'near'; p.hop = 1; this.on('pal', { say: 'glad' }); } ts = lerp(9, 3.8, smooth(0, .4, p.trust)); tx = p.side * max(0, r - 1.7) * lerp(.9, .55, p.trust); ty = .3 * r * sin(this.t * .5) + .8; if (near < 2.4 && h.flow > .5) { p.trust = max(0, p.trust - .1 * dt); } }
+    else { p.trust = min(1, p.trust + dt * .012); const a = this.t * .55; ts = 1.9 + .8 * sin(this.t * .7); tx = h.x + p.side * (2.6 + .3 * sin(a)); ty = h.y + .7 + .7 * sin(a * 1.7); if (abs(tx) > r - 1.4) p.side = tx > 0 ? -1 : 1; const snug = slowV && wide && p.trust > .62 && this.day.mode !== 'run'; if (snug && !p.snug) this.on('pal', { say: 'snug' }); p.snug = snug; if (snug) { ts = .55; tx = h.x; ty = h.y - .62; } if (this.node.chamber) { ts = 3; } } // slow blood lets red cells stack like coins; quick blood parts them again
+    if (small > .3) { ts = 3.5; tx = h.x; ty = h.y; } p.ds += (ts - p.ds) * ease(dt, p.mode === 'shy' ? 1.1 : small > .3 ? 5 : 2.6); p.vx += ((tx - p.x) * 6 - p.vx) * ease(dt, 5); p.vy += ((ty - p.y) * 6 - p.vy) * ease(dt, 5); p.x += p.vx * dt; p.y += p.vy * dt; if (small > .5) { p.x = h.x; p.y = h.y; }
+    const l = this.look(h.s + p.ds), o = { x: p.x - l.x, y: p.y, vx: 0, vy: 0 }; if (small > .3) { const w = owner(l.str, h.s + p.ds), off = w.fork && h.s + p.ds > w.fork.s ? between(w, h.s + p.ds, 'off') : 0; o.x = h.side * off * (small); } this.hold(o, l.str, h.s + p.ds, lerp(1.25, .75, small)); const at = place(l.str, h.s + p.ds, o.x, o.y); p.pos = p.show < .05 || !p.set ? at : add(p.pos, sub(at, p.pos), 1); p.set = true;
+    if (!small) { p.x = o.x + l.x; p.y = o.y; } p.S += ((this.node.gas ? h.S : h.S) - p.S) * ease(dt, 1.5); p.young = max(0, 1 - (this.t - p.born) / 420); p.hop = max(0, p.hop - dt * 1.5);
+    for (const c of this.cells) { if (c.show < .1) continue; const v = sub(c.pos, p.pos), d = len(v); if (d < 2 && c.str === h.str) { c.x += (c.x - p.x) * .1; c.y += (c.y - p.y) * .1; } }
+  }
+  roller(dt) { // a white cell, rolling slowly along the wall of a small vein, as they do
+    const w = this.white, h = this.h; if (w.s < h.s - 12 || w.s > h.s + 140) { if (this.kindNow && this.node.gas && this.node.gas !== 'air') { const s = this.ahead.find(x => x.nodes.some(n => n.k === 'ven' && n.r > 3 && n.r < 4)); if (s) { const i = s.nodes.findIndex(n => n.k === 'ven' && n.r > 3); w.str = s; w.s = s.s0 + i; w.a = -.9 - this.rnd() * 1.4; w.show = 1; w.hit = 0; } } else w.show = 0; } if (!w.show) return;
+    const own = owner(w.str, w.s), r = between(own, w.s, 'r'); w.s += 1.6 * dt; if (w.s > w.str.end) { w.show = 0; return; } w.roll += dt * .9; w.pos = place(w.str, w.s, cos(w.a) * (r - w.r), sin(w.a) * (r - w.r)); if (!w.hit && len(sub(w.pos, this.pos || w.pos)) < 3.2) { w.hit = 1; h.ripple = 1; this.on('white', {}); }
+  }
+  days(dt) { // what you feed stays lit. As the body wakes the heart quickens; when all of it has worked, it rests, and the next day starts
+    let sum = 0, n = 0; for (const k in this.fed) { const f = this.fed[k]; for (let i = 2; i < 16; i++) { sum += f[i]; n++; } } this.lit = sum / n; const d = this.day; let to; if (d.mode === 'rise') { to = clamp(.17 * d.laps + .75 * this.lit - .04); if (to >= .98 && this.wake > .9) { d.mode = 'run'; d.laps = 0; this.on('day', { mode: 'run' }); } } else if (d.mode === 'run') { to = 1; if (d.laps >= 2) { d.mode = 'rest'; d.laps = 0; this.on('day', { mode: 'rest' }); } } else { to = 0; for (const k in this.fed) { const f = this.fed[k]; for (let i = 0; i < 16; i++) f[i] += (.12 - f[i]) * ease(dt, .018); } if (d.laps >= 2) { d.mode = 'rise'; d.laps = 0; d.n++; this.on('day', { mode: 'rise', n: d.n }); } }
+    this.wake += (to - this.wake) * ease(dt, d.mode === 'rest' ? .05 : .09); for (const k in this.fed) { const f = this.fed[k], a = f.reduce((x, y) => x + y, 0) / 16; for (let i = 0; i < 16; i++) if (d.mode !== 'rest' && f[i] < min(.95, a * 1.35)) f[i] += dt * .0014; } // the rest of the blood is working too
+  }
+  pose(dt, small) {
+    const h = this.h, q = this.node, spin = this.spin = (this.spin || 0) + dt * .35, tn = q.t; this.pos = place(h.str, h.s, h.x, h.y); h.ripple = max(0, h.ripple - dt * 1.8);
+    const flat = unit(add(add(add([0, 0, 0], q.u, .80 + .1 * sin(spin * 1.7)), tn, -.62 + .25 * this.kick), q.n, -clamp(h.vx * .055, -.6, .6) + .06 * sin(spin * 2.3))), ax = unit(add(flat.map(v => v * (1 - small)), tn, small * 1.2 + 1e-4)); h.q = aim(ax, add(tn, q.n, .4)); h.cup += (.72 * small - h.cup) * ease(dt, 6); h.sq += (.30 * small - h.sq) * ease(dt, 6);
+    const p = this.pal, pf = p.snug ? flat : unit(add(add(q.u, tn, -.5), q.n, clamp(-p.vx * .05, -.5, .5) + .1 * sin(this.t * 2.1))); p.q = aim(unit(add(pf.map(v => v * (1 - small)), tn, small * 1.2 + 1e-4)), tn); p.cup += (.72 * small - p.cup) * ease(dt, 5); p.sq += (.28 * small - p.sq) * ease(dt, 5);
+  }
+  camera(dt, first) { // close behind and a little above, trailing along the way you came
+    const h = this.h, r = between(owner(h.str, h.s), h.s, 'r'), k = first ? 1 : ease(dt, 5); this.camR = first ? r : this.camR + (r - this.camR) * ease(dt, 2.2); const R = this.camR, big = smooth(1.5, 9, R); this.lx = first ? h.x : this.lx + (h.x - this.lx) * ease(dt, 7); this.ly = first ? h.y : this.ly + (h.y - this.ly) * k;
+    const D = lerp(5.4, 8.6, big) - .5 * this.kick * (this.calm ? 0 : 1) + this.surge * smooth(2, 5, R), up = lerp(2.15, 2.5, big), sb = h.s - D, own = owner(h.str, h.s), ob = owner(h.str, sb), F = own.fork && h.s > own.fork.s ? own.fork : null, offA = F ? between(own, h.s, 'off') : 0;
+    const way = F ? lerp(clamp(this.lx / max(offA, .8), -1, 1), h.side, smooth(.72, 1, (h.s - F.s) / (F.end - F.s))) : 0, rel = this.lx - way * offA, offAt = s => F ? s <= F.s ? 0 : s >= F.end ? F.O : between(own, s, 'off') : 0; // the view leans into the branch you are taking
+    let x = rel * .96 + way * offAt(sb) - h.lean * lerp(.5, 0, big); let y = this.ly * .94 + up; const rb = between(ob, sb, 'r'), glass = between(ob, sb, 'gl'), lim = max(rb - 1.1, lerp(.5, 9, smooth(.1, .8, glass))); const cx = way * offAt(sb); { const dx = x - cx, dd = hypot(dx, y); if (dd > lim) { x = cx + dx * lim / dd; y *= lim / dd; } } const e = place(h.str, sb, x, y);
+    const sa = h.s + lerp(3.4, 4.2, big), l = this.at(sa, rel * .97 + way * offAt(sa) + h.lean * lerp(.8, .5, big), this.ly * .96 + lerp(.25, .75, big)), f = unit(sub(l, e)); this.fwd = first || !this.fwd ? f : unit(add(this.fwd, sub(f, this.fwd), ease(dt, 10))); this.eye = e; this.fov = lerp(1.06, 1.12, big) + (this.calm ? 0 : .20) * this.kick; this.bank = first ? 0 : this.bank + (-(this.calm ? 0 : .10) * h.lean - this.bank) * ease(dt, 4);
+  }
+}
+// ---------- drawing: everything is placed relative to the eye, so nothing shakes however far you ride ----------
+const GL_LIB = `#version 300 es
+precision highp float; precision highp int; precision highp sampler2D;
+uniform mat4 uVP; uniform vec3 uFog,uTop,uBot,uKey,uHero; uniform float uTime,uPh,uGlass,uHeroS,uWake,uFogD; uniform vec4 uSq; // ventricle, atrium, leg muscle, breath
+uniform sampler2D uN;
+#define PI 3.14159265
+vec3 enc(vec3 c){return sqrt(clamp(c/2.2,0.,1.));} vec3 dec(vec3 c){return c*c*2.2;}
+vec3 air(vec3 d){ float h=d.y*.5+.5; vec3 c=mix(uBot,uTop,smoothstep(.12,.88,h)); return mix(uFog,c,uGlass); }
+vec3 haze(vec3 c,vec3 p){ float D=length(p); float f=1.-exp(-pow(D/uFogD,1.9)); return mix(c,air(p/max(D,.001)),clamp(f,0.,1.)); }
+float far(vec3 p){ return clamp(length(p)/100.,0.,1.); }
+float beat(float x){ x=fract(x); float a=smoothstep(0.,.11,x)*exp(-max(0.,x-.11)*4.6); float b=x>.40&&x<.62?pow(sin((x-.40)/.22*PI),2.)*.16:0.; return a+b; }
+vec3 lining(vec2 q,float n){ vec2 i=floor(q),f=fract(q); float a=9.,b=9.; vec2 g=vec2(0.); for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 o=vec2(float(x),float(y)), c=i+o; c.x=mod(c.x,n); vec2 h=fract(sin(vec2(dot(c,vec2(127.1,311.7)),dot(c,vec2(269.5,183.3))))*43758.5453); vec2 d=o+.22+.56*h-f; float l=dot(d,d); if(l<a){ b=a; a=l; g=d; } else if(l<b) b=l; } a=sqrt(a); return vec3(g*exp(-a*a*9.),sqrt(b)-a); } // toward the nearest nucleus, and how near the seam
+float grain(vec2 p){ return fract(52.9829189*fract(dot(floor(p),vec2(.06711056,.00583715)))); }
+float oxy(float s){ return smoothstep(.79,.985,s); }
+vec3 blood(float s){ return mix(mix(vec3(.018,.030,.20),vec3(.040,.115,.62),smoothstep(.15,.75,s)),vec3(.62,.045,.022),oxy(s)); } // red when full, violet part way, blue from the usual 75% down: the textbook color code. Real blood only goes from bright to dark red
+float way(vec3 p){ float L=length(uHero); vec3 d=uHero/L; float z=dot(p,d), q=length(p-d*z); return max(smoothstep(L-1.2,L+.2,z),smoothstep(1.1,2.5,q)); } // nothing may stand between you and your cell
+vec3 heroLight(vec3 p,vec3 n){ vec3 d=uHero-p; float q=dot(d,d); return mix(vec3(.10,.17,.55),vec3(1.05,.40,.20),oxy(uHeroS))*.9*exp(-q/16.)*clamp(dot(n,normalize(d))*.6+.5,0.,1.); }
+`;
+const VS_QUAD = `out vec2 vP; void main(){ vec2 p=vec2(gl_VertexID&1,gl_VertexID>>1)*2.; vP=p; gl_Position=vec4(p*2.-1.,.99999,1.); }`;
+const SHADERS = {
+  sky: [VS_QUAD, `in vec2 vP; out vec4 o; uniform vec4 uLens; uniform mat3 uRot; void main(){ vec3 d=normalize(uRot*vec3((vP*2.-1.)*uLens.xy,-1.)); vec3 c=air(d); float az=atan(d.x,-d.z)/6.2831853;
+    float a=texture(uN,vec2(az*2.,d.y*.55+uTime*.002)).r, b=texture(uN,vec2(az*4.+.3,d.y*1.1-uTime*.003)).r; c*=1.+uGlass*((a-.5)*.9+(b-.5)*.5); c+=uGlass*uKey*.10*smoothstep(.62,.85,a); o=vec4(enc(c),1.); }`],
+  wall: [`layout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in vec4 aD; layout(location=3) in vec4 aE; layout(location=4) in vec3 aW; layout(location=5) in vec3 aG; uniform vec3 uO; out vec3 vP,vN,vW,vG; out vec4 vD,vE; out float vB;
+void main(){ float b=aE.x>0.?aE.x*beat(uPh-aE.y):0.; float in_=(aE.x<0.?-aE.x*.34*uSq.z:0.)+(aE.z>0.?.20*aE.z*uSq.x:-.20*aE.z*uSq.y); vec3 p=aP+uO+aN*aD.w*(in_-.115*b); vP=p; vN=aN; vD=aD; vE=aE; vW=aW; vG=aG; vB=b; gl_Position=uVP*vec4(p,1.); }`,
+    `in vec3 vP,vN,vW,vG; in vec4 vD,vE; in float vB; out vec4 o; uniform float uClear;
+void main(){ if(vD.z<0.) discard; vec3 V=normalize(vP), N=normalize(vN); float nv=dot(N,V), gl=vE.w; vec2 q=vec2(vD.y,vD.x/110.); float hw=clamp(abs(vE.z)*1.4,0.,1.);
+  if(uClear>.5){ if(gl<.02) discard; float f=1.-abs(nv); vec4 t=texture(uN,vec2(vD.y*.5,vD.x/52.)); float nuc=smoothstep(.30,.0,t.b)*.5; float seam=smoothstep(.10,.0,t.g); float a=(pow(f,2.6)*.55+.035+nuc*.13+seam*.045)*gl; a*=smoothstep(1.5,6.5,length(vP)); vec3 c=mix(vG,vec3(1.),.35)*a; float D=length(vP); c*=exp(-pow(D/uFogD,1.6)); o=vec4(c*.20,0.); return; }
+  if(nv>.05) discard; if(gl>.01&&length(vP)<4.2) discard; if(gl>.01&&grain(gl_FragCoord.xy)<gl*1.02) discard;
+  vec4 t=texture(uN,q), t2=texture(uN,vec2(vD.y*2.,vD.x/44.)+.3); vec3 k=lining(vec2(vD.y*11.,vD.x/9.5),11.); float seam=smoothstep(.09,.0,k.z)*(1.-hw)*smoothstep(60.,20.,length(vP)); // lining cells lie along the flow, each with its nucleus raised a little
+  vec3 dx=dFdx(vP),dy=dFdy(vP); vec2 ux=dFdx(vec2(vD.y,vD.x)),uy=dFdy(vec2(vD.y,vD.x)); vec3 T=normalize(dx*uy.y-dy*ux.y+1e-7)*sign(ux.x*uy.y-uy.x*ux.y+1e-12), B=normalize(cross(T,N)); if(dot(B,(dy*ux.x-dx*uy.x)*sign(ux.x*uy.y-uy.x*ux.y+1e-12))<0.) B=-B; vec3 n=normalize(N-(T*k.x+B*k.y)*1.5*(1.-hw)); float ridge=0.; if(hw>.01){ vec2 h=vec2(vD.y*2.+t2.r*.12,vD.x/70.+vD.y*.5); ridge=texture(uN,h).a; float r2=texture(uN,h+vec2(.012,.004)).a; n=normalize(n-(T*(r2-ridge))*5.*hw); }
+  float mus=vD.z; if(mus>.01){ float s=sin(vD.x*2.3+sin(vD.y*6.2831853)*.5+t2.r*1.6); n=normalize(n+B*cos(vD.x*2.3+sin(vD.y*6.2831853)*.5+t2.r*1.6)*.55*mus); mus*=.5+.5*s; }
+  float up=-n.y, ndv=max(-dot(n,V),0.); vec3 base=vW*(.62+.62*t2.r)*(1.-.32*seam)*(1.-.62*hw*(1.-smoothstep(.15,.62,ridge)));
+  vec3 c=base*(.30+.42*max(n.y,0.)+.28*ndv); c+=vG*(.06+.50*pow(clamp(up*.55+.5,0.,1.),2.4))*(.72+.5*t2.r)*(1.-.4*hw*(1.-ridge)); // light from outside comes through the roof of the vessel
+  c*=1.-.42*mus; c+=vW*vec3(1.1,.55,.55)*.30*mus; c+=vG*vB*(.50+.4*t2.r); c+=(base*1.4+vG*.10)*heroLight(vP,n)*1.5; float fr=pow(1.-ndv,3.); c+=air(V)*fr*.30; vec3 H=normalize(normalize(vec3(0.,.35,0.)+V*vec3(1.,.0,1.))-V); c+=(uKey*.5+.25)*pow(max(dot(n,H),0.),60.)*.35;
+  o=vec4(enc(haze(c,vP)),far(vP)); }`],
+  // red cells: the measured biconcave shape, bent in the vertex step
+  cell: [`layout(location=0) in vec2 aP; layout(location=3) in vec4 iP; layout(location=4) in vec4 iQ; layout(location=5) in vec4 iC; out vec3 vP,vN; out vec4 vC; out float vR; uniform float uRip;
+vec3 rot(vec4 q,vec3 v){ vec3 t=2.*cross(q.xyz,v); return v+q.w*t+cross(q.xyz,t); }
+vec3 disc(float a,float f){ float r=sin(a), r2=r*r, yg=max(-iC.x,0.); float h=.5*cos(a)*(mix(.207,.46,yg)+2.003*r2-1.123*r2*r2); h+=uRip*.10*r2*sin(3.*f+uTime*13.)+.02*r2*sin(2.*f+uTime*2.1+iC.w); float cup=iC.y; r*=1.-iC.z; return vec3(r*cos(f),h-cup*r2*1.05+cup*.45,r*sin(f)); }
+void main(){ vec3 p=disc(aP.x,aP.y), d=disc(aP.x+.02,aP.y)-p; vec3 t=vec3(-sin(aP.y),0.,cos(aP.y)); vec3 n=normalize(cross(t,d+vec3(cos(aP.y),0.,sin(aP.y))*1e-5)); vN=rot(iQ,n); vP=rot(iQ,p)*iP.w+iP.xyz; vC=iC; vR=sin(aP.x); gl_Position=uVP*vec4(vP,1.); }`,
+    `in vec3 vP,vN; in vec4 vC; in float vR; out vec4 o; uniform float uMain; void main(){ float D=length(vP); if(uMain<.5&&grain(gl_FragCoord.xy)>smoothstep(1.2,2.6,D)*way(vP)) discard; vec3 V=vP/D, N=normalize(vN); if(dot(N,V)>0.) N=-N; float s=abs(vC.x), yg=0.; if(vC.x<0.){ yg=clamp(-vC.x,0.,1.); s=uHeroS; }
+  vec3 b=blood(s); if(yg>0.) b=mix(b,vec3(.40,.10,.34),.62*yg); float ndv=max(-dot(N,V),0.), up=N.y*.5+.5, thin=1.-smoothstep(.15,.75,vR);
+  vec3 c=b*(air(vec3(0.,1.,0.))*.45*up+uKey*(.16+.90*pow(up,2.2))+.10); c+=b*uKey*thin*.55+blood(min(1.,s+.12))*vec3(1.,.5,.5)*.16; // the thin middle lets light through
+  float rim=pow(1.-ndv,2.8); c+=b*(1.-oxy(s))*(.34+.5*thin+.35*ndv); c+=(air(reflect(V,N))*.42+uKey*.20)*rim; vec3 H=normalize(vec3(.25,.9,.1)-V); c+=(uKey*.6+.4)*pow(max(dot(N,H),0.),70.)*.55;
+  if(uMain<.5) c+=b*heroLight(vP,N)*.8; else { c*=1.12; c+=mix(vec3(.05,.14,.62),vec3(1.,.34,.12),oxy(uHeroS))*.10*(.4+ndv); }
+  o=vec4(enc(haze(c,vP)),far(vP)); }`],
+  // hemoglobin: four globins, each with a heme. The iron sits a little out of the plate until oxygen pulls it in
+  glob: [`layout(location=0) in vec3 aP; layout(location=3) in vec4 iP; layout(location=4) in vec4 iQ; layout(location=5) in vec4 iC; out vec3 vP,vN; out vec4 vQ,vC; void main(){ vec3 d=aP*(1.+.05*sin(aP.x*5.+iC.y*3.)*sin(aP.y*6.+iC.y)); vN=aP; vQ=iQ; vC=iC; vP=iP.xyz+d*iP.w; gl_Position=uVP*vec4(vP,1.); }`, // iQ: oxygen on, tilt of the heme, glow, large; iC: how full the four are, which one, show
+    `in vec3 vP,vN; in vec4 vQ,vC; out vec4 o; uniform vec3 uX,uY; void main(){ if(grain(gl_FragCoord.xy)>vC.z*1.05) discard; float D=length(vP); vec3 V=vP/D,N=normalize(vN); float ndv=max(-dot(N,V),0.), up=N.y*.5+.5; vec2 w=vec2(dot(N,uX),dot(N,uY)); float ca=cos(vQ.y),sa=sin(vQ.y); w=vec2(ca*w.x+sa*w.y,ca*w.y-sa*w.x);
+  vec3 body=mix(vec3(.10,.24,1.05),vec3(1.05,.17,.12),smoothstep(.45,.95,vC.x)); body=mix(body,vec3(dot(body,vec3(.33))),.12); float alpha=mod(vC.y,2.); body*=alpha<.5?1.:.80; vec3 c=body*(.26+.62*up+.30*ndv); c+=mix(body,vec3(1.),.55)*pow(1.-ndv,2.6)*.55; c+=vec3(1.)*pow(max(dot(N,normalize(uY*.8-uX*.3-V)),0.),40.)*.45;
+  if(ndv>.05){ float big=vQ.w, on=vQ.x; vec2 h=w/vec2(.60,.36); float e=length(h), px=fwidth(e)+.02; vec3 plate=mix(vec3(.10,.03,.30),vec3(.42,.015,.02),on); c=mix(c,plate,(1.-smoothstep(1.-px,1.+px,e))*.92); c+=mix(vec3(.30,.36,1.1),vec3(1.2,.42,.22),on)*.55*smoothstep(1.+px*1.5,1.,e)*smoothstep(.76-px,.86,e);
+    vec2 fe=w-vec2(0.,-.17*(1.-on)); float rf=length(fe); if(big>.5){ c=mix(c,mix(vec3(.62,.60,.95),vec3(1.2,.55,.25),on),1.-smoothstep(.095,.125,rf)); for(int i=0;i<2;i++){ vec2 q=w-vec2(-.01+.15*float(i),.17+.10*float(i)); float r=length(q)/.155; vec3 g=vec3(1.75,.98,.30)*(.62+.5*(1.-r*r)); c=mix(c,g,on*(1.-smoothstep(.88,1.05,r))); } } else c=mix(c,vec3(2.1,1.25,.42),on*(1.-smoothstep(.20,.42,rf))); c+=vec3(1.3,.7,.25)*vQ.z*.6*exp(-e*e); }
+  c=mix(c,blood(uHeroS)*1.5+vec3(.02),vC.w); // out in the big vessels they sink back into the cell
+  o=vec4(enc(c),far(vP)); }`],
+  // air sacs, and the white cell
+  sac: [`layout(location=0) in vec3 aP; layout(location=3) in vec4 iP; layout(location=4) in vec4 iQ; out vec3 vP,vN,vL; out vec4 vQ; void main(){ float s=iP.w*(iQ.x<.5?1.+.055*uSq.w:1.); vec3 d=aP; if(iQ.x<.5) d*=1.+.03*sin(aP.x*3.+iQ.y*9.)*sin(aP.y*4.+iQ.y*5.); else d*=1.+.05*sin(aP.x*11.+iQ.y)*sin(aP.y*13.)*sin(aP.z*12.); vL=aP; vN=aP; vQ=iQ; vP=iP.xyz+d*s; gl_Position=uVP*vec4(vP,1.); }`,
+    `in vec3 vP,vN,vL; in vec4 vQ; out vec4 o; void main(){ float D=length(vP); if(grain(gl_FragCoord.xy)>smoothstep(1.,4.5,D)*way(vP)) discard; vec3 V=vP/D,N=normalize(vN); float ndv=max(-dot(N,V),0.); vec2 q=vec2(atan(vL.z,vL.x)/6.2831853+vQ.y,vL.y*.5); vec3 c;
+  if(vQ.x>.5){ float g=texture(uN,q*2.+uTime*.01).r; c=vec3(.62,.56,.74)*(.35+.6*(N.y*.5+.5)+.3*g)*(.5+uKey*.7)+pow(1.-ndv,2.5)*uKey*.6; vec3 k=vec3(.30,.20,.52); c=mix(c,k*(.6+uKey*.3),smoothstep(.35,.75,ndv)*smoothstep(.40,.58,texture(uN,q*.9+.2).r)*.75); }
+  else { vec4 t=texture(uN,q*vec2(1.,.8)); float net=smoothstep(.13,.03,t.g); float lit=.5+.5*N.y; float br=.80+.34*uSq.w; vec3 in_=mix(vec3(.50,.17,.30),vec3(.20,.40,.82),smoothstep(.1,.95,lit))*br; in_+=vec3(.60,.40,.20)*pow(ndv,3.)*(.20+.55*uSq.w); // bright air behind a very thin wall
+    c=mix(in_,vec3(.66,.12,.16),net*.26*ndv); float rim=pow(1.-ndv,2.4); c=mix(c,vec3(1.,.70,.66)*.92,rim*.60); c+=vec3(1.,.96,.9)*pow(max(dot(N,normalize(vec3(-.3,.9,.3)-V)),0.),60.)*.55; c*=mix(.62,1.,smoothstep(-.9,.5,N.y)); c+=vec3(1.,.4,.25)*heroLight(vP,N)*.25; }
+  o=vec4(enc(haze(c,vP)),far(vP)); }`],
+  // the cells of a tissue: dusky until they are fed
+  flesh: [`layout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in vec4 aD; uniform vec3 uO; uniform vec4 uT; uniform float uTw; out vec3 vP,vN,vL; out vec4 vD; void main(){ vec3 p=aP+uO+aN*uTw; vP=p; vN=aN; vD=aD; vL=aP; gl_Position=uVP*vec4(p,1.); }`,
+    `in vec3 vP,vN,vL; in vec4 vD; out vec4 o; uniform vec4 uT; uniform vec3 uLive; uniform float uTw,uFade; // kind, how fed, glow just now, bloom
+void main(){ float D=length(vP); if(grain(gl_FragCoord.xy)>smoothstep(1.4,4.2,D)*uFade*way(vP)) discard; vec3 V=vP/D,N=normalize(vN); if(dot(N,V)>0.) N=-N; float ndv=max(-dot(N,V),0.), f=uT.y; vec2 q=vec2(vD.y,vD.x*.055+vD.w*.1); float g=texture(uN,q).r, m=texture(uN,q*vec2(2.,2.3)+.4).b, k=uT.x;
+  vec3 dim=mix(uBot,uTop,N.y*.5+.5)*.52+vec3(.010,.006,.022), live=uLive; float mito=smoothstep(.26,.05,m); vec3 c; 
+  if(k<1.5){ float w=vD.x*(k<.5?2.9:2.7)*(1.+uTw*.4); float band=smoothstep(-.25,.35,sin(w)), z=smoothstep(.86,1.,sin(w-1.5)); dim*=.62+.42*band-.14*z; live*=.55+.75*band-.25*z; float lines=smoothstep(.45,.55,texture(uN,vec2(vD.y*5.,vD.x*.006)).r), e=vD.z; dim=mix(dim*(.88+.2*lines),mix(uBot,uTop,N.y*.5+.5)*.36,e); live=mix(live,uLive*.7,e); mito*=1.-e; } // the stripes of muscle
+  else if(k<2.5){ dim*=.8+.5*g; float run=0.; if(vD.z>1.5){ float x=vD.x*.07-uTime*.55+vD.w*.37; run=pow(max(0.,cos(fract(x)*PI*2.)),14.); } live=live*(.35+.35*g)+vec3(1.1,.95,1.3)*run*2.2; if(vD.z<1.5) live+=vec3(.9,.7,.5)*smoothstep(.45,.95,ndv)*.35; } // a nerve cell sends its signals down its arms
+  else { float cob=texture(uN,vec2(vD.y*1.5,vD.x*.05)).g; dim*=.6+.8*smoothstep(.0,.16,cob); live*=.55+.7*smoothstep(.0,.16,cob); }
+  float wrap=N.y*.5+.5; c=dim*(.40+.80*wrap)+dim*uKey*.22; vec3 lit=live*(.20+.42*wrap+.26*ndv)+vec3(1.,.58,.22)*mito*(.55+.45*sin(uTime*2.+vD.x*.7+vD.y*19.))*.5; c=mix(c,lit,f); c+=vec3(1.,.66,.36)*(uT.z*.30+uT.w*.9*(.4+.6*ndv))*(.6+.6*g); 
+  float rim=pow(1.-ndv,2.6); c+=(air(reflect(V,N))*.6+live*f*.35)*rim*.8; c+=(dim+live*.35)*heroLight(vP,N)*.9; o=vec4(enc(haze(c,vP)),far(vP)); }`],
+  valve: [`layout(location=0) in vec3 aP; uniform vec3 uC,uX,uY,uZ; uniform vec4 uV; out vec3 vP,vN; out vec2 vU; // width, open, kind (in 0, out 1, vein 2), leaves
+vec3 leaf(float w,float v,float i){ float A=i*6.2831853/uV.w+1.5707963, S=6.2831853/uV.w, t=A+w*S, r=uV.x*1.02, k=abs(2.*w-1.), o=uV.y; vec2 a=vec2(cos(t),sin(t)); vec2 e=w<.5?vec2(cos(A),sin(A)):vec2(cos(A+S),sin(A+S));
+  float up=uV.z<.5?.42*(1.-k*k):.34; vec3 c=vec3(mix(a*r,e*r*k,v),v*r*up); c.z-=(uV.z<.5?-.16:.42)*r*sin(PI*v)*sin(PI*w)*.8; float len=uV.z<.5?.62:.70; vec3 q=vec3(a*r*mix(1.,.90,v)*(1.+.05*sin(PI*v)),v*r*len*(.55+.45*sin(PI*w))); q.xy*=1.-.03*v*sin(uTime*17.+w*9.+i*2.); return mix(c,q,o); }
+void main(){ vec3 p=leaf(aP.x,aP.y,aP.z), a=leaf(aP.x+.01,aP.y,aP.z)-p, b=leaf(aP.x,aP.y+.01,aP.z)-p; vec3 n=normalize(cross(a,b)+1e-6); vN=uX*n.x+uY*n.y+uZ*n.z; vP=uC+uX*p.x+uY*p.y+uZ*p.z; vU=aP.xy; gl_Position=uVP*vec4(vP,1.); }`,
+    `in vec3 vP,vN; in vec2 vU; out vec4 o; void main(){ float D=length(vP); if(grain(gl_FragCoord.xy)>smoothstep(1.4,4.5,D)*way(vP)) discard; vec3 V=vP/D,N=normalize(vN); if(dot(N,V)>0.) N=-N; float ndv=max(-dot(N,V),0.); float s=texture(uN,vec2(vU.x*.9,vU.y*.10)).r; vec3 c=vec3(.95,.70,.66)*(.18+.34*(N.y*.5+.5))+uKey*vec3(1.,.72,.66)*(.30+.38*s)*(.55+.45*vU.y); c+=air(V)*.14+uKey*.35*pow(1.-ndv,2.); c+=vec3(1.,.9,.85)*smoothstep(.94,1.,vU.y)*.28; c*=.72+.5*smoothstep(.35,.6,s); c+=vec3(.9,.5,.4)*heroLight(vP,N)*.6; o=vec4(enc(haze(c,vP)),far(vP)); }`],
+  spark: [`layout(location=0) in vec2 aP; layout(location=3) in vec4 iA; layout(location=4) in vec4 iB; layout(location=5) in vec4 iC; uniform vec2 uAsp; out vec2 vP; out vec4 vC; out float vL; void main(){ vec4 a=uVP*vec4(iA.xyz,1.), b=uVP*vec4(iB.xyz,1.); if(a.w<.2||b.w<.2){ gl_Position=vec4(2.,2.,2.,1.); return; } vec2 p=a.xy/a.w/uAsp, q=b.xy/b.w/uAsp, d=q-p; float l=length(d); d=l>1e-5?d/l:vec2(1.,0.); vec4 c=mix(a,b,step(0.,aP.x)); float w=iA.w/c.w; vec2 o=(d*aP.x+vec2(-d.y,d.x)*aP.y)*w; c.xy+=o*uAsp*c.w; c.z-=iB.w*.02; vP=aP; vC=iC; vL=l/max(w,1e-4); gl_Position=c; }`,
+    `in vec2 vP; in vec4 vC; in float vL; out vec4 o; void main(){ float r=length(vP); float a=exp(-r*r*4.5)*smoothstep(1.,.7,r); a+=vC.a*exp(-r*r*40.)*1.2; o=vec4(vC.rgb*a,0.); }`],
+  blur: [VS_QUAD, `in vec2 vP; out vec4 o; uniform sampler2D uS; uniform vec2 uD; void main(){ vec4 c=texture(uS,vP)*.227; c+=(texture(uS,vP+uD*1.385)+texture(uS,vP-uD*1.385))*.316; c+=(texture(uS,vP+uD*3.231)+texture(uS,vP-uD*3.231))*.0705; o=c; }`],
+  post: [VS_QUAD, `in vec2 vP; out vec4 o; uniform sampler2D uS,uB1,uB2; uniform vec3 uFx; void main(){ vec4 s=texture(uS,vP), b=texture(uB1,vP), w=texture(uB2,vP); float d=max(s.a,min(b.a,s.a+.05))*100.; float k=smoothstep(26.,80.,d)*.85+smoothstep(4.6,1.8,d);
+  vec3 c=dec(s.rgb); c=mix(c,dec(b.rgb),smoothstep(0.,.5,k)); c=mix(c,dec(w.rgb),smoothstep(.45,1.,k)*.8); vec3 g=dec(w.rgb), h=dec(b.rgb); c+=max(g-.42,0.)*.55+max(h-.70,0.)*.5; c=mix(c,g,.07);
+  vec2 q=vP-.5; c*=1.-dot(q,q)*vec3(.62,.74,.60); c+=uFx.x*vec3(1.,.62,.42)*(.20+.5*dot(q,q)); c*=.86; float m=max(c.r,max(c.g,c.b))+1e-4, tm=m*(1.+m*.16)/(1.+m*.62)*1.12; c=mix(c/m*tm,vec3(tm)*vec3(1.,.93,.86),smoothstep(.9,3.4,m)*.30); c=pow(clamp(c,0.,1.),vec3(1./2.2)); c=mix(c,c*c*(3.-2.*c),.34); c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)/190.; o=vec4(c,1.); }`],
+};
+const LIVE = { muscle: [.90, .28, .13], heart: [.86, .15, .17], brain: [.62, .38, 1.05], kidney: [1.0, .60, .26] }, KINDNO = { muscle: 0, heart: 1, brain: 2, kidney: 3 };
+const mul4 = (a, b) => { const o = new Float32Array(16); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) o[j * 4 + i] = a[i] * b[j * 4] + a[4 + i] * b[j * 4 + 1] + a[8 + i] * b[j * 4 + 2] + a[12 + i] * b[j * 4 + 3]; return o; };
+
+const HOME = { ven: 1, vein: 1, leg: 1, ra: 1, rv: 1, pa: 1 }; // where blood is on its way home
+class Painter {
+  constructor(cv, gl) {
+    this.cv = cv; this.gl = gl; this.prog = {}; this.owned = []; this.stats = { tris: 0, calls: 0 }; gl.getExtension('EXT_color_buffer_float');
+    for (const k in SHADERS) { const mk = (t, src) => { const s = gl.createShader(t); gl.shaderSource(s, GL_LIB + src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(k + ': ' + gl.getShaderInfoLog(s)); return s; }, p = gl.createProgram(); gl.attachShader(p, mk(gl.VERTEX_SHADER, SHADERS[k][0])); gl.attachShader(p, mk(gl.FRAGMENT_SHADER, SHADERS[k][1])); gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(k + ': ' + gl.getProgramInfoLog(p));
+      const u = {}; for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const a = gl.getActiveUniform(p, i); u[a.name] = gl.getUniformLocation(p, a.name); } this.prog[k] = { p, u }; }
+    this.texture(); const G = (nu, nv, f) => { const v = [], ix = []; for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) v.push(...f(i / nu, j / nv)); for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = j * (nu + 1) + i; ix.push(a, a + 1, a + nu + 1, a + 1, a + nu + 2, a + nu + 1); } return [v, ix]; };
+    const disc = (u, v) => [clamp(v, .004, .996) * PI, u * TAU], ball = (u, v) => [sin(v * PI) * cos(u * TAU), cos(v * PI), sin(v * PI) * sin(u * TAU)];
+    this.inst = gl.createBuffer(); this.idata = new Float32Array(12 * 1400); this.discs = [G(40, 26, disc), G(18, 12, disc), G(10, 8, disc)].map(m => this.mesh(m, 2, true)); this.balls = [G(30, 20, ball), G(14, 9, ball)].map(m => this.mesh(m, 3, true)); this.quad = this.mesh([[-1, -1, 1, -1, -1, 1, 1, 1], [0, 1, 2, 1, 3, 2]], 2, true);
+    this.leaves = {}; for (const n of [2, 3]) { const v = [], ix = []; for (let i = 0; i < n; i++) { const m = G(18, 10, (a, b) => [a, b, i]), b = v.length / 3; v.push(...m[0]); ix.push(...m[1].map(x => x + b)); } this.leaves[n] = this.mesh([v, ix], 3, false); }
+    this.haze = Array.from({ length: 180 }, (_, i) => ({ a: hash(i, 11, 9), b: hash(i, 12, 9), c: hash(i, 13, 9), d: hash(i, 14, 9), e: (i * 37 % 180 + .5) / 180 })); this.dust = Array.from({ length: 70 }, (_, i) => ({ a: hash(i, 1, 9), b: hash(i, 2, 9), c: hash(i, 3, 9), d: hash(i, 4, 9) })); this.seat = Array.from({ length: HBS }, (_, j) => { const i = j * 5 % HBS, out = i < 8; return { r: out ? .70 : .27, f: (out ? i / 8 : (i - 8) / 4 + .06) * TAU, turn: hash(j, 5, 9) * TAU }; }); this.tone = null; this.flash = 0;
+  }
+  mesh([v, ix], n, inst) { const gl = this.gl, a = gl.createVertexArray(), b = gl.createBuffer(), e = gl.createBuffer(); gl.bindVertexArray(a); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, n, gl.FLOAT, false, 0, 0); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, e); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(ix), gl.STATIC_DRAW);
+    if (inst) { gl.bindBuffer(gl.ARRAY_BUFFER, this.inst); for (let i = 0; i < 3; i++) { gl.enableVertexAttribArray(3 + i); gl.vertexAttribPointer(3 + i, 4, gl.FLOAT, false, 48, i * 16); gl.vertexAttribDivisor(3 + i, 1); } } gl.bindVertexArray(null); return { a, n: ix.length }; }
+  upload(m, layout, stride) { const gl = this.gl, a = gl.createVertexArray(), b = gl.createBuffer(), e = gl.createBuffer(); gl.bindVertexArray(a); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, m.v, gl.STATIC_DRAW); let o = 0; layout.forEach((n, i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, stride * 4, o); o += n * 4; }); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, e); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, m.i, gl.STATIC_DRAW); gl.bindVertexArray(null); const g = { a, b, e, n: m.i.length, o: m.o }; this.owned.push(g); return g; }
+  texture() { // one image, four soft patterns that repeat: clouds, seams between lining cells, their nuclei, and strands of heart muscle
+    const gl = this.gl, N = 256, d = new Uint8Array(N * N * 4), per = (x, y, s, f, g = f) => { x *= f; y *= g; const i = floor(x), j = floor(y), u = smooth(0, 1, x - i), v = smooth(0, 1, y - j), h = (a, b) => hash((a % f + f) % f, (b % g + g) % g, s); return lerp(lerp(h(i, j), h(i + 1, j), u), lerp(h(i, j + 1), h(i + 1, j + 1), u), v); };
+    const C = 8, pts = []; for (let j = 0; j < C; j++) for (let i = 0; i < C; i++) pts.push([(i + .5 + (j % 2) * .5 + (hash(i, j, 1) - .5) * .6) / C, (j + .5 + (hash(i, j, 2) - .5) * .6) / C]);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const u = x / N, v = y / N; let a = 0, w = .5, f = 4; for (let o = 0; o < 5; o++) { a += w * per(u, v, 3 + o, f); w *= .5; f *= 2; } let r = 0; for (let o = 0; o < 3; o++) r += [.55, .3, .15][o] * (1 - abs(2 * per(u + .06 * per(u, v, 30, 4), v, 20 + o, 6 << o, 3 << o) - 1));
+      let f1 = 9, f2 = 9; const ci = floor(u * C), cj = floor(v * C); for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const q = pts[((cj + j + C) % C) * C + (ci + i + C) % C]; let dx = abs(u - q[0]) % 1, dy = abs(v - q[1]) % 1; dx = min(dx, 1 - dx) * C; dy = min(dy, 1 - dy) * C; const l = hypot(dx, dy); if (l < f1) { f2 = f1; f1 = l; } else if (l < f2) f2 = l; }
+      const k = (y * N + x) * 4; d[k] = clamp((a - .5) * 1.5 + .5) * 255; d[k + 1] = clamp(f2 - f1) * 255; d[k + 2] = clamp(f1) * 255; d[k + 3] = clamp(r) * 255; }
+    const t = this.noise = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, N, N, 0, gl.RGBA, gl.UNSIGNED_BYTE, d); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); const an = gl.getExtension('EXT_texture_filter_anisotropic'); if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, 4);
+  }
+  size(w, h) {
+    const gl = this.gl; for (const f of this.fbos || []) { gl.deleteFramebuffer(f.f); if (f.t) gl.deleteTexture(f.t); if (f.r) for (const r of f.r) gl.deleteRenderbuffer(r); } this.fbos = []; this.w = w; this.h = h;
+    const tex = (w, h) => { const t = gl.createTexture(), f = gl.createFramebuffer(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); for (const [a, b] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, a, b); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); const o = { t, f, w, h }; this.fbos.push(o); return o; };
+    const S = min(4, gl.getParameter(gl.MAX_SAMPLES) || 0), f = gl.createFramebuffer(), c = gl.createRenderbuffer(), z = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, c); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, S, gl.RGBA8, w, h); gl.bindRenderbuffer(gl.RENDERBUFFER, z); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, S, gl.DEPTH_COMPONENT24, w, h); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, c); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, z); this.scene = { f, r: [c, z] }; this.fbos.push(this.scene);
+    this.flat = tex(w, h); const a = max(2, w >> 2), b = max(2, h >> 2), p = max(2, w >> 4), q = max(2, h >> 4); this.b1 = [tex(a, b), tex(a, b)]; this.b2 = [tex(p, q), tex(p, q)]; gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+  use(k) { const p = this.prog[k], gl = this.gl, F = this.frame; gl.useProgram(p.p); const u = p.u; if (u.uVP) gl.uniformMatrix4fv(u.uVP, false, F.vp); for (const n of ['uFog', 'uTop', 'uBot', 'uKey', 'uHero']) if (u[n]) gl.uniform3fv(u[n], F[n]); for (const n of ['uTime', 'uPh', 'uGlass', 'uHeroS', 'uWake', 'uFogD']) if (u[n]) gl.uniform1f(u[n], F[n]); if (u.uSq) gl.uniform4fv(u.uSq, F.uSq); if (u.uN) gl.uniform1i(u.uN, 0); return u; }
+  elements(m, inst) { const gl = this.gl; gl.bindVertexArray(m.a); if (inst === undefined) gl.drawElements(gl.TRIANGLES, m.n, gl.UNSIGNED_SHORT, 0); else gl.drawElementsInstanced(gl.TRIANGLES, m.n, gl.UNSIGNED_SHORT, 0, inst); this.stats.tris += m.n / 3 * (inst === undefined ? 1 : inst); this.stats.calls++; }
+  many(m, list) { if (!list.length) return; const gl = this.gl, d = this.idata, n = min(list.length, 1400); for (let i = 0; i < n; i++) d.set(list[i], i * 12); gl.bindBuffer(gl.ARRAY_BUFFER, this.inst); gl.bufferData(gl.ARRAY_BUFFER, d.subarray(0, n * 12), gl.STREAM_DRAW); this.elements(m, n); }
+  draw(sim, dt) {
+    const gl = this.gl, h = sim.h, eye = sim.eye, rel = p => sub(p, eye); this.stats.tris = this.stats.calls = 0; if (!this.w) return;
+    // the light of this stretch, eased so one place melts into the next
+    const o1 = sim.look(h.s + 26).str, o2 = sim.look(h.s + 8).str, day = lerp(.86, 1.14, sim.wake), want = { fog: between(o1, h.s + 26, 'fog'), top: between(o2, h.s + 8, 'top'), bot: between(o2, h.s + 8, 'bot'), key: between(owner(h.str, h.s), h.s, 'glow') }; if (!this.tone) this.tone = want; const e = ease(dt, 2.4); for (const k in want) this.tone[k] = mixc(this.tone[k], want[k], e); const T = this.tone, br = c => c.map((v, i) => v * day * (1 + .05 * sim.wake * [1, .3, -.6][i]));
+    const back = owner(h.str, h.s - 6), glass = between(back, h.s - 6, 'gl'); this.glass = lerp(this.glass === undefined ? glass : this.glass, glass, ease(dt, 4)); const f = sim.fwd, b = sim.bank; let x = unit(cross(f, [0, 1, 0])), y = cross(x, f); { const c = cos(b), s = sin(b), X = add(x.map(v => v * c), y, s), Y = add(y.map(v => v * c), x, -s); x = X; y = Y; }
+    const asp = this.w / this.h, t = Math.tan(sim.fov / 2), n = .25, F = 260, V = new Float32Array([x[0], y[0], -f[0], 0, x[1], y[1], -f[1], 0, x[2], y[2], -f[2], 0, 0, 0, 0, 1]), P = new Float32Array([1 / (t * asp), 0, 0, 0, 0, 1 / t, 0, 0, 0, 0, (F + n) / (n - F), -1, 0, 0, 2 * F * n / (n - F), 0]), vp = mul4(P, V); const pos = sim.pos;
+    { const q = owner(h.str, h.s).node(h.s), a = clamp(sim.waste / 12) * (HOME[q.k] ? 1 : q.gas && q.gas !== 'air' ? .5 : 0); this.murk = (this.murk || 0) + (a - (this.murk || 0)) * ease(dt, 1.2); }
+    this.X = x; this.Y = y; this.tan = t; this.frame = { vp, uFog: br(T.fog).map((v, i) => lerp(v, [.045, .20, .085][i], .7 * this.murk * (1 - .5 * this.glass))), /* plasma on its way home goes a little green */ uTop: br(T.top), uBot: br(T.bot), uKey: br(T.key), uHero: rel(pos), uTime: sim.t % 600, uPh: sim.ph, uGlass: this.glass, uHeroS: h.shown, uWake: sim.wake, uFogD: lerp(62, 46, this.glass), uSq: [squeezeOf(sim.ph), atrialOf(sim.ph), sim.squeeze, .5 - .5 * cos(sim.t * lerp(1.45, 2.6, sim.wake))] };
+    const seen = (p, r) => { const q = rel(p), z = dot(q, f); if (z < -r || z > 100 + r) return false; const m = z * t + r * 1.3; return abs(dot(q, x)) < m * asp + r && abs(dot(q, y)) < m + r; };
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.noise); gl.bindFramebuffer(gl.FRAMEBUFFER, this.scene.f); gl.viewport(0, 0, this.w, this.h); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT); gl.disable(gl.DEPTH_TEST);
+    let u = this.use('sky'); gl.uniform4f(u.uLens, t * asp, t, 0, 0); gl.uniformMatrix3fv(u.uRot, false, new Float32Array([...x, ...y, ...f.map(v => -v)])); gl.bindVertexArray(null); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
+    // walls get made a few at a time, nearest first
+    const chunks = [], things = [], sacs = [[], []], now = this.tick = (this.tick || 0) + 1; for (const s of sim.strands) { for (const c of s.chunks) if (abs(c.s - h.s) < 112) chunks.push(c); for (const g of s.things) if (g.s - h.s < 74 && g.s + g.long - h.s > -12) things.push(g); }
+    chunks.sort((a, b) => abs(a.s - h.s) - abs(b.s - h.s)); let made = 0; const walls = []; for (const c of chunks) { if (!c.g) { if (made > 1 && now > 3) continue; made++; c.g = this.upload(buildWall(c), [3, 3, 4, 4, 3, 3], 20); c.g.mid = c.g.o; } c.g.used = now; const r = c.str.nodes[c.a].r; if (seen(c.g.mid, 14 + r * 2)) walls.push(c); }
+    u = this.use('flesh'); made = 0; for (const g of things) { if (g.type === 'alv') { if (!g.c) g.c = place(g.str, g.s, g.x * (g.R + .95 + g.far), g.y * (g.R + .95 + g.far)); if (seen(g.c, g.R)) { const d = len(rel(g.c)); if (d - g.R < 72) sacs[d < 34 ? 0 : 1].push([...rel(g.c), g.R, 0, g.seed, 0, 0, 0, 0, 0, 0]); } continue; }
+      if (!g.g) { if (made > 1 && now > 3) continue; made++; g.g = this.upload(buildThing(g), [3, 3, 4], 10); g.fade = now > 3 ? 0 : 1; } g.g.used = now; g.fade = clamp(g.fade + dt * (g.str.lost ? -.7 : 1.6)); if (g.fade < .02 && g.str.lost) continue; if (!seen(g.g.o, 26)) continue; const fed = sim.fed[g.type], a = g.slot === undefined ? fed.reduce((p, q) => p + q, 0) / 16 * .8 : fed[g.slot % 16]; g.lit = g.lit === undefined ? a : g.lit + (a - g.lit) * ease(dt, 3.5);
+      const tw = g.type === 'heart' ? squeezeOf(sim.ph) * .30 * (.4 + .6 * g.lit) : g.type === 'muscle' ? .24 * g.lit * bump(fract(sim.mp + g.seed * .1), 0, .5) * (.35 + .65 * sim.wake) + .3 * (g.glow || 0) * .3 : 0; gl.uniform3fv(u.uO, rel(g.g.o)); gl.uniform4f(u.uT, KINDNO[g.type], g.lit, g.glow || 0, g.bloom || 0); gl.uniform3fv(u.uLive, LIVE[g.type]); gl.uniform1f(u.uTw, tw); gl.uniform1f(u.uFade, g.fade); this.elements(g.g); }
+    const w = sim.white; if (w.show && seen(w.pos, 3)) { sacs[0].push([...rel(w.pos), w.r, 1, w.roll * .16, 0, 0, 0, 0, 0, 0]); } if (sacs[0].length || sacs[1].length) { this.use('sac'); this.many(this.balls[0], sacs[0]); this.many(this.balls[1], sacs[1]); }
+    u = this.use('wall'); gl.uniform1f(u.uClear, 0); for (const c of walls) if (c.str.nodes[c.a].gl < .98 || c.str.nodes[c.b].gl < .98) { gl.uniform3fv(u.uO, rel(c.g.o)); this.elements(c.g); }
+    u = this.use('valve'); for (const [g, s] of sim.gates(h.s - 12, h.s + 90)) { const q = s.node(g.s); if (!seen(q.p, g.r * 1.5)) continue; const o = sim.openOf(g); g.show = g.show === undefined ? o : g.show + (o - g.show) * ease(dt, 22); gl.uniform3fv(u.uC, rel(q.p)); gl.uniform3fv(u.uX, q.n); gl.uniform3fv(u.uY, q.u); gl.uniform3fv(u.uZ, q.t); gl.uniform4f(u.uV, g.r, g.show, g.type === 'in' ? 0 : g.type === 'out' ? 1 : 2, g.leaves); this.elements(this.leaves[g.leaves]); }
+    const lod = [[], [], []]; for (const c of sim.cells) { if (c.off || c.show < .05 || !c.t || !seen(c.pos, 1.5)) continue; const p = rel(c.pos), d = len(p), ti = c.tiny; if (d > 92) continue; const a = c.a, q = aim(unit(add(add(add(c.t.map(v => v * (sin(a) * .8 * (1 - ti) + ti * 1.3)), c.u, cos(a) * (1 - ti)), c.n, sin(a * .7 + c.tilt) * .7 * (1 - ti)), [0, 1e-4, 0])), c.n); lod[d < 13 ? 0 : d < 34 ? 1 : 2].push([...p, c.size * smooth(0, 1, c.show) * smooth(2.2, 5.6, d), ...q, c.S, .72 * ti, .28 * ti, c.rank * 60]); }
+    u = this.use('cell'); gl.uniform1f(u.uMain, 0); gl.uniform1f(u.uRip, 0); lod.forEach((l, i) => this.many(this.discs[i], l));
+    const m = sim.pal; if (m.mode !== 'away' && m.show > .02) { gl.uniform1f(u.uMain, .6); gl.uniform1f(u.uRip, m.hop * .8); this.many(this.discs[0], [[...rel(m.pos), 1.06 * smooth(0, 1, m.show), ...m.q, m.young > .02 ? -m.young : h.shown, m.cup, m.sq, 3]]); } gl.uniform1f(u.uMain, 1); gl.uniform1f(u.uRip, h.ripple); this.many(this.discs[0], [[...rel(pos), 1, ...h.q, h.shown, h.cup, h.sq, 0]]);
+    this.seats(sim, rel); u = this.use('glob'); gl.uniform3fv(u.uX, x); gl.uniform3fv(u.uY, y); this.many(this.balls[1], this.minis);
+    // clear walls and lights are added on top
+    gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE); gl.depthMask(false); u = this.use('wall'); gl.uniform1f(u.uClear, 1); for (const c of walls) if (c.str.nodes[c.a].gl > .02 || c.str.nodes[c.b].gl > .02) { gl.uniform3fv(u.uO, rel(c.g.o)); this.elements(c.g); }
+    const L = this.sparks(sim, rel, dt); u = this.use('spark'); gl.uniform2f(u.uAsp, 1 / asp, 1); this.many(this.quad, L);
+    if (sim.lens.show > .02) { const m = this.large(sim); u = this.use('spark'); gl.uniform2f(u.uAsp, 1 / asp, 1); this.many(this.quad, m.under); gl.disable(gl.BLEND); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT); u = this.use('glob'); gl.uniform3fv(u.uX, x); gl.uniform3fv(u.uY, y); this.many(this.balls[0], m.balls); gl.enable(gl.BLEND); gl.depthMask(false); gl.disable(gl.DEPTH_TEST); u = this.use('spark'); gl.uniform2f(u.uAsp, 1 / asp, 1); this.many(this.quad, m.over); }
+    gl.disable(gl.BLEND); gl.depthMask(true); gl.disable(gl.DEPTH_TEST);
+    // soften, glow, and out to the screen
+    const blit = (from, to) => { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, from.f); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, to.f); gl.blitFramebuffer(0, 0, this.w, this.h, 0, 0, this.w, this.h, gl.COLOR_BUFFER_BIT, gl.NEAREST); }; blit(this.scene, this.flat); gl.bindFramebuffer(gl.FRAMEBUFFER, this.scene.f); gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]);
+    const full = () => { gl.bindVertexArray(null); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); this.stats.calls++; }; u = this.use('blur'); gl.uniform1i(u.uS, 0); const pass = (a, b, dx, dy) => { gl.bindFramebuffer(gl.FRAMEBUFFER, b.f); gl.viewport(0, 0, b.w, b.h); gl.bindTexture(gl.TEXTURE_2D, a.t); gl.uniform2f(u.uD, dx, dy); full(); };
+    const [a1, a2] = this.b1, [c1, c2] = this.b2; pass(this.flat, a2, 1.6 / this.w, 1.6 / this.h); pass(a2, a1, 1 / a1.w, 0); pass(a1, a2, 0, 1 / a1.h); pass(a2, c1, 1.4 / a1.w, 1.4 / a1.h); pass(c1, c2, 1 / c1.w, 0); pass(c2, c1, 0, 1 / c1.h);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, this.w, this.h); u = this.use('post'); [this.flat, a2, c1].forEach((x, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, x.t); }); gl.uniform1i(u.uS, 0); gl.uniform1i(u.uB1, 1); gl.uniform1i(u.uB2, 2); this.flash *= exp(-dt * 2.6); gl.uniform3f(u.uFx, this.flash, 0, 0); full(); gl.activeTexture(gl.TEXTURE0);
+    if (now % 30 === 0) this.owned = this.owned.filter(g => { if (g.used === undefined || now - g.used < 90) return true; gl.deleteVertexArray(g.a); gl.deleteBuffer(g.b); gl.deleteBuffer(g.e); g.dead = true; return false; });
+  }
+  fold(r, a) { // where the four globins sit, seen down the middle: one pair turns 15 degrees against the other as the shape relaxes, and the gap between them closes
+    const w = lerp(1.10, .89, r), q = lerp(0, -15, r) / 360 * TAU, turn = (x, y, a) => [x * cos(a) - y * sin(a), x * sin(a) + y * cos(a)]; return [[-w, .93, .3, 0], [-w, -.93, -.3, 0], [w, -.93, .3, q], [w, .93, -.3, q]].map(([x, y, z, s]) => [...turn(...turn(x, y, s), a), z]); }
+  seats(sim, rel) { // the twelve hemoglobins riding inside your cell
+    const h = sim.h, t = sim.t, toEye = unit(sub(sim.eye, sim.pos)), X = this.X, Y = this.Y, R = lerp(.074, .086, sim.small), calm = .5 * (1 - sim.small); this.minis = []; this.site = []; sim.hb.forEach((b, j) => { const s = this.seat[j], f = s.f + t * .10, c = add(add(sim.pos, qrot(h.q, [s.r * (1 - h.sq) * cos(f), -h.cup * (.16 + .5 * s.r * s.r), s.r * (1 - h.sq) * sin(f)])), toEye, .52), a = s.turn + .35 * sin(t * .5 + j), n = b.sites.reduce((p, q) => p + q.on, 0) / 4;
+      this.site.push(this.fold(b.r, a).map(([u, v, z], k) => { const p = add(add(add(c, X, u * R), Y, v * R), toEye, z * R); this.minis.push([...rel(p), R * 1.12, b.sites[k].on, a + k * 1.57, 0, 0, n, k, 1, calm]); return add(p, toEye, .1); })); }); }
+  large(sim) { // one of them, seen large above the cell
+    const l = sim.lens, t = sim.t, X = this.X, Y = this.Y, f = sim.fwd, D = 6, H = D * this.tan, R = .285 * (.4 + .6 * smooth(0, 1, l.show)) * (1 + .05 * sin(l.snap * PI) * (l.relaxed ? -1 : 1)), hero = sub(sim.pos, sim.eye), mid = add(f.map(v => v * D), Y, H * .50), c = add(mid, sub(hero, mid), (1 - smooth(0, 1, l.show)) * .8), a = .10 * sin(t * .4), at = (u, v, z = 0) => add(add(add(c, X, u * R), Y, v * R), f, -z * R), S = l.show, under = [], over = [], put = (L, p, w, col, k = 0, q = p) => L.push([...p, w, ...q, 0, ...col, k]);
+    const F = this.fold(l.r, a), n = l.sites.reduce((p, q) => p + q, 0) / 4, balls = F.map(([u, v, z], k) => [...at(u, v, z), R * 1.13, l.sites[k], a + [.5, -.5, .5, -.5][k], l.glow[k], 1, n, k, S, 0]);
+    put(under, c, R * 4.6, [.10 * S, .11 * S, .20 * S]); for (const s of [-1, 1]) put(under, at(s * 1.9, -1.5), .022, [.40 * S, .42 * S, .62 * S], 0, add(hero, X, s * .5));
+    if (l.bpg > .02) for (let i = 0; i < 6; i++) { const b = i / 5 * TAU + t * .3, d = i < 5 ? .36 : 0; put(over, at(cos(b) * d, sin(b) * d, 1.4), R * (i < 5 ? .29 : .50), [1.15, .40, .78].map(v => v * .75 * l.bpg * S), .7); } // 2,3-BPG lies in the gap that only the tense shape has
+    for (let i = 0; i < 2; i++) { const g = clamp(l.acid - i) * S; if (g > .02) { const s = i ? 1 : -1, p = at(s * lerp(3.6, .12, g) + .1 * sin(t * 3 + i), s * -1.95 + .05 * cos(t * 2.6), 1); put(over, p, R * .30, [1.1 * g, 1.1 * g, 1.3 * g], 1.4); } } // acid holds the tense shape too: about one proton for every two oxygens gone
+    for (const m of l.motes) { const u = m.up ? 1 - m.t : m.t, e = u * u * (3 - 2 * u), [x, y] = F[m.k], go = u => { const e = u * u * (3 - 2 * u), s = x < 0 ? -1 : 1; return at(x + s * 5.2 * e, y + (m.up ? 1.6 : -2.6) * e + .9 * sin(e * PI), 1.6); }, k = S * smooth(1, .72, u); for (const o of [-1, 1]) put(over, add(go(u), X, o * R * .13), R * .40, [1.5 * k, .84 * k, .28 * k], 1.2, add(go(clamp(u + (m.up ? .07 : -.07))), X, o * R * .13)); }
+    return { under, balls, over };
+  }
+  sparks(sim, rel, dt) { // [from, width, to, lift, color, core]
+    const h = sim.h, L = [], put = (p, w, c, k = 0, q = p, lift = 0) => L.push([...p, w, ...q, lift, c[0], c[1], c[2], k]), t = sim.t, pos = sim.pos, small = sim.small, G = [1.5, .82, .30], GR = [.55, 1.20, .22], toEye = unit(sub(sim.eye, pos));
+    const trio = (p, w, k, a) => { for (const o of [-1, 0, 1]) put(add(add(p, this.X, o * w * 1.25 * cos(a)), this.Y, o * w * 1.25 * sin(a)), o ? w * 1.25 : w, GR.map(v => v * k * (o ? 1 : .55)), 1.1); }; // carbon dioxide: three atoms in a row
+    const spot = (r, f, k, cup, sq) => [r * (1 - sq) * cos(f), k * .30 * (.35 + r * r * 1.4) - cup * r * r * 1.05 + cup * .45, r * (1 - sq) * sin(f)]; // oxygen, held inside
+    sim.hb.forEach((b, j) => b.sites.forEach((s, k) => { if (s.on) { const a = .22 * (.8 + .2 * sin(t * 2.2 + j * 2 + k)); put(rel(this.site[j][k]), .12, [G[0] * a, G[1] * a, G[2] * a], .8); } })); for (let i = 0; i < min(5, h.co2); i++) { const p = add(rel(add(pos, qrot(h.q, spot(.2 + .1 * (i % 3), i * 2.1 + t * .3, 1, h.cup, h.sq)))), toEye, .5); trio(p, .10, .42, i); }
+    { const m = sim.pal; if (m.mode !== 'away' && m.young > .05) for (let i = 0; i < 9; i++) put(add(rel(add(m.pos, qrot(m.q, spot(.25 + .5 * hash(i, 1, 5), i * 2.4 + t * .2, i % 3 ? 1 : -1, m.cup, m.sq)))), toEye, .5), .13, [.42 * m.young, .34 * m.young, 1.0 * m.young], .5); }
+    const nd = sim.node; for (const d of this.haze) { // bicarbonate: a soft haze in the plasma of blood on its way home. Only what tissue added is drawn
+      const span = 58, z = fract(d.a + sim.drift * (.10 + .16 * d.b)) * span - 5, s = h.s + z, l = sim.look(s), st = owner(l.str, s), q = st.node(s), k0 = q.gas ? q.gas === 'air' ? exp(-max(0, z) * .035) : 1 : HOME[q.k] || 0; if (!k0) continue; const amount = sim.waste * k0, on = smooth(d.e * 6.2 - 1.6, d.e * 6.2 + 1.2, amount) * min(1.25, .72 + .045 * amount); if (on < .03) continue;
+      const r = between(st, s, 'r'), f = st.fork && s > st.fork.s ? between(st, s, 'off') : 0, a = d.c * TAU + t * .10 * (d.b - .5), w = max(.25, r - .5) * sqrt(d.d), x = cos(a) * w + (f ? (d.b < .5 ? -1 : 1) * f : 0), p = rel(sim.at(s, x + l.x, sin(a) * w)), D = len(p), big = lerp(.26, .62, smooth(.8, 9, r)) * (.7 + .6 * d.b), long = lerp(1.2, 3.4, smooth(.8, 9, r)) * (.7 + .6 * d.b), p2 = rel(sim.at(s - long, x * .96 + l.x, sin(a) * w * .96)); put(p, big, GR.map(v => v * on * lerp(.30, .20, smooth(1, 8, r)) * smooth(-5, 0, z) * smooth(53, 34, z) * smooth(2.4, 6.5, D)), 0, p2); }
+    for (const m of sim.motes) { const e = m.t * m.t * (3 - 2 * m.t); let a, b; if (m.site) { const s = this.site[m.site[0]][m.site[1]]; if (m.kind === 'in') { a = m.far; b = s; } else { a = s; b = m.far; } } else if (m.kind === 'co2in') { a = m.far; b = pos; } else if (m.kind === 'bicout' || m.kind === 'bicin') { a = pos; b = add(add(pos, nd.n, cos(m.a) * lerp(2.4, .75, small)), add(nd.u.map(v => v * sin(m.a)), nd.t, -1.1), lerp(2.4, .75, small)); if (m.kind === 'bicin') [a, b] = [b, a]; } else { a = pos; b = m.far; }
+      const at = u => { const k = u * u * (3 - 2 * u), p = add(a, sub(b, a), k), s = sin(k * PI) * .55; return add(add(p, nd.u, s * (.6 + m.b)), nd.n, s * (m.b - .5)); }, p = rel(at(m.t)), q = rel(at(max(0, m.t - (m.site ? .14 : .10)))), c = m.kind === 'in' || m.kind === 'out' ? G : GR, k = (m.site ? 1.05 : .75) * smooth(0, .12, m.t) * smooth(1, .9, m.t); if (m.site) put(add(p, toEye, .3), .27, c.map(v => v * k), 1.2, add(q, toEye, .3)); else if (m.kind[0] === 'c') trio(add(p, toEye, .3), .15, k * 1.25, m.a + t * 1.1); else { const u = m.kind === 'bicin' ? 1 - m.t : m.t; put(add(p, toEye, .3), lerp(.18, .62, u), c.map(v => v * k * lerp(1, .42, u)), 0); } }
+    if (nd.gas === 'air') for (const g of sim.strands.flatMap(s => s.things)) { if (g.type !== 'alv' || !g.c || g.far > 1 || abs(g.s - h.s) > 34) continue; for (let i = 0; i < 5; i++) { const a = hash(g.seed * 999 | 0, i, 1) * TAU + t * .12, b = hash(g.seed * 999 | 0, i, 2) * 2 - 1, p = rel(add(g.c, [cos(a) * sqrt(1 - b * b), b, sin(a) * sqrt(1 - b * b)], g.R * 1.03 + .3 * sin(t + i))); if (dot(p, sim.fwd) > 3) put(p, .20, [.55, .32, .12], .8); } }
+    const D = this.dust, own = owner(h.str, h.s), R = sim.r, open = smooth(4, 5.6, R) * (nd.chamber ? 0 : 1); this.fastA = lerp(this.fastA || 0, open, ease(dt, 2.5));
+    if (this.fastA > .02) for (const d of D) { const span = 64, z = fract(d.a + sim.drift * (.8 + .4 * d.b)) * span - 7, s = h.s + z, l = sim.look(s), st = owner(l.str, s), r = between(st, s, 'r'); if (r < 4.2 || st.node(s).chamber || st.node(s).off) continue; const f = sim.fast(st, s), a = d.c * TAU + z * .1, w = .16 * r * sqrt(d.d), p = rel(sim.at(s, f[0] + l.x + cos(a) * w, f[1] + sin(a) * w)), f2 = sim.fast(st, s - 2.6), q = rel(sim.at(s - (.7 + 2.0 * h.flow + .05 * h.v), f2[0] + l.x + cos(a) * w, f2[1] + sin(a) * w)), k = this.fastA * smooth(-7, -1, z) * smooth(57, 34, z) * (.17 + .34 * h.flow * smooth(24, 4, abs(z - 6))); put(p, .10 + .05 * h.flow, [1.25 * k, .95 * k, .72 * k], .6, q); } // the fast thread, drawn as light on the plasma
+    if (h.flow > .15) { const k = h.flow * .5; for (let i = 0; i < 3; i++) { const a = t * 2 + i * 2.1, o = i - 1; const p = add(add(pos, nd.n, o * .7), nd.u, .12 * sin(a)); put(rel(p), .16, [1.2 * k * .5, .55 * k * .5, .3 * k * .5], 0, rel(add(p, nd.t, -2.6 * h.flow - .4))); } }
+    return L;
+  }
+}
+// ---------- sound: low and soft. Oxygen rings upward as it comes in, tissue answers as it is fed, and the heart keeps the time ----------
+const KEYS = { pa: -3, air: 5, pv: 0, la: 0, lv: 0, ao: 0, art: -5, muscle: -3, heart: -7, brain: 2, kidney: -5, ven: -3, vein: -3, leg: -3, ra: -7, rv: -7 };
+const HUM = { muscle: { at: [0, 3], d: 5 }, heart: { at: [1, 5], d: 7 }, kidney: { at: [2, 6], d: 9 }, brain: { at: [4, 7], d: 11 } }; // each tissue you feed joins the tune with its own two beats
+class Sound {
+  constructor() { this.q = 0; this.wait = null; this.glow = 0; this.ends = []; this.step = 0; this.beat = 0; this.pal = 0; this.k = 0; }
+  start() { // only ever from a touch
+    if (this.c) { if (this.c.state !== 'running') this.c.resume().catch(() => {}); return; }
+    const A = window.AudioContext || window.webkitAudioContext; if (!A) return; const c = this.c = new A(), out = this.out = c.createGain(), comp = c.createDynamicsCompressor(); out.gain.value = .85; comp.threshold.value = -16; comp.ratio.value = 5; out.connect(comp); comp.connect(c.destination);
+    const echo = this.echo = c.createGain(), room = c.createConvolver(), L = c.sampleRate * 2.6 | 0, ir = c.createBuffer(1, L, c.sampleRate), q = ir.getChannelData(0); let lp = 0; for (let i = 0; i < L; i++) { const u = i / L; lp += (Math.random() * 2 - 1 - lp) * lerp(.28, .05, u); q[i] = lp * (1 - u) ** 2.6 * min(1, i / (c.sampleRate * .03)); } room.buffer = ir; echo.gain.value = .42; echo.connect(room); room.connect(out);
+    const N = c.sampleRate * 2, buf = this.noise = c.createBuffer(1, N, c.sampleRate), d = buf.getChannelData(0); let b = 0; for (let i = 0; i < N; i++) { b = b * .94 + (Math.random() * 2 - 1) * .06; d[i] = b * 3.2; }
+    const loop = (type, f, Q) => { const s = c.createBufferSource(), l = c.createBiquadFilter(), g = c.createGain(); s.buffer = buf; s.loop = true; l.type = type; l.frequency.value = f; l.Q.value = Q; g.gain.value = 0; s.connect(l); l.connect(g); g.connect(out); s.start(); return { l, g }; };
+    this.stream = loop('lowpass', 300, .4); this.breath = loop('bandpass', 420, .7);
+    this.pad = [0, 7, 12, 16].map((n, i) => { const o = c.createOscillator(), g = c.createGain(); o.type = i < 2 ? 'triangle' : 'sine'; o.frequency.value = 130.8 * 2 ** (n / 12); o.detune.value = i * 4 - 6; g.gain.value = 0; o.connect(g); g.connect(out); g.connect(echo); o.start(); return { o, g, n }; });
+    if (c.state !== 'running') c.resume().catch(() => {});
+  }
+  hz(deg) { deg += 3; const P = [0, 2, 4, 7, 9], o = floor(deg / 5); return 65.41 * 2 ** (o + (P[deg - o * 5]) / 12); }
+  sing(n) { const t = this.c.currentTime; this.glow = min(1, this.glow + .12); if (t >= this.q) this.play(n, t); else if (!this.wait || (n.v || 0) >= (this.wait.v || 0)) this.wait = n; }
+  play(n, t) { this.wait = null; this.note(this.hz(n.deg), t + .004, lerp(.06, .10, n.v || 0), n.len || 1.8, n.soft || .05); this.q = t + [.19, .19, .28, .19, .19, .36][this.beat++ % 6]; }
+  note(f, t, v, len = 1.7, soft = .05) { // rises like a breath, rings long
+    const c = this.c; this.ends = this.ends.filter(e => e > t); if (this.ends.length > 14) return; this.ends.push(t + len); const g = c.createGain(), o = c.createOscillator(), h = c.createOscillator(), k = c.createGain(), body = 1 - smooth(250, 800, f);
+    o.type = h.type = 'sine'; o.frequency.value = f; h.frequency.value = f * 2; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v * .8, t + soft * .6); g.gain.linearRampToValueAtTime(v, t + soft * 1.3); g.gain.setTargetAtTime(0, t + soft * 1.3, len * .32); k.gain.setValueAtTime(0, t); k.gain.linearRampToValueAtTime(v * lerp(.10, .34, body), t + soft * 1.4); k.gain.setTargetAtTime(0, t + soft * 1.4, len * lerp(.12, .22, body));
+    o.connect(g); g.connect(this.out); g.connect(this.echo); h.connect(k); k.connect(this.out); k.connect(this.echo); o.start(t); h.start(t); o.stop(t + soft + len * 1.5); h.stop(t + len);
+  }
+  thump(f, v, len, t = this.c.currentTime) { // the heart: a low body with enough overtone for a phone's small speaker
+    const c = this.c; for (const [m, a] of [[1, 1], [2.02, .55], [3.1, .16]]) { const o = c.createOscillator(), g = c.createGain(); o.frequency.setValueAtTime(f * m * 1.35, t); o.frequency.exponentialRampToValueAtTime(f * m * .8, t + len); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v * a, t + .022); g.gain.setTargetAtTime(0, t + .03, len * .30); o.connect(g); g.connect(this.out); o.start(t); o.stop(t + len * 2.2); }
+  }
+  whoosh(v, f) { const c = this.c, t = c.currentTime, s = c.createBufferSource(), l = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; s.loop = true; l.type = 'bandpass'; l.Q.value = .8; l.frequency.setValueAtTime(f * .5, t); l.frequency.exponentialRampToValueAtTime(f * 1.6, t + .35); l.frequency.exponentialRampToValueAtTime(f * .3, t + 1.5); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .28); g.gain.setTargetAtTime(0, t + .32, .36); s.connect(l); l.connect(g); g.connect(this.out); g.connect(this.echo); s.start(t, Math.random()); s.stop(t + 2.4); }
+  coo(notes) { const c = this.c; let t = c.currentTime + .02; if (t < this.pal) return; this.pal = t + 1.2; for (const [a, b, len] of notes) { const o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(a, t); o.frequency.exponentialRampToValueAtTime(b, t + len * .7); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.07, t + len * .3); g.gain.linearRampToValueAtTime(0, t + len + .06); o.connect(g); g.connect(this.out); g.connect(this.echo); o.start(t); o.stop(t + len + .08); t += len + .05; } }
+  on(e, d, sim) {
+    if (!this.c || this.c.state !== 'running') return; const t = this.c.currentTime;
+    if (e === 'lub') { this.thump(58, .10 + .30 * d.near, .20); this.hum(sim, t); } else if (e === 'dub') this.thump(76, .06 + .20 * d.near, .13);
+    else if (e === 'take') this.sing({ deg: Math.round(lerp(8, 16, clamp((d.S - .5) / .48))), v: .8, len: 2.2 }); // climbing as you fill
+    else if (e === 'give') this.sing({ deg: 7 + [4, 2, 1, 3, 0][this.k++ % 5], v: .5, len: 2 });
+    else if (e === 'fed') this.sing({ deg: 7 + Math.round(6 * d.f), v: .6, len: 2.2 });
+    else if (e === 'bloom') { [7, 9, 10, 12, 14].forEach((n, i) => this.note(this.hz(n), t + .02 + i * .13, .075, 3, .10)); this.q = t + .8; this.glow = 1; }
+    else if (e === 'valve') { if (d.g.type === 'out') { this.whoosh(d.g.side === 'left' ? .42 : .26, d.g.side === 'left' ? 620 : 420); if (d.g.side === 'left') [5, 7, 10, 12].forEach((n, i) => this.note(this.hz(n), t + .10 + i * .14, .075, 2.8, .09)); else [3, 5, 8].forEach((n, i) => this.note(this.hz(n), t + .10 + i * .16, .07, 2.8, .09)); this.q = t + .7; } else if (d.g.type === 'in') this.note(this.hz(5), t, .06, 1.8, .08); else { this.whoosh(.12, 320); this.note(this.hz(6 + this.k++ % 3), t, .07, 2, .08); } }
+    else if (e === 'flip') (d.relaxed ? [9, 12] : [7, 4]).forEach((n, i) => this.note(this.hz(n), t + .02 + i * .11, .06, 1.4, .03)); // hemoglobin changing shape
+    else if (e === 'turn') this.note(this.hz(8), t, .06, 2, .08);
+    else if (e === 'brush') { if (t > (this.br || 0)) { this.br = t + .16; this.sing({ deg: 5 + floor(Math.random() * 5), v: 0, len: 1.2 }); } }
+    else if (e === 'white') { this.thump(82, .16, .4); this.note(this.hz(4), t, .08, 2.6, .12); }
+    else if (e === 'pal') this.coo({ hello: [[392, 440, .22]], glad: [[440, 523, .13], [523, 660, .2]], snug: [[494, 440, .2], [440, 392, .32]] }[d.say]);
+    else if (e === 'day') (d.mode === 'rest' ? [12, 10, 9, 7, 5] : [5, 7, 9, 10, 12]).forEach((n, i) => this.note(this.hz(n), t + .1 + i * .26, .07, 3.2, .14));
+  }
+  hum(sim, t) { const i = this.step++ % 8, gap = 60 / (sim.hr * 60); for (const k in HUM) { const f = sim.fed[k]; let a = 0; for (let j = 2; j < 16; j++) a += f[j] / 14; if (a < .16) continue; const h = HUM[k]; if (h.at.includes(i)) this.note(this.hz(h.d + (i > 3 ? 1 : 0)), t + gap * .5, .05 * smooth(.12, .8, a), 2.4, .10); } }
+  tick(sim, dt) {
+    const c = this.c; if (!c || c.state !== 'running') return; const t = c.currentTime, h = sim.h, v = h.v, root = KEYS[sim.kindNow] || 0, air = sim.node && sim.node.gas === 'air' ? 1 : 0; if (this.wait && t >= this.q) this.play(this.wait, t); this.glow *= exp(-dt * .9);
+    this.stream.l.frequency.setTargetAtTime(lerp(180, 620, clamp(v / 60)), t, .12); this.stream.g.gain.setTargetAtTime(lerp(.05, .30, clamp(v / 60)) * (sim.small > .5 ? .5 : 1), t, .12); const br = sin(sim.t * lerp(1.45, 2.6, sim.wake)); this.breath.l.frequency.setTargetAtTime(420 + 160 * br, t, .2); this.breath.g.gain.setTargetAtTime(air * (.05 + .05 * abs(br)), t, .4);
+    for (const p of this.pad) { p.o.frequency.setTargetAtTime(130.8 * 2 ** ((p.n + root) / 12), t, .7); p.g.gain.setTargetAtTime([.030, .020, .016, .010][this.pad.indexOf(p)] * (1 + .8 * this.glow + .5 * sim.wake), t, .8); }
+    if (h.flow > .12 && h.on > .4 && t > (this.fl || 0)) { this.fl = t + lerp(.62, .30, h.flow) * [1, 1, 1.5, 1, 1, 2][this.beat % 6]; const s = this.run = (this.run || 0) + 1, up = [0, 1, 2, 4, 3, 5, 4, 6, 7, 5]; this.sing({ deg: 5 + up[min(s - 1, 2 + (s - 1) % 8)] + (h.flow > .8 ? 1 : 0), v: .3 + .5 * h.flow, len: 2 }); } else if (h.flow < .08) this.run = 0; // staying in the fast thread climbs a tune
+  }
+}
+// ---------- putting it on the screen ----------
+{
+  const el = i => document.getElementById(i), cv = el('c'), title = el('title'), hint = el('hint'), sorry = el('sorry'), where = el('place'), heme = el('heme'), calm = matchMedia('(prefers-reduced-motion: reduce)'), sound = new Sound(); let paint = null, W = 0, H = 0, res = min(window.devicePixelRatio || 1, 2), hide = 0;
+  let here = null; const line = document.createElement('b'), small = document.createElement('span'); line.style.fontWeight = '400'; where.append(line, small); const show = () => { if (!here || !title.classList.contains('gone')) return; if (here.name) { line.textContent = here.name; small.textContent = here.sub; } where.className = here.name ? '' : 'gone'; clearTimeout(hide); if (here.name) hide = setTimeout(() => { where.className = 'quiet'; }, 3600); }, say = d => { here = d; show(); }; // where you are stays up, dimmed
+  const note = el('note'); let noteT = 0; const NOTES = { blue: 'Blue, the way we see veins through skin.<br>From in here, real venous blood is dark red.', haze: 'The green drift is carbon dioxide, the waste.<br>Most of it rides home as bicarbonate.', out: 'Bicarbonate turns back into carbon dioxide,<br>and the next breath carries it out.' }, tellNote = k => { note.innerHTML = NOTES[k]; note.className = ''; clearTimeout(noteT); noteT = setTimeout(() => { note.className = 'gone'; }, 7500); };
+  const ways = el('ways'), [toL, toR] = ways.children; let shownWays = null; const fork = () => { const c = sim.choice; if (!c) { if (shownWays) { shownWays = null; ways.className = 'gone'; } return; } if (shownWays !== c.say) { shownWays = c.say; toL.textContent = '\u2190 ' + c.say[0]; toR.textContent = c.say[1] + ' \u2192'; ways.className = ''; } toL.className = c.side < 0 ? 'on' : ''; toR.className = c.side > 0 ? 'on' : ''; };
+  const sim = new Ride({ calm: calm.matches, seed: +new URLSearchParams(location.search).get('seed') || 0, on: (e, d) => { sound.on(e, d, sim); if (e === 'place') say(d); if (e === 'blue' || e === 'haze' || e === 'out') tellNote(e); if (e === 'bloom' && paint) paint.flash = max(paint.flash, .28); if (e === 'valve' && d.g.type === 'out' && paint && !calm.matches) paint.flash = max(paint.flash, .2); } }); if (calm.addEventListener) calm.addEventListener('change', () => { sim.calm = calm.matches; });
+  const boot = () => { const gl = cv.getContext('webgl2', { alpha: false, antialias: false, depth: false, powerPreference: 'high-performance' }); if (!gl) { sorry.hidden = false; title.className = hint.className = 'gone'; return; } for (const s of sim.strands) { for (const c of s.chunks) c.g = null; for (const t of s.things) t.g = null; } paint = new Painter(cv, gl); W = 0; layout(); };
+  const layout = () => { const vv = window.visualViewport, w = Math.round(min(innerWidth, vv ? vv.width * (vv.scale || 1) : 1e9)), h = Math.round(min(innerHeight, vv ? vv.height * (vv.scale || 1) : 1e9)); if (!w || !h) return; W = w; H = h; cv.style.width = w + 'px'; cv.style.height = h + 'px'; const a = max(2, Math.round(w * res)), b = max(2, Math.round(h * res)); if (cv.width !== a || cv.height !== b || paint && paint.w !== a) { cv.width = a; cv.height = b; if (paint) paint.size(a, b); } };
+  addEventListener('resize', layout); if (window.visualViewport) visualViewport.addEventListener('resize', layout); cv.addEventListener('webglcontextlost', e => { e.preventDefault(); paint = null; }); cv.addEventListener('webglcontextrestored', boot);
+  // one finger: touch anywhere and lean the way you want to go
+  let id = null, ax = 0, ay = 0; const REACH = 48, st = sim.stick, begun = () => { if (title.className === 'gone') return; title.className = hint.className = 'gone'; setTimeout(show, 900); };
+  cv.addEventListener('pointerdown', e => { sound.start(); if (id !== null) return; id = e.pointerId; try { cv.setPointerCapture(id); } catch (_) {} ax = e.clientX; ay = e.clientY; st.on = true; st.x = st.y = 0; });
+  cv.addEventListener('pointermove', e => { if (e.pointerId !== id) return; let dx = e.clientX - ax, dy = e.clientY - ay; const d = hypot(dx, dy); if (d > REACH) { ax = e.clientX - dx / d * REACH; ay = e.clientY - dy / d * REACH; } if (d > 6) begun(); const k = min(1, d / REACH), q = d ? pow(k, .85) / d : 0; st.x = dx * q; st.y = dy * q; });
+  const up = e => { if (e.pointerId !== id) return; id = null; st.on = false; st.x = st.y = 0; sound.start(); }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  for (const t of ['touchstart', 'touchmove', 'touchend', 'gesturestart', 'contextmenu']) document.addEventListener(t, e => { if (e.cancelable) e.preventDefault(); if (t === 'touchend') sound.start(); }, { passive: false });
+  const keys = new Set(), dir = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0], w: [0, -1], s: [0, 1], a: [-1, 0], d: [1, 0] }, steer = () => { if (id !== null) return; let x = 0, y = 0; for (const k of keys) { x += dir[k][0]; y += dir[k][1]; } const l = hypot(x, y) || 1; st.on = keys.size > 0; st.x = x / l; st.y = y / l; };
+  addEventListener('keydown', e => { if (!dir[e.key]) return; e.preventDefault(); sound.start(); begun(); keys.add(e.key); steer(); }); addEventListener('keyup', e => { keys.delete(e.key); steer(); }); addEventListener('blur', () => { keys.clear(); steer(); });
+  // a few words under the large hemoglobin
+  let told = '', next = 0; const words = document.createElement('i'), nums = document.createElement('span'); words.style.fontStyle = 'inherit'; heme.append(words, nums); const tell = () => { const l = sim.lens, on = l.show > .75 && sim.node && sim.node.gas; heme.className = on ? '' : 'gone'; if (!on) return; const n = l.on, w = l.relaxed ? n === 4 ? 'relaxed, all four oxygens on' : `relaxed, ${n} of 4 oxygens` : `tense, ${n || 'none'} of 4, 2,3-BPG in the gap`; if (w !== told) words.textContent = told = w; if (sim.t > next || sim.t < next - 1) { next = sim.t + .3; nums.textContent = `PO\u2082 ${Math.round(sim.po2)}, PCO\u2082 ${Math.round(sim.pco2)} mmHg, ${Math.round(sim.h.S * 100)}% full`; } };
+  // keep it smooth: if frames run long, draw fewer pixels
+  let pace = .22, last = 0, slow = 0, n = 0, was = 0, full = res, held = false;
+  const frame = t => {
+    requestAnimationFrame(frame); if (!paint || document.hidden) { last = 0; return; } const raw = last ? (t - last) / 1000 : 1 / 60; last = t; const dt = min(.05, max(.001, raw));
+    if (raw < .2) { slow += raw; if (++n === 50) { const a = slow / n; if (!held) { if (was && a > was * .94) { res = full; held = true; layout(); } else if (a > .0215 && res > 1.15) { full = res; was = a; res = max(1.1, res * .82); layout(); } else was = 0; } n = slow = 0; } } // if fewer pixels didn't help, something else sets the pace (a battery saver, say)
+    if (!window.__hold) { pace += ((title.className === 'gone' ? 1 : .22) - pace) * ease(dt, 1.6); sim.update(dt * pace); // until the first touch it drifts, so nobody misses the start
+       paint.draw(sim, dt); sound.tick(sim, dt); tell(); fork(); }
+  };
+  document.addEventListener('visibilitychange', () => { last = 0; if (sound.c) document.hidden ? sound.c.suspend().catch(() => {}) : sound.c.resume().catch(() => {}); });
+  boot(); requestAnimationFrame(frame); window.__ride = { sim, tell, fork, show, get paint() { return paint; }, sound };
+}
+</script>
+</body>
+</html>

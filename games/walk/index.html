@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A Walk, from the Inside | Martin Tinkerhess, MD</title>
+<meta name="description" content="Climb a cliff path before dawn with a see-through walker, and watch breath, blood, muscles and nerves answer every step.">
+<meta property="og:title" content="A Walk, from the Inside">
+<meta property="og:description" content="Climb a cliff path before dawn with a see-through walker, and watch breath, blood, muscles and nerves answer every step.">
+<link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
+<style>
+#back{position:fixed;top:calc(env(safe-area-inset-top,0px) + 6px);right:calc(env(safe-area-inset-right,0px) + 6px);z-index:50;padding:12px 14px;color:#fff6ec;font:500 13px/1.2 system-ui,-apple-system,sans-serif;text-decoration:none;text-shadow:0 1px 8px rgba(0,0,0,.6);opacity:.7}#back:focus-visible{outline:2px solid #fff6ec;opacity:1}
+html,body{margin:0;height:100%;background:#080c16;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#say{position:fixed;left:24px;right:24px;top:calc(34px + env(safe-area-inset-top));text-align:center;font:italic 400 20px/1.35 ui-serif,"New York","Iowan Old Style",Palatino,Georgia,serif;color:#f3ead8;text-shadow:0 0 14px rgba(6,8,16,.8),0 0 3px rgba(6,8,16,.6);opacity:0;transition:opacity .9s;pointer-events:none}
+#say.on{opacity:.96}
+#nums{position:fixed;left:0;top:0;pointer-events:none;font:500 13px/1 ui-rounded,"SF Pro Rounded",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+#nums span{position:absolute;left:0;top:0;white-space:nowrap;text-shadow:0 0 4px #080a12,0 0 4px #080a12}
+#nums i,#part i{font-style:normal;font-weight:400;font-size:11.5px;opacity:.78}
+#nums span:nth-child(1){color:#ff8d70}#nums span:nth-child(2){color:#5fdde8}#nums span:nth-child(3){color:#c4e6f7}#nums span:nth-child(4){color:#d08bff}
+#part{position:fixed;left:0;top:0;width:150px;opacity:0;pointer-events:none;font:500 13px/1.45 ui-rounded,"SF Pro Rounded",system-ui,sans-serif;font-variant-numeric:tabular-nums;text-shadow:0 0 6px #080a12,0 0 3px #080a12;transition:opacity .15s}
+#part b{display:block;font-weight:600;font-size:16px;line-height:1.3}#part i{display:block;font-size:12.5px;opacity:.92;white-space:nowrap}
+</style>
+</head>
+<body>
+<a id="back" href="../" ontouchstart="event.stopPropagation()" ontouchmove="event.stopPropagation()" ontouchend="event.stopPropagation()" onpointerdown="event.stopPropagation()">All games</a>
+<canvas id="c" role="img" aria-label="A see-through walker climbing a stone path before dawn, up to a cliff edge at sunrise. Touch ahead to lead, touch beside any part of the body to help it. Arrow keys lead and Space breathes in."></canvas>
+<div id="say" aria-live="polite"></div>
+<div id="nums" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+<div id="part" aria-hidden="true"></div>
+<script>
+// ---------- The body ----------
+// One coupled model of a 70 kg walker. Real units throughout; see FACTS.md for sources.
+// Clocks: heart, breath and steps run in real time. Slow adjustments (oxygen uptake, vessels) run 3x.
+// Lactate runs 20x. Food and fuel run 60x: one second of walking is one minute of eating and burning.
+const clamp = (x, a, b) => x < a ? a : x > b ? b : x, lerp = (a, b, t) => a + (b - a) * t;
+const smooth = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
+const FAST = 3, MID = 20, FUEL = 60, MASS = 70, VO2MAX = 2.9;
+// Minetti 2002: energy cost of walking on a slope, joules per kg per metre
+const walkCost = i => { i = clamp(i, -.4, .4); return Math.max(.8, 280.5 * i ** 5 - 58.7 * i ** 4 - 76.8 * i ** 3 + 51.9 * i ** 2 + 19.6 * i + 2.5); };
+// litres of oxygen a minute that this pace on this slope costs, above rest
+const walkO2 = (v, i) => walkCost(i) * v * MASS / 20900 * 60;
+// Severinghaus 1979: oxygen saturation from arterial oxygen pressure, within 0.55 points of measured blood
+const satOf = po2 => { po2 = Math.max(po2, 1); return 1 / (23400 / (po2 ** 3 + 150 * po2) + 1); };
+
+class Body {
+  constructor() {
+    Object.assign(this, {
+      s: .02, HR: 66, SV: 88, CO: 5.8, MAP: 93, fill: 1, beatPhase: 0, beats: 0, fright: 0,
+      gLeg: 1.2 / 93, gGut: 1.4 / 93, gKid: 1.1 / 93, gSkin: .5 / 93, gHeart: .25 / 93, gOther: .6 / 93,
+      Q: { leg: 1.2, gut: 1.4, kid: 1.1, skin: .5, brain: .75, heart: .25, other: .6 },
+      phase: 0, V: 0, flow: 0, VE: 6.5, ve1: 6.5, RR: 13.5, VT: .48, breaths: 0, ownOut: 0, pressV: 0, holding: 0,
+      PCO2: 40, sat: .975, satV: .75, satLeg: .72, vo2Leg: .05, VO2: .25, VCO2: .21, PCr: 1, La: .9, dyspnea: 0, relief: 0,
+      gluc: 88, liver: 46, glyc: 230, stomach: 0, gut: 0, absorb: 0, liverOut: .15, digest: 0, heat: 0, carbs: 0, kcal: 0, wits: 1, exert: 0, eaten: 0, time: 0
+    });
+  }
+  eat(g) { this.stomach += g; this.eaten += g; }
+  // o: { legs: 0..1 attention on the legs, work: O2 cost of walking now (L/min), pump: 0..1 legs stepping, breath: pressed on the chest?, belly: 0..1, pio2, cadence, chill }
+  step(dt, o) {
+    const b = this, work = Math.max(0, o.work || 0), pump = o.pump || 0; b.time += dt;
+    const tau = (k, target, t) => { b[k] += (target - b[k]) * (1 - Math.exp(-dt / t)); };
+
+    // --- muscle: what the legs want, and what the blood can bring ---
+    const want = .05 + work, CaO2 = .2 * b.sat;                                  // litres O2 per litre of blood
+    const debt = (1 - b.PCr) * .5 + clamp((b.La - 1.2) * .03, 0, .25);              // oxygen repaid after hard work
+    const canBring = b.Q.leg * CaO2 * .86, goal = Math.min(want + debt, canBring, VO2MAX - .3);
+    tau('vo2Leg', goal, 28 / FAST / (1 + 1.2 * (o.legs || 0)));
+    const short = want - b.vo2Leg;
+    b.PCr = clamp(b.PCr + (short > 0 ? -short * .09 : (1 - b.PCr) * .12) * dt * FAST / 2, 0, 1);
+    const hard = want / (VO2MAX - .3), overLT = Math.max(0, hard - .5);
+    b.La = clamp(b.La + ((.9 * .05 + overLT * overLT * 9 + Math.max(0, short) * (1 - b.PCr) * .8) - b.La * .05) * dt * MID / 60, .5, 14);
+    b.satLeg = clamp(b.sat * (1 - b.vo2Leg / Math.max(.2, b.Q.leg * CaO2)), .06, 1);
+    b.VO2 = b.vo2Leg + .2; const I = b.VO2 / VO2MAX;
+
+    // --- vessels: legs open for their own need; nerves tighten the gut and kidney; warmth opens the skin ---
+    b.digest = 1 - Math.exp(-(b.stomach * .6 + b.gut) / 14);
+    tau('heat', clamp((b.VO2 - .25) / .9, 0, 1.6) - (o.chill || 0) * .5, 14);
+    const tight = clamp(b.s, 0, 1);
+    b.short = Math.max(0, short); tau('gLeg', (.95 + 5.7 * want + b.short * 2.2 + (1 - b.PCr) * 1.2) / 95 * (1 + .30 * (o.legs || 0)), 9 / FAST / (1 + 1.6 * (o.legs || 0)));
+    tau('gGut', 1.4 / 93 * (1 + .85 * b.digest + .35 * (o.belly || 0)) * (1 - .8 * tight), 8 / FAST);
+    tau('gKid', 1.1 / 93 * (1 - .7 * tight), 8 / FAST);
+    tau('gSkin', Math.max(.2, .5 + .95 * Math.pow(Math.max(0, b.heat), .7)) / 95, 3);
+    tau('gHeart', .25 / 93 * (b.HR * b.MAP) / (66 * 93) * .93 , 1);
+    tau('gOther', .6 / 93 * (1 - .5 * tight), 3);
+    const P = b.MAP, Q = b.Q;
+    Q.leg = b.gLeg * P; Q.gut = b.gGut * P; Q.kid = b.gKid * P; Q.skin = b.gSkin * P; Q.heart = b.gHeart * P; Q.other = b.gOther * P;
+    Q.brain = .75 * smooth(30, 72, P) * clamp(1 + .03 * (b.PCO2 - 40), .45, 1.5);     // the brain keeps its share, but low CO2 narrows its vessels
+    const out = Q.leg + Q.gut + Q.kid + Q.skin + Q.heart + Q.other + Q.brain;
+
+    // --- heart: nerves answer effort and pressure; veins must fill it ---
+    const pool = clamp((b.gLeg * 95 - 2.5) / 6, 0, 1) * (1 - pump), deep = b.relief;                 // a full breath draws blood back to the chest
+    tau('fill', 1 - .2 * pool + .07 * deep, 2.5); b.fright = Math.max(0, b.fright - dt * .11);
+    const set = 92 + 20 * clamp(I, 0, 1), eff = clamp((want + .2) / VO2MAX, 0, 1.1);
+    const ff = clamp(.95 * (.75 * eff + .25 * I - .085) / .9, 0, 1);
+    const sT = clamp(ff + .024 * (set - P) + .02 * Math.max(0, b.La - 2) + 1.4 * Math.max(0, .95 - b.sat) + .3 * b.fright - .07 * b.relief, 0, 1);
+    tau('s', sT, sT > b.s ? 2.2 : 4.2);
+    const rsa = (1 - b.s) * 5 * clamp(b.V / .5, 0, 1.6);
+    b.HR = 65 + 118 * b.s + rsa - 2;
+    b.SV = 88 * (1 + .3 * (1 - Math.exp(-4 * b.s))) * b.fill;
+    b.CO = b.HR * b.SV / 1000;
+    b.MAP = clamp(b.MAP + (b.CO - out) * dt * 9, 40, 150);
+    b.beatPhase += dt * b.HR / 60; b.beat = false; if (b.beatPhase >= 1) { b.beatPhase -= 1; b.beats++; b.beat = true; }
+
+    // --- breath: a rhythm of its own, fed by the legs, trimmed by carbon dioxide ---
+    const carbShare = clamp(.35 + .5 * Math.pow(I, 1.3), .15, 1), RQ = .7 + .3 * carbShare;
+    b.VCO2 = b.VO2 * RQ + Math.max(0, short) * .15;
+    const drive = clamp(1.8 + 23.5 * (.55 * b.VCO2 + .45 * (work + .25) * RQ) + clamp(.75 * (b.PCO2 - 40), -5, 14) + 2.2 * Math.max(0, b.La - 1.8) + 90 * Math.max(0, .95 - b.sat), 2.5, 110);
+    b.drive = drive; let RR = clamp(10.5 + .47 * drive, 6, 46); const VTown = drive / RR;
+    if (o.cadence > 40) { const n = Math.max(2, 2 * Math.round(o.cadence / RR / 2)); RR = lerp(RR, o.cadence / n, .35); }   // breath leans on the step
+    b.RR = RR; b.VT = lerp(b.VT, VTown, 1 - Math.exp(-dt / 1.2));
+    // you may lead a breath, but only as long as is comfortable now: about 1.7 times his own breath in. Then it turns by itself, and a finger left down only makes his own breaths deeper
+    b.newBreath = false; const V0 = b.V, own = 60 / RR, lim = b.inLimit = .68 * own, top = b.top = clamp(VTown * 1.9 + .5, 1.3, 3);
+    if (!o.breath) b.turned = false; else if (b.holding > lim) b.turned = true;
+    if (o.breath && !b.turned) {
+      if (!b.holding) b.ledFrom = b.V; b.holding += dt; b.V = lerp(b.ledFrom, Math.max(top, b.ledFrom), Math.sin(Math.PI / 2 * Math.min(1, b.holding / (.88 * lim)))); b.phase = .4; b.took = 1;
+    } else {
+      if (b.holding) { b.phase = .4; b.holding = 0; b.outFrom = Math.max(b.V, .05); b.took = 2; b.relief = Math.min(1, b.relief + .5 * smooth(1.15, 2.1, b.V / VTown) * smooth(7, 20, drive)); }
+      const p0 = b.phase; b.phase += dt / own * (b.took === 2 ? clamp(b.VT / b.outFrom, .85, 1) : b.turned ? .88 : 1);
+      if (b.phase >= 1) { b.phase -= 1; b.took = 0; b.breaths++; b.newBreath = true; b.inFrom = b.V; b.VTnow = b.VT * (1 + .12 * Math.sin(b.breaths * 2.4)) * (b.turned ? 1.35 : 1); }
+      if (b.phase < .4) b.V = lerp(b.inFrom || 0, b.VTnow || b.VT, .5 - .5 * Math.cos(Math.PI * b.phase / .4));
+      else { if (p0 < .4) b.outFrom = b.V; const u = (b.phase - .4) / .6, k = 3.6; b.V = (b.outFrom || 0) * (Math.exp(-k * u) - Math.exp(-k) * u); }
+    }
+    b.flow = (b.V - V0) / dt;                                                       // litres a second, in is positive
+    const inAir = Math.max(0, b.flow) * 60, dead = .15 * RR * (1 + .25 * b.VT);
+    tau('ve1', inAir, 2.4); tau('VE', b.ve1, 3);
+    const VA = Math.max(.4, b.VE - Math.min(dead, b.VE * .6));
+    b.PCO2 = clamp(b.PCO2 + (863 * b.VCO2 - b.PCO2 * VA) / 6.5 * dt * FAST / 60, 18, 75);
+    const pAO2 = (o.pio2 || 149) - b.PCO2 / Math.max(.7, RQ); b.PaO2 = pAO2 - 4 - 5 * I; tau('sat', satOf(b.PaO2), 4);   // the lung's own shortfall widens with effort
+    tau('satV', clamp(b.sat - b.VO2 / (b.CO * .2), .1, 1), 2);
+    b.relief *= Math.exp(-dt / 7); tau('dyspnea', (1 - .75 * b.relief) * clamp((drive - b.VE) / 25 + (b.PCO2 - 42) / 14 + (b.VE - 45) / 60 + (b.La - 3) / 12, 0, 1), 3);
+
+    // --- food: stomach to gut to blood to liver, 60x. The gut takes up sugar only as fast as blood comes for it ---
+    const m = dt * FUEL / 60, belly = o.belly || 0;
+    const empty = b.stomach * .028 * (1 - .45 * smooth(.55, .85, I)) * (1 + 1.6 * belly) * m; b.stomach -= empty; b.gut += empty;
+    b.absorb = Math.min(b.gut * .11, 1.05 * clamp(b.Q.gut / 1.2, .1, 1.5)) * (1 + .5 * belly); b.gut = Math.max(0, b.gut - b.absorb * m);
+    const kcal = 4.9 * b.VO2, carb = kcal * carbShare / 4;                             // grams of carbohydrate a minute
+    const brain = .08 * smooth(20, 60, b.gluc), fromBlood = carb * .46 * smooth(40, 98, b.gluc), fromStore = carb - fromBlood;
+    const g0 = Math.min(b.glyc, fromStore * m); b.glyc -= g0;
+    const store = .035 * Math.max(0, b.gluc - 96) * (1 - .5 * I);
+    const fromLiver = .85 * b.liver / (b.liver + 12) * clamp((95 - b.gluc) / 22 * .55 + .26 * I, 0, 1);
+    b.newSugar = .03 + (.03 + .21 * I) * smooth(92, 62, b.gluc);                      // sugar made afresh from lactate, glycerol and alanine: more as the stores run down
+    b.liverOut = fromLiver + b.newSugar; b.liver = clamp(b.liver + (store * .5 - fromLiver) * m, 0, 110); b.glyc = Math.min(400, b.glyc + store * .5 * m);
+    b.gluc = clamp(b.gluc + (b.absorb + b.liverOut - brain - fromBlood - store) * m * 5.9 * .55, 32, 190);
+    b.carbs += (brain + carb) * m; b.kcal += kcal * m;
+    // food is optional: a healthy walker's liver holds blood sugar steady for a climb like this, so the brain here follows its blood flow alone
+    tau('wits', .75 + .25 * smooth(.28, .62, Q.brain), 3);
+    tau('exert', clamp(.75 * I + .6 * b.dyspnea + .06 * Math.max(0, b.La - 2) + .5 * (1 - b.wits) + .35 * (1 - b.PCr) - .22 * b.relief, 0, 1.4), 2.5);
+  }
+  // how much of the pace you ask for the legs can give
+  able() { const b = this; return clamp((.25 + .75 * smooth(0, .45, b.PCr)) * (1 - .5 * smooth(4, 10, b.La)) * (.42 + .58 * b.wits), .12, 1); }
+  // the pace the walker picks alone: about the same effort whatever the slope
+  ownPace(grade) { const c = walkCost(grade); return clamp(1.3 * Math.pow(2.5 / Math.max(c, 2), .55), .5, 1.36) * (1 - .55 * smooth(.45, .95, this.exert)); }
+}
+
+// ---------- The path, the walker's gait, and what the player asks for ----------
+const rng = seed => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+const hash = n => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+
+class Path {
+  constructor(seed = 1, x0 = 0, h0 = 0, alt0 = 800) {
+    const r = rng(seed * 7919), jig = (a, b) => a + r() * (b - a), k = seed === 1 ? 0 : 1; this.seed = seed; this.x0 = x0; this.alt0 = alt0;
+    // [length m, slope, stone steps?]: desert floor, foot of the slope, then three long pulls with a level turn between them, and the flat top that ends at a cliff
+    const legs = [[38, 0], [jig(24, 30), .05], [jig(9, 13), .012], [jig(44, 52) * (1 - .2 * k * r()), jig(.115, .13), 1], [jig(11, 15), .01], [jig(48, 56), jig(.125, .14), 1], [jig(9, 12), .015], [jig(30, 36), jig(.145, .16), 1], [60, 0]];
+    this.len = legs.reduce((a, l) => a + l[0], 0); this.end = x0 + this.len - 12; this.cliff = this.end + .62; this.step = .1;
+    const n = Math.ceil((this.len + 60) / this.step), g = new Float32Array(n); let i = 0;
+    const st = new Float32Array(n); for (const [L, s, q] of legs) for (let j = 0; j < L / this.step && i < n; j++) { g[i] = s; st[i++] = q || 0; }
+    const blur = a => { const w = 45, o = new Float32Array(n); let sum = 0; for (let q = -w; q <= w; q++) sum += a[clamp(q, 0, n - 1)]; for (let q = 0; q < n; q++) { o[q] = sum / (2 * w + 1); sum += a[Math.min(n - 1, q + w + 1)] - a[Math.max(0, q - w)]; } return o; };
+    this.g = blur(blur(g)); this.h = new Float32Array(n); let y = h0;
+    for (i = 0; i < n; i++) { this.h[i] = y; y += this.g[i] * this.step; }
+    for (i = 0; i < n; i++) { const x = i * this.step, f = smooth(0, 6, x) * smooth(this.len - 6, this.len - 14, x); this.h[i] += f * (.035 * Math.sin(x * .9 + seed) + .02 * Math.sin(x * 2.3 + 2)); }
+    this.up = (Math.max(...this.h) - h0) || 1; this.mask = blur(st);
+    // broad stone steps, laid where the slope is steep: each a level tread and a low riser
+    this.risers = []; { let x = x0 + 60, y = null; while (x < this.end) { const m = this.mask[Math.floor((x - x0) / this.step)] || 0; if (m > .5) this.risers.push({ x, s: r() }); x += m > .5 ? jig(.72, .98) : .3; } }
+    // stones: a loose one here and there, and four stretches of rocky ground where they lie close together
+    this.rough = [.235, .40, .565, .705].map(a => x0 + a * this.len + jig(-2, 2)).map(a => [a, a + jig(9, 11.5)]);
+    this.stones = []; let x = x0 + 60;
+    while (x < this.end - 52) { const R = this.rocky(x); x += R ? jig(.95, 1.45) : jig(6, 12); if (!R && this.rough.some(q => x > q[0] && x - q[0] < 6)) x = this.rough.find(q => x > q[0] && x - q[0] < 6)[0] + .3; if (x > this.end - 52) break; this.stones.push({ x, h: jig(.09, .17), w: jig(.16, .28), s: r(), seen: 0, hit: 0 }); }
+    // trees that bear fruit
+    const at = [.075, .2, .335, .5, .64, .765].map(a => a * this.len);
+    this.trees = at.map((a, q) => this.tree(x0 + a + jig(-3, 3), r, [2, 3, 2, 3, 3, 2][q], 'fruit'));
+    for (let q = 0; q < 5; q++) { const a = jig(6, this.len * .76); if (at.every(b => Math.abs(a - b) > 8)) this.trees.push(this.tree(x0 + a, r, 0, a < 70 ? 'palm' : 'bare')); }
+  }
+  // desert trees: palms on the floor, thin bare ones in the rock, and small pomegranates, the only ones with fruit
+  tree(x, r, fruit, kind) {
+    const t = { x, kind, limbs: [], leaves: [], fruit: [], s: r() }, H = (kind === 'palm' ? 2.45 : 2.15) + r() * .35, lean = (r() - .5) * (kind === 'palm' ? .5 : 1.3);
+    if (kind === 'palm') { let px = 0, py = 0; const T = 7; for (let i = 0; i < T; i++) { const nx = lean * .5 * Math.pow((i + 1) / T, 2), ny = H * (i + 1) / T; t.limbs.push([px, py, nx, ny, (.125 - .03 * i / T) * (i % 2 ? 1 : .9), (.125 - .03 * i / T) * (i % 2 ? .9 : 1), 0]); px = nx; py = ny; }
+      for (let i = 0; i < 13; i++) { const a = -1.75 + 3.5 * i / 12 + (r() - .5) * .2, L = 1.05 + r() * .35; let qx = px, qy = py, b = a * .55; for (let j = 0; j < 6; j++) { const nx = qx + Math.sin(b) * L / 6, ny = qy + Math.cos(b) * L / 6; t.limbs.push([qx, qy, nx, ny, .022 * (1 - j / 7), .018 * (1 - j / 7), 6]); for (const s of [-1, 1]) t.leaves.push([(qx + nx) / 2, (qy + ny) / 2, .15 * (1 - .5 * Math.abs(j - 2) / 4), r(), b + s * .95]); qx = nx; qy = ny; b += Math.sign(a || 1) * (.16 + .13 * Math.abs(a)); } }
+      return t; }
+    const grow = (x0, y0, a, L, w, d) => { const x1 = x0 + Math.sin(a) * L, y1 = y0 + Math.cos(a) * L; t.limbs.push([x0, y0, x1, y1, w, w * .68, d]);
+      if (d >= 3) for (let i = 0; i < 3; i++) { const q = r(); t.leaves.push([lerp(x0, x1, q) + (r() - .5) * .22, lerp(y0, y1, q) + (r() - .5) * .22, .02 + r() * .04, r()]); }
+      if (d >= 5) { for (let i = 0; i < 4; i++) t.leaves.push([x1 + (r() - .5) * .42, y1 + (r() - .42) * .34, .022 + r() * .05, r()]); return; }
+      const n = d === 0 ? 3 : 2; for (let i = 0; i < n; i++) grow(x1, y1, a + (i - (n - 1) / 2) * (.62 + r() * .34) + (r() - .5) * .3, L * (.60 + r() * .16), w * .7, d + 1); };
+    grow(0, 0, lean * .3, H * .43, .085, 0);
+    for (let i = 0; i < fruit; i++) t.fruit.push({ dx: (i - (fruit - 1) / 2) * .55 + (r() - .5) * .16, y: 1.86 + r() * .22, on: true, s: r() });
+    return t;
+  }
+  rocky(x, ahead = 0) { return this.rough.find(q => x > q[0] - ahead && x < q[1]); }
+  line(x) { const u = clamp((x - this.x0) / this.step, 0, this.h.length - 1.01), i = u | 0; return lerp(this.h[i], this.h[i + 1], u - i); }
+  // the ground as the foot meets it: the smooth line, or on steps the level tread between two risers
+  tread(x) { const R = this.risers; if (!R.length || x < R[0].x || x > R[R.length - 1].x) return null; let lo = 0, hi = R.length - 1; while (hi - lo > 1) { const m = lo + hi >> 1; if (R[m].x <= x) lo = m; else hi = m; } const a = R[lo].x, b = R[hi].x; return b - a > 1.2 ? null : [a, b]; }
+  at(x) { const T = this.tread(x), y = this.line(x); if (!T) return y; const [a, b] = T, lv = this.line((a + b) / 2), nx = this.tread(b + .01), nl = nx ? this.line((nx[0] + nx[1]) / 2) : this.line(b), pv = this.tread(a - .01), pl = pv ? lv : this.line(a); return lerp(lerp(pl, lv, smooth(0, .12, x - a)), nl, smooth(b - .05, b, x)); }
+  grade(x) { const u = clamp((x - this.x0) / this.step, 0, this.g.length - 1.01), i = u | 0; return this.g[i]; }
+  slope(x) { return this.tread(x) ? 0 : (this.line(x + .12) - this.line(x - .12)) / .24; }
+  altitude(x) { return this.alt0 + (this.line(x) - this.h[0]) / this.up * 1080; }                // one second is one minute, so the hill stands for a big one
+}
+
+const THIGH = .43, SHANK = .43, ANK = .075, STANCE = .62, HIP = .92, SHOULDER = .5;
+function knee2(hx, hy, ax, ay, l1, l2, dir) { let dx = ax - hx, dy = ay - hy, d = Math.hypot(dx, dy), m = (l1 + l2) * .9985; if (d > m) { dx *= m / d; dy *= m / d; d = m; } const a = (l1 * l1 - l2 * l2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, l1 * l1 - a * a)); return [hx + dx * a / d - dir * dy * h / d, hy + dy * a / d + dir * dx * h / d, hx + dx, hy + dy]; }
+
+// How hard each muscle works through one stride (0 = this heel lands). Peaks follow published gait EMG timing.
+const bump = (p, a, m, b) => p < a || p > b ? 0 : p < m ? smooth(a, m, p) : smooth(b, m, p);
+const MUSCLES = {
+  glute: (p, up, dn) => (.55 + 2.4 * up) * (bump(p, -.05, .05, .2 + .25 * up) + bump(p, .93, 1.03, 1.1)),
+  hams: (p, up, dn) => (.6 + 1.1 * up) * (bump(p, -.1, .02, .16) + bump(p, .8, .93, 1.12)),
+  quads: (p, up, dn) => (.6 + 2 * up + 1.8 * dn) * (bump(p, -.06, .09, .27 + .2 * up) + bump(p, .92, 1.03, 1.12)),
+  hipflex: (p, up, dn) => (.55 + .8 * up) * bump(p, .48, .63, .82),
+  shin: (p, up, dn) => .6 * (bump(p, .57, .7, .9) + bump(p, .84, .99, 1.12) + bump(p, -.1, .01, .13)),
+  calf: (p, up, dn) => (.75 + 1.6 * up) * bump(p, .1, .46, .62)
+};
+
+class Walk {
+  constructor(seed = 1) { this.body = new Body(); this.path = new Path(seed); this.body.sat = satOf(this.air(this.path.x0) - 50 - 4); this.events = []; this.t = 0;
+    Object.assign(this, { x: 1.2, v: 0, want: 0, cad: 0, L: 0, ph: .1, py: 0, vpy: 0, lean: .04, tip: 0, tipV: 0, bend: 0, gaze: 0, hand: null, look: 0, sharp: 0, done: false, arrive: 0, steps: 0, stumbles: 0, push: 0, slow: 1, flush: 0, bites: 0, dist0: 0 });
+    this.legs = [0, 1].map(i => ({ i, p: i ? .6 : .1, ax: 0, ay: 0, kx: 0, ky: 0, tx: 0, ty: 0, hx: 0, hy: 0, plant: this.x + (i ? -.12 : .1), stance: true, pitch: 0, act: {}, was: {}, clear: .05, trip: null }));
+    this.hist = { beats: [], breath: [], steps: [], band: [] };
+    this.py = this.path.at(this.x) + HIP; this.pose(); }
+  // oxygen pressure in the breath at this height, mmHg, warmed and wetted by the airway
+  air(x) { return .2093 * (760 * Math.exp(-this.path.altitude(x) / 7900) - 47); }
+  darkness(x = this.x) { const u = (x - this.path.x0) / (this.path.end - this.path.x0); return .10 + .90 * smooth(.88, .50, u); }
+  // ctl: { lead: [x, y] world point of the light, or null; zone: 'chest' | 'belly' | 'legs' | 'head' | null }
+  update(dt, ctl) {
+    const b = this.body, P = this.path; this.t += dt; const g = P.grade(this.x), dark = this.darkness();
+    // --- what is asked ---
+    const own = b.ownPace(g), TOP = 2.05; let want = this.auto === false ? 0 : own * (1 - .16 * this.still);
+    if (ctl.lead) { const d = ctl.lead[0] - this.x; want = d < .3 ? 0 : d < .75 ? lerp(.35, .95, (d - .3) / .45) : d < 1.35 ? lerp(.95, 1.45, (d - .75) / .6) : lerp(1.45, 2, clamp((d - 1.35) / .6, 0, 1)); }
+    this.push += ((ctl.zone === 'legs' ? 1 : 0) - this.push) * Math.min(1, dt * 5); want *= 1 + .24 * this.push; if (ctl.zone === 'legs') want = Math.max(want, .9);
+    // rocky ground: with the mind on it he shortens and slows his steps, whoever sets the pace
+    this.care = (this.care || 0) + ((ctl.zone === 'head' ? P.rocky(this.x, 1.6) ? 1 : .3 : 0) - (this.care || 0)) * Math.min(1, dt * 3); want = Math.min(want, lerp(2.05, .75, this.care));
+    if (!this.resting && b.exert > 1.2) this.resting = true; if (this.resting && b.exert < .62) this.resting = false;
+    if (this.resting) want = Math.min(want, .0);                                      // spent: hands on knees until the breath comes back
+    if (P.end - this.x < 2.5) want = Math.min(want, Math.max(.2, (P.end - this.x) * .5)); if (this.x > P.end - .25) { want = 0; this.done = true; }
+    this.want = want = Math.min(want, TOP); let goal = want * b.able() * (this.slow = Math.min(1, this.slow + dt * .7)); if (want === 0 || goal < .04) goal = 0;
+    this.v += clamp(goal - this.v, -2.2 * dt, 1.3 * dt);
+    if (this.done) this.arrive += dt;
+
+    // --- pace into steps: step length and rate grow together (walk ratio about 0.0065) ---
+    const v = this.v, walking = v > .06; this.cad = walking ? clamp(Math.sqrt(v * 60 / .0065), 52, 150) : 0; this.L = walking ? v * 60 / this.cad : 0;
+    this.x += v * dt; const T = walking ? 120 / this.cad : 1;
+    // --- senses: what the eyes have found ---
+    this.sharp = Math.max(0, this.sharp - dt * .09); if (ctl.zone === 'head') this.sharp = Math.min(1, this.sharp + dt * 2.4);
+    // a slower step leaves the eyes more time, and attention gives them reach
+    const seeFar = lerp(1.7, .42, dark) + .75 * dark * smooth(1.0, .6, this.v) + 1.9 * this.sharp; this.seeFar = seeFar * (.35 + .65 * b.wits);
+    for (const s of P.stones) { const d = s.x - this.x; if (d < -1 || d > 2.6) continue; let lit = d > -.2 && d < this.seeFar;
+      if (ctl.light) { const q = Math.hypot(s.x - ctl.light[0], (P.at(s.x) + .1 - ctl.light[1]) * .8); if (q < .66) lit = true; s.glow = Math.max(0, 1 - q / .9); } else s.glow = 0;
+      if (lit) { if (s.seen < 1 && s.seen + dt * 5 >= 1) this.events.push({ type: 'seen', s }); s.seen = Math.min(1, s.seen + dt * 5); } }
+    // --- legs ---
+    const cy = this.cad / 120 * dt; if (walking) this.ph = (this.ph + cy) % 1;
+    for (const l of this.legs) {
+      const p0 = l.p; let p = walking ? (this.ph + l.i * .5) % 1 : l.p; l.p = p;
+      if (walking) {
+        if (p < p0 - .5) { l.stance = true; l.plant = l.ax0 = l.goal ?? l.plant; l.landed = this.t; this.steps++; this.events.push({ type: 'strike', leg: l, x: l.plant, k: v }); this.hist.steps.push(l.plant); l.trip = null; }
+        if (l.stance && (p >= STANCE || p > .3 && this.x - l.plant > .6)) { l.stance = false; l.off = p; l.set = null; l.fx = l.ax; l.fy = l.ay; l.fp = l.pitch; l.clear = .05; l.done = {}; }
+        if (!l.stance) { const left = (1 - p) * T; let tx = this.x + v * left + Math.min(.54 * this.L, .41); const lo = l.fx + .05;
+          for (const s of P.stones) { if (s.x < l.fx || s.x > tx + .5) continue; const a = s.x - s.w / 2 - .2, c = s.x + s.w / 2 + .09;
+            if (s.seen > .6) { if (tx > a && tx < c) tx = tx - a < (c - tx) * 1.6 ? a : c; if (s.x < tx) l.clear = Math.max(l.clear, s.h + .075); }
+            else if (l.tx > s.x - s.w / 2 - .02 && l.tx < s.x + s.w / 2 && l.ty < P.at(s.x) + s.h && !s.hit) { s.hit = 1; s.seen = 1; l.trip = this.t; l.clear = s.h + .13; this.stumble(l, s); } }
+          const S = P.tread(tx); if (S) { if (tx > S[1] - .20) tx = tx > S[1] - .09 ? S[1] + .07 : S[1] - .20; else if (tx < S[0] + .07) tx = S[0] + .07; if (S[0] > l.fx) l.clear = Math.max(l.clear, .085); }
+          l.goal = Math.max(lo, Math.min(tx, this.x + v * left + .5)); }
+      }
+      if (!walking) { if (!l.stance) { l.stance = true; l.plant = l.ax; }  const home = this.x + (l.i ? -.075 : .055) + (this.bend > .3 ? (l.i ? -.1 : .12) : 0); if (!l.set && !this.legs[1 - l.i].set && Math.abs(l.plant - home) > .07) l.set = { t: 0, from: l.plant, to: home };
+        if (l.set) { l.set.t += dt / .42; if (l.set.t >= 1) { l.plant = l.set.to; l.set = null; this.events.push({ type: 'strike', leg: l, x: l.plant, k: .3 }); } } l.stance = true; } else if (l.set) { l.plant = lerp(l.set.from, l.set.to, smooth(0, 1, l.set.t)); l.set = null; }
+      const up = Math.max(0, g) * 3, dn = Math.max(0, -g) * 3, gain = (.45 + .5 * v) * (1 + .7 * this.push);
+      for (const m in MUSCLES) { const a = walking ? clamp(MUSCLES[m](p, up, dn) * gain, 0, 1.6) : (m === 'calf' || m === 'glute' ? .1 : .04); const o = l.act[m] || 0; l.act[m] = o + (a - o) * Math.min(1, dt * 16);
+        if (a > .22 && !l.was[m]) { l.was[m] = 1; this.events.push({ type: 'motor', leg: l, m, k: a }); } else if (a < .1) l.was[m] = 0; }
+      if (l.trip && this.t - l.trip < .5) { l.act.shin = 1.3; l.act.hipflex = 1.3; }
+    }
+    if (P.trees.some(t => t.fruit.some(f => f.on && f.want && t.x + f.dx - this.x < .9))) this.slow = Math.min(this.slow, .55);   // he eases off to pick what you chose
+    // --- arms and food ---
+    this.tipV += (-this.tip * 34 - this.tipV * 7) * dt; this.tip += this.tipV * dt;
+    if (!this.hand) for (const t of P.trees) for (const f of t.fruit) { if (!f.on) continue; const fx = t.x + f.dx, fy = P.at(t.x) + f.y, d = fx - this.x;
+      if (d < -.9) f.want = false; const touched = (f.want || ctl.light && ctl.press && Math.hypot(ctl.light[0] - fx, ctl.light[1] - fy) < .34) && d > -.9 && d < (f.want ? 1.5 : 2.2);
+      if (touched && !this.hand) { f.on = false; this.hand = { t: 0, fx, fy, f, own: !touched }; this.events.push({ type: 'pluck', x: fx, y: fy }); } }
+    if (this.hand) { const h = this.hand; h.t += dt; if (h.t > 1.25 && !h.ate) { h.ate = true; b.eat(26); this.bites++; this.events.push({ type: 'bite' }); } if (h.t > 1.75) this.hand = null; }
+    // --- body ---
+    this.bend += ((this.resting ? 1 : 0) - this.bend) * Math.min(1, dt * 2.2);
+    const o = { work: walking ? walkO2(v, g) * (1 + .06 * this.push) : 0, pump: smooth(.1, .8, v), breath: ctl.zone === 'chest', belly: ctl.zone === 'belly' ? 1 : 0, legs: this.push, pio2: this.pio2 = this.air(this.x), cadence: this.cad, chill: smooth(1500, 1900, P.altitude(this.x)) * .4 };
+    b.step(dt, o); const R = this.range || (this.range = {}); if (this.t > 6) for (const k of ['HR', 'sat', 'VE', 'La']) { const r = R[k] || (R[k] = [b[k], b[k]]); r[0] = Math.min(r[0], b[k]); r[1] = Math.max(r[1], b[k]); }
+    if (b.beat) { this.events.push({ type: 'beat' }); const H = this.hist.beats, z = H.length ? H[H.length - 1] : null; H.push([this.x, b.SV / 100, b.satV, z && this.x - z[0] < .04 ? z[3] + 1 : 0]); }
+    const B = this.hist.breath, last = B.length ? B[B.length - 1] : null; if (!last || this.t - last[2] > .1 && this.x - last[0] > .02) { B.push([this.x, b.V, this.t]); this.hist.band.push([this.x, 0, b.La, 0, b.Q.gut, b.sat]); }
+    this.flush = b.Q.skin; this.feel(dt, ctl, dark);
+    this.pose(dt, walking, T, g);
+  }
+  // where the next few feet will land, once the eyes have found the stones between
+  footholds() { const out = [], sw = this.legs.find(l => !l.stance), L = Math.max(.34, this.L); let x = sw && sw.goal ? sw.goal : Math.max(...this.legs.map(l => l.plant)) + L; for (let i = 0; i < 3; i++) { if (i) x += L; for (const s of this.path.stones) { const a = s.x - s.w / 2 - .13, c = s.x + s.w / 2 + .09; if (x > a && x < c) x = x - a < (c - x) * 1.6 && i ? a : c; } const S = this.path.tread(x); if (S) x = x > S[1] - .20 ? (x > S[1] - .09 ? S[1] + .07 : S[1] - .20) : Math.max(x, S[0] + .07); out.push(x); } return out; }
+  rockyAhead() { return this.path.rocky(this.x, 3.2); }
+  // A quiet stretch on the level top, while someone up on the wall is in view: nothing asks him for anything there
+  get still() { const d = this.path.end - this.x; return smooth(50, 47.5, d) * smooth(15.5, 17.5, d); }
+  // What each part is short of right now, from the body itself, 0 to 1. One call at a time: the strongest, and it must last a moment
+  feel(dt, ctl, dark) {
+    const b = this.body, S = this.path.stones.find(s => s.x - this.x > .9 && s.x - this.x < 2.7 && s.seen < .5), n = this.needs || (this.needs = { chest: 0, legs: 0, head: 0 });
+    const now = { chest: smooth(.10, .40, b.dyspnea), legs: smooth(.10, .30, b.short / Math.max(.3, b.vo2Leg + b.short)) * smooth(.4, 1, b.vo2Leg + b.short), head: this.rockyAhead() && dark > .2 && this.v > .7 && this.sharp < .5 ? .8 : S && dark > .35 && !(ctl.light && ctl.press) && (this.eyeRest = (this.eyeRest || 0) - dt) < 0 ? .75 : 0 };   // the eyes ask at most every 20 seconds or so
+    for (const k in n) n[k] += (now[k] - n[k]) * Math.min(1, dt * (now[k] > n[k] ? 2.2 : 1.6)); if (this.still > .02) { this.call = null; this.quiet = 3; return; }
+    const c = this.call; if (c) { c.t += dt; if (ctl.zone === c.z) c.met = true; if (n[c.z] < .22 && c.t > 1.2 || c.met && c.t > .4 || c.t > 9) { this.call = null; this.quiet = c.met ? 2.5 : 4; if (c.z === 'head') this.eyeRest = 20; } }
+    else if ((this.quiet = (this.quiet || 0) - dt) < 0 && !this.done && !ctl.zone) { let z = null, m = .5; for (const k in n) { const v = n[k]; if (v > m) { m = v; z = k; } } if (z) { this.call = { z, t: 0 }; this.calls = (this.calls || 0) + 1; } }
+  }
+  stumble(l, s) { this.stumbles++; this.slow = .45; this.tipV += 2.6; this.body.fright = Math.min(1, this.body.fright + .7); this.events.push({ type: 'stumble', leg: l, x: s.x, y: this.path.at(s.x) }); }
+  pose(dt = 1 / 60, walking = false, T = 1, g = 0) {
+    const P = this.path; let cap = 1e9;
+    for (const l of this.legs) { const p = l.p, sl = P.slope(l.stance ? l.plant : l.ax || l.plant);
+      if (l.stance || !walking) { const sq = l.set ? smooth(0, 1, l.set.t) : 0, px = l.set ? lerp(l.set.from, l.set.to, sq) : l.plant, gy = P.at(px) + (l.set ? .06 * Math.sin(Math.PI * l.set.t) : 0), sl2 = P.slope(px); let pitch = Math.atan(sl2), ax = px, ay = gy + ANK;
+        if (walking && p < .09) { const q = (1 - p / .09), a = .34 * q * smooth(.3, 1, this.v); pitch += a; }                                         // heel first, toes come down
+        const rise = walking ? smooth(.36, STANCE, p) : 0; if (rise > 0) { const a = -1.0 * rise * smooth(.2, 1.1, this.v), bx = px + .125, by = P.at(bx) + .015; const vx = -.125, vy = ANK - .015, c = Math.cos(a), s = Math.sin(a); ax = bx + vx * c - vy * s; ay = by + vx * s + vy * c; pitch += a; }
+        if (!walking && l.pitch < -.02) { pitch = lerp(l.pitch, pitch, Math.min(1, dt * 6)); }
+        l.ax = ax; l.ay = ay; l.pitch = pitch;
+      } else { const p0 = l.off || STANCE, u = clamp((p - p0) / (1 - p0), 0, 1), e = u * u * (3 - 2 * u), tx = l.goal ?? l.plant, ty = P.at(tx) + ANK + .01; l.ax = lerp(l.fx, tx, e); const base = lerp(l.fy, ty, e), ground = P.at(l.ax) + ANK;
+        l.ay = Math.max(base + Math.sin(Math.PI * Math.pow(u, .8)) * (l.clear * .85 + .015), ground); const aim = Math.atan(P.slope(tx)) + .34 * smooth(.3, 1, this.v); l.pitch = lerp(l.fp, aim, smooth(0, .75, u)); }
+    }
+    const swing = Math.cos(this.ph * Math.PI * 2), reach = .85;
+    this.legs.forEach(l => { l.hipx = this.x + (l.i ? -1 : 1) * .055 * swing * smooth(0, 1, this.v); if (l.stance || !walking) { const dx = l.ax - l.hipx; cap = Math.min(cap, l.ay + Math.sqrt(Math.max(.2, reach * reach - dx * dx))); } });
+    const low = P.line(this.x) + HIP; let goal = Math.max(low - .13, Math.min(low + .02, cap)) - .16 * this.bend; if (this.py === 0 || dt === 0) this.py = goal;
+    this.py += (goal - this.py) * Math.min(1, dt * 14); 
+    for (const l of this.legs) { const [kx, ky, ex, ey] = knee2(l.hipx, this.py, l.ax, l.ay, THIGH, SHANK, 1); l.kx = kx; l.ky = ky; l.ex = ex; l.ey = ey; const c = Math.cos(l.pitch), s = Math.sin(l.pitch); l.tx = ex + .17 * c + .05 * s; l.ty = ey + .17 * s - .05 * c; l.hx = ex - .055 * c + .05 * s; l.hy = ey - .055 * s - .05 * c; }
+    const want = .035 + .75 * Math.max(0, g) - .25 * Math.max(0, -g) + .06 * (this.v - 1) + .1 * clamp(this.body.exert, 0, 1) + .72 * this.bend; this.lean += (want - this.lean) * Math.min(1, dt * 3);
+    const a = this.a = this.lean + this.tip * .35; this.ca = Math.cos(a); this.sa = Math.sin(a);
+    // arms swing against the legs
+    const amp = .42 * smooth(.1, 1.3, this.v); this.arms = [0, 1].map(i => { const sh = this.T(0, SHOULDER - .015), q = (i ? 1 : -1) * swing * amp, up = q * .9 - .05 + a * .4 + Math.max(0, this.tip) * 1.6; let el = [sh[0] + Math.sin(up) * .28, sh[1] - Math.cos(up) * .28], fl = up + .28 + .5 * Math.max(0, q) + .15; let ha = [el[0] + Math.sin(fl) * .27, el[1] - Math.cos(fl) * .27];
+      if (this.bend > .02) { const l = this.legs[i]; ha = [lerp(ha[0], l.kx + .04, this.bend), lerp(ha[1], l.ky + .1, this.bend)]; const k = knee2(sh[0], sh[1], ha[0], ha[1], .28, .27, -1); el = [k[0], k[1]]; ha = [k[2], k[3]]; }
+      if (i === 0 && this.hand) { const h = this.hand, m = this.mouth || sh, reachP = h.t < .55, q1 = smooth(0, .55, h.t), q2 = smooth(.55, 1.2, h.t), q3 = smooth(1.3, 1.75, h.t); let gx = lerp(ha[0], h.fx, q1), gy = lerp(ha[1], h.fy, q1); if (!reachP) { gx = lerp(h.gx ?? gx, m[0] + .035, q2); gy = lerp(h.gy ?? gy, m[1] - .055, q2); if (q3 > 0) { gx = lerp(gx, ha[0], q3); gy = lerp(gy, ha[1], q3); } } const k = knee2(sh[0], sh[1], gx, gy, .28, .27, -1); if (reachP) { h.gx = k[2]; h.gy = k[3]; } el = [k[0], k[1]]; ha = [k[2], k[3]]; h.x = reachP ? lerp(h.fx, k[2], smooth(.2, .55, h.t)) : k[2] + .02; h.y = reachP ? lerp(h.fy, k[3], smooth(.2, .55, h.t)) : k[3] + .04; }
+      return { sh, el, ha }; });
+    const gz = this.gaze; this.neck = this.T(.0, .55); const ha = a * .45 - gz * .5 + .3 * this.bend; this.hc = Math.cos(ha); this.hs = Math.sin(ha); this.headA = ha; this.mouth = this.H(.095, .1);
+  }
+  Tc(x, y) { return this.T(x, y); } Hc(x, y) { return this.H(x, y); }
+  T(x, y) { return [this.x + x * this.ca + y * this.sa, this.py - x * this.sa + y * this.ca]; }       // trunk space to world (hip at 0,0; y up the spine)
+  H(x, y) { return [this.neck[0] + x * this.hc + y * this.hs, this.neck[1] - x * this.hs + y * this.hc]; }   // head space to world (neck at 0,0)
+}
+
+// ---------- Drawing engine: one shader for the sky, one for the earth and its cliff, one for the glass body, one for everything that glows ----------
+class Ink {
+  constructor(canvas) {
+    const gl = this.gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' }); if (!gl) throw new Error('no webgl2');
+    this.canvas = canvas; this.max = 5200; this.buf = new Float32Array(this.max * 16); this.n = 0; this.setup();
+    canvas.addEventListener('webglcontextlost', e => e.preventDefault()); canvas.addEventListener('webglcontextrestored', () => this.setup());
+  }
+  prog(v, f, blocks) { const gl = this.gl, p = gl.createProgram(); for (const [t, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const h = gl.createShader(t); gl.shaderSource(h, '#version 300 es\nprecision highp float;\n' + s); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(h)); gl.attachShader(p, h); }
+    gl.linkProgram(p); const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) || 0; for (let i = 0; i < n; i++) { const a = gl.getActiveUniform(p, i); u[a.name.replace('[0]', '')] = gl.getUniformLocation(p, a.name); } return { p, u }; }
+  setup() {
+    const gl = this.gl, noise = `
+      float h1(float n){return fract(sin(n*127.1+3.7)*43758.5453);} float h2(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
+      float n1(float x){float i=floor(x),f=x-i;f=f*f*(3.-2.*f);return mix(h1(i),h1(i+1.),f);}
+      float n2(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}`;
+    const quad = `in vec2 q; uniform vec2 R; out vec2 P; void main(){P=vec2(q.x*R.x,(1.-q.y)*R.y); gl_Position=vec4(q*2.-1.,0,1);}`;
+    this.sky = this.prog(quad, `in vec2 P; out vec4 o; uniform vec2 R; uniform vec3 top,mid,hor,land; uniform float X,T,dark,hy,gy,rise,Z,high,mass,glow; uniform vec2 moon,sun,lamp,spur; uniform float lampOn; ${noise}
+      float far1(float x){return .040+.020*n1(x*1.1+3.)+.008*n1(x*4.3)+.003*n1(x*13.);} float far2(float x){return .017+.020*n1(x*1.7+9.)+.006*n1(x*6.1)+.002*n1(x*21.);}
+      void main(){ float y=(hy-P.y)/R.y; // height above the horizon, in screens
+        vec3 c=mix(hor,mid,smoothstep(0.,.20,y)); c=mix(c,top,smoothstep(.12,.44,y));
+        // dust in the low air, thin and level
+        float cl=n2(vec2(P.x/R.y*1.2+X*.002+T*.003,y*15.)); c+=(hor-c)*smoothstep(.45,.95,cl)*.16*smoothstep(.34,.04,y)*smoothstep(-.02,.05,y);
+        // stars
+        vec2 g=P/11.; vec2 id=floor(g); float r=h2(id+7.); vec2 off=vec2(h2(id+1.3),h2(id+9.1))*.7+.15; float st=smoothstep(.09+.06*r,0.,length(g-id-off))*step(.84,r)*(.55+.45*sin(T*(1.+r*2.)+r*60.)); c+=vec3(.86,.90,1.)*st*smoothstep(.40,1.,dark)*smoothstep(.02,.3,y)*.9;
+        // the last of the moon
+        vec2 m=P-moon; float md=length(m); float disc=smoothstep(13.,11.8,md)*smoothstep(11.2,12.6,length(m-vec2(-5.,-3.))); c+=vec3(.55,.62,.80)*(exp(-md/60.)*.16+exp(-md/18.)*.12)*dark; c=mix(c,vec3(.95,.94,.88),disc*smoothstep(.25,.7,dark));
+        // where the sun will be: first a pale breath on the ridge, then the small white disc
+        vec2 sv=(P-sun)/R.y; float sd=length(sv*vec2(1.,1.35)); c+=vec3(1.,.82,.56)*exp(-sd*7.)*glow*.22; c+=vec3(1.,.74,.40)*exp(-sd*13.)*rise*.30; c=min(c,vec3(1.)); c=mix(c,vec3(1.,.99,.93),min(1.,(smoothstep(.075,.018,length(sv))*.75+smoothstep(.0215,.0185,length(sv)))*rise));
+        // two long hazy ridges on the far side of the water
+        float q=P.x/R.y+X*.0016; vec3 haze=mix(hor,mid,.55); float warm=exp(-abs(sv.x)*4.)*rise;
+        float d1=far1(q)*1.25-y, d2=far2(q*1.3+5.)-y; vec3 rid=mix(land*1.5,haze,.52+.10*n2(vec2(q*7.,y*60.)))+vec3(.24,.13,.03)*warm; c=mix(c,rid,smoothstep(-.001,.001,d1)*.92); rid=mix(land*1.35,haze,.30)+vec3(.18,.09,.02)*warm; c=mix(c,rid,smoothstep(-.001,.001,d2)*.94);
+        if(y<0.){ // the valley floor, seen from above: water, a long curved spit, then worn flats
+          float k=mix(.16,1.,high), v=-y/k, n=n1(q*8.)*.6+n1(q*23.)*.4; float near=.052+.030*sin(q*2.6+1.55)+.010*n; float bank=smoothstep(near,near-.0025,v);
+          float arc=.020+.030*pow(abs(fract(q*.8+.12)*2.-1.),1.6), th=.0030+.0075*n*smoothstep(.05,.5,abs(fract(q*.8+.12)*2.-1.)); float land_=smoothstep(th,th-.0016,abs(v-arc-.003*n))*smoothstep(.93,.80,abs(fract(q*.8+.12)*2.-1.)); float wet=bank*(1.-land_)*smoothstep(.002,.005,v);
+          float dist=1./(v+.045); vec2 w=vec2(q*dist*.42,dist*.62); float wr=n2(w*vec2(1.3,.8)); float g1=n2(w*vec2(1.6,1.1)+wr*2.2), g2=n2(w*vec2(4.,2.4)+g1*2.6), g3=n2(w*vec2(11.,6.)+g2*2.); float vein=smoothstep(.13,.0,abs(g1-.5))*.55+smoothstep(.15,.0,abs(g2-.5))*.45+(g3-.5)*.35;
+          vec3 flat_=mix(land*1.15,mid*.36+hor*.05+land*.45,clamp(vein,0.,1.)*.85*smoothstep(.02,.16,v)*(1.-.5*smoothstep(.3,.6,v))); flat_=mix(flat_,haze*.66,exp(-v*11.)*.60); flat_*=mix(1.,.60,smoothstep(.14,.46,v)); flat_+=vec3(.20,.11,.04)*rise*(.2+.8*g2)*smoothstep(.45,.05,v)*.42;
+          float road=.108+.022*sin(q*1.9+4.2)+.006*sin(q*5.); flat_+=(hor*.5+.04)*smoothstep(.0016,.0,abs(v-road))*smoothstep(.0,.25,high)*.55;
+          float rip=n2(vec2(P.x*.055,v*520.+T*.5))*.6+n2(vec2(P.x*.16+T*.2,v*900.))*.4; vec3 water=mix(hor,mid,.42+2.2*v)*.90; water+=vec3(1.,.80,.46)*rise*smoothstep(.36,.75,rip)*exp(-abs(P.x-sun.x)/(R.y*(.014+v*.30)))*.80; water*=.93+.12*rip;
+          c=mix(c,mix(flat_,water,wet),smoothstep(0.,-.0015,y));
+          for(int i=0;i<5;i++){ float f=float(i); vec2 l=vec2((h1(f*3.1)*1.5+.05-X*.0016)*R.y,hy+(.050+.060*h1(f+9.))*k*R.y); float ld=length((P-l)*vec2(1.,1.3)); c+=vec3(1.,.55,.22)*(exp(-ld*1.1)+exp(-ld*.22)*.10)*smoothstep(.12,.5,dark)*smoothstep(.05,.3,high); } }
+        // the mountain he is climbing: a layered cliff standing on its own rubble. It sinks away as he comes up level with it
+        if(mass>.004){ float u=P.x/R.x, wx=(P.x+X*Z*.15)/R.y, gh=(gy-P.y)/R.y; float big=n1(wx*1.5+2.), bl=n1(wx*5.5+1.), sm=n1(wx*19.), ti=n1(wx*61.); float crest=mass*(.15+.40*smoothstep(-.15,1.25,u)+.15*(big-.5)+.045*smoothstep(.35,.65,bl)+.012*sm+.004*ti); float foot=crest*(.48+.20*n1(wx*2.7+7.)); float d=crest-gh;
+          if(d>-.004){ float cov=smoothstep(-.0012,.0012,d); float edge=.012+.03*n2(vec2(wx*14.,gh*10.)); float cliff=smoothstep(foot-edge,foot+edge,gh); float warp=n2(vec2(wx*2.6,gh*5.))*2.4+n2(vec2(wx*11.,gh*16.))*.7; float lay=gh*30.+warp; float bi=floor(lay), bt=fract(lay); float band=smoothstep(.0,.10,bt)*smoothstep(.46+.3*h1(bi),.22,bt)*(.35+.65*h1(bi+4.))*smoothstep(.25,.6,n2(vec2(wx*3.+bi*3.7,bi)));
+            float butt=n1(wx*21.+n2(vec2(wx*5.,gh*9.))*1.6), crack=smoothstep(.62,.95,butt)*smoothstep(.2,.7,n2(vec2(wx*7.,gh*8.+3.))); vec3 base=mix(land*1.18,mix(hor,mid,.5),.12+.10*(1.-dark)); vec3 rock=base*(.80+.42*n2(vec2(wx*17.,gh*40.)))*(1.+.22*(butt-.5)); rock+=(mid*.070+hor*.05)*band; rock*=1.-.40*crack; rock*=1.-.35*smoothstep(.0,-.05,gh-foot-.05)*0.;
+            float run_=n2(vec2(wx*20.+gh*26.,gh*3.)); vec2 sg=vec2(wx*70.+gh*20.,gh*96.); vec2 si=floor(sg); float sr=h2(si); vec2 so=vec2(h2(si+3.),h2(si+7.))*.5+.25; float spk=smoothstep(.34*sr+.06,.04,length(fract(sg)-so))*step(.45,sr); vec3 scree=base*(.62+.34*run_+.16*n2(vec2(wx*48.,gh*60.)))+(mid*.085+hor*.03)*spk*(.4+.6*run_); vec3 k=mix(scree,rock,cliff); k+=mix(vec3(.30,.36,.52)*dark*.5,hor*.45,1.-dark)*smoothstep(.005,.0,d)*.5; k=mix(k,mix(hor,mid,.55),.04+.12*(1.-dark)); c=mix(c,k,cov); } }
+        // a rough stone wall close by, near the top: level where the figure stands, then falling away in broken blocks
+        { vec2 p=vec2(P.x-spur.x,spur.y-P.y)/(R.y*.145); if(p.x>-2.2&&p.x<-.36&&p.y>.4&&p.y<1.7){ float k=clamp((-.14-p.x)/.98,0.,1.), m=clamp((p.x+2.16)/1.04,0.,1.); float topy=p.x>-1.12?.64+.88*pow(k,1.9):1.00+.52*pow(m,2.1); float w1=clamp((-.14-p.x)/2.02,0.,1.); float lowy=mix(.636,.97,w1)+.075*sin(3.1416*pow(w1,.9)); float a=smoothstep(-.010,.010,topy-p.y)*smoothstep(-.010,.010,p.y-lowy); float seam=n2(vec2((p.x+1.12)/max(.25,topy-lowy+.3)*7.,3.)); vec3 k3=mix(land*.42,mid*.28+land*.3,.10+.30*seam+.25*smoothstep(.45,0.,p.y-lowy))+vec3(1.,.72,.42)*rise*.16*smoothstep(.5,.0,p.y-lowy)*smoothstep(-1.8,-.2,p.x); c=mix(c,k3,a*.97); } }
+        { float sx=(P.x-spur.x)/R.y; if(sx>-.76&&sx<.36){ float rt=max(0.,sx-.105), lf=max(0.,-sx-.42); float e=.003+smoothstep(.018,.05,abs(sx))*(.010*n1(sx*41.+2.)+.007*n1(sx*97.)-.004); e+=rt*.80+rt*rt*5.+(.034*n1(sx*24.+3.)+.016*n1(sx*71.))*smoothstep(0.,.05,rt); e+=lf*1.6+lf*lf*7.+.03*n1(lf*30.)*smoothstep(0.,.05,lf); float d=(P.y-spur.y)/R.y-e;
+          if(d>-.003){ vec2 bg=vec2(sx*15.,d*19.+n1(sx*9.)*.9); vec2 bi=floor(bg), bf=fract(bg); float a1=9.,a2=9.,id=0.; for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){ vec2 g=vec2(i,j), o2=vec2(h2(bi+g+21.7),h2(bi+g+26.1))*.8+.1; vec2 qv=(g+o2-bf)*vec2(.8,1.); float l=dot(qv,qv); if(l<a1){a2=a1;a1=l;id=h2(bi+g+3.3);}else if(l<a2)a2=l; } float joint=smoothstep(.0,.10,sqrt(a2)-sqrt(a1)); vec3 k=mix(land*.40,mid*.26+land*.34,.10+(.10+.22*id)*joint); k=mix(k,land*.40,smoothstep(.10,.40,d)*.6); k+=vec3(1.,.78,.48)*glow*.22*smoothstep(.005,.0,d); c=mix(c,k,smoothstep(-.0012,.0012,d)); } } }
+        // the lamp warms the air round it
+        float ld=length(P-lamp); c+=vec3(1.,.8,.5)*(exp(-ld/60.)*.10)*lampOn;
+        c+=(h2(P*1.7+fract(T)*61.)-.5)/160.; o=vec4(c,1.);} `);
+    this.earth = this.prog(`in vec2 e; uniform vec2 R; out vec2 P; void main(){P=e; gl_Position=vec4(e.x/R.x*2.-1.,1.-e.y/R.y*2.,0,1);} `, `in vec2 P; out vec4 o; uniform vec2 R; uniform sampler2D edge; uniform vec3 land,hor,mid; uniform vec2 lamp,cam; uniform float lampOn,dark,rise,T,Z,shore,turn,floor_; uniform vec2 ctr; ${noise}
+      void main(){ float ex=P.x*.5-.5, ei=floor(ex); int em=textureSize(edge,0).x-1; float y0=mix(texelFetch(edge,ivec2(clamp(int(ei),0,em),0),0).r,texelFetch(edge,ivec2(clamp(int(ei)+1,0,em),0),0).r,ex-ei); float d=P.y-y0; float X=P.x/Z+cam.x; vec2 w=vec2(X, d/Z); float cover=smoothstep(-.8,.8,d); if(cover<=0.)discard; float lit=1.-dark;
+        // rock in beds, broken into blocks near the top, fading to the dark where the readings are kept
+        vec3 deep=land*.40+vec3(.006,.007,.010); vec3 face=land*1.25+hor*(.05+.10*lit)+vec3(.13,.075,.03)*rise; float bed=n2(vec2(w.x*.5,w.y*6.+n1(w.x*.8)*1.1)); vec3 c=mix(face,deep,smoothstep(.0,.40,w.y)); c*=.84+.30*bed*smoothstep(1.4,.0,w.y);
+        if(w.y<.62){ vec2 bg=vec2(w.x*5.2,w.y*9.+n1(w.x*1.3)*.8); vec2 bi=floor(bg), bf=fract(bg); float a1=9.,a2=9.,id=0.; for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){ vec2 g=vec2(i,j), o2=vec2(h2(bi+g+1.7),h2(bi+g+6.1))*.82+.09; vec2 q=(g+o2-bf)*vec2(1.,.92); float l=dot(q,q); if(l<a1){a2=a1;a1=l;id=h2(bi+g+3.3);}else if(l<a2)a2=l; } float joint=smoothstep(.0,.05+.10*id,sqrt(a2)-sqrt(a1)); float f=smoothstep(.62,.0,w.y); c*=mix(1.,(.70+.30*joint)*(.80+.42*id),f); c+=(hor*.05+.008)*joint*(1.-sqrt(a1))*(id-.2)*f; }
+        vec2 pg=w*vec2(15.,19.); vec2 pi=floor(pg); float pr=h2(pi+3.); vec2 po=vec2(h2(pi+5.),h2(pi+8.))*.6+.2; float peb=smoothstep(.12+.16*pr,.03,length((pg-pi-po)*vec2(.8,1.25)))*step(.55,pr); c+=(hor*.10+.014)*peb*smoothstep(.9,.05,w.y);
+        c+=mix(vec3(.34,.38,.50)*dark*.34,hor*.62,lit)*exp(-max(d,0.)/2.4)*.8;
+        // the cliff face where the ground ends
+        float past=X-shore; if(past>-.14){ float f=smoothstep(-.14,.0,past); c+=vec3(.34,.19,.07)*rise*f*(.45+.55*bed)*smoothstep(3.2,.2,w.y+max(0.,past)); }
+        // seen from behind him, the same ground runs away from us to the edge: worn slabs in the low light, and his long shadow coming back over them
+        if(turn>.01){ float dy=max(4.,P.y-ctr.y), sc=1.12/dy, lat=(P.x-ctr.x)*sc, dep=5.*1.12*Z/dy; vec2 g0=vec2(lat*1.7+.35*n2(vec2(lat*2.,dep*1.5)),dep*1.55+.4*n2(vec2(lat*1.3+5.,dep))); vec2 bi=floor(g0), bf=fract(g0); float a1=9.,a2=9.,id=0.; vec2 at_=vec2(0.); for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){ vec2 g=vec2(i,j), o2=vec2(h2(bi+g+31.7),h2(bi+g+46.1))*.8+.1; vec2 q=g+o2-bf; float l=dot(q,q); if(l<a1){a2=a1;a1=l;id=h2(bi+g+13.3);at_=q;}else if(l<a2)a2=l; }
+          float gap=smoothstep(.0,.07,sqrt(a2)-sqrt(a1)); float grain=n2(vec2(lat*26.,dep*30.))*.6+n2(vec2(lat*70.,dep*90.))*.4; float far=smoothstep(1.6,5.6,dep); vec3 g3=mix(land*.62,land*1.15+hor*.20+vec3(.20,.11,.04)*rise,far); g3*=(.74+.34*id)*(.80+.34*grain)*mix(.55,1.,gap); g3+=(hor*.15+vec3(.07,.035,.0))*rise*smoothstep(.10,.0,abs(sqrt(a2)-sqrt(a1)-.10))*smoothstep(.0,-.35,at_.y)*(.25+.75*far);
+          float s=5.-dep, cl=-s*.045, w1=.055+.012*s, soft=.02+.03*s; float legs=max(smoothstep(w1+soft,w1-soft,abs(lat-cl-.095)),smoothstep(w1+soft,w1-soft,abs(lat-cl+.095)))*smoothstep(2.9,2.4,s); float body=smoothstep(.19+soft,.19-soft,abs(lat-cl))*smoothstep(2.2,2.7,s); float sh=max(legs,body)*smoothstep(-.12,.05,s); g3*=1.-.62*sh*rise;
+          g3=mix(g3,land*.34+vec3(.006,.006,.008),smoothstep(.10,.30,(P.y-ctr.y)/floor_-.12)*.90); g3+=mix(vec3(0.),hor*.9+vec3(.2,.1,.0),lit)*exp(-max(d,0.)/2.2)*.8; c=mix(c,g3,turn); }
+        float ld=length(P-lamp); c+=vec3(1.,.74,.42)*exp(-ld/62.)*lampOn*(.34*exp(-max(d,0.)/26.)+.03);
+        c+=(h2(P*1.3)-.5)/170.; o=vec4(c*cover,cover);} `);
+    this.glass = this.prog(`in vec2 q; uniform vec4 box; uniform vec2 R; uniform vec4 map; out vec2 W; void main(){ W=mix(box.xy,box.zw,q); vec2 s=vec2(map.x+(W.x)*map.z, map.y-(W.y)*map.z); gl_Position=vec4(s.x/R.x*2.-1.,1.-s.y/R.y*2.,0,1);} `, `in vec2 W; out vec4 o; uniform vec4 cap[22]; uniform vec3 rad[22]; uniform int N; uniform vec2 lamp; uniform float lampOn,dim,flush,px,rise,wits,thin; uniform vec3 fade; uniform vec3 moonC,skyC,sunC; uniform vec4 glow[8]; uniform vec3 glowC[8];
+      float sm(float a,float b,float k){float h=max(k-abs(a-b),0.)/k;return min(a,b)-h*h*k*.25;}
+      float D(vec2 p){float d=9.; for(int i=0;i<N;i++){vec4 c=cap[i];vec2 a=p-c.xy,b=c.zw-c.xy;float h=clamp(dot(a,b)/max(dot(b,b),1e-6),0.,1.);d=sm(d,length(a-b*h)-mix(rad[i].x,rad[i].y,h),rad[i].z);}return d;}
+      void main(){ float d=D(W); if(d>.05)discard; vec2 e=vec2(.004,0.); vec2 g=vec2(D(W+e.xy)-D(W-e.xy),D(W+e.yx)-D(W-e.yx)); g=normalize(g+1e-6); float r=.062; float t=clamp(1.+d/r,0.,1.); float z=sqrt(max(0.,1.-t*t)); vec3 n=normalize(vec3(g*t,z+.02));
+        float in_=smoothstep(px,-px,d); float fres=pow(1.-z,2.6);
+        vec3 c=mix(vec3(.014,.020,.036),skyC*.22,.5)*(.6+.7*z);
+        vec3 L=vec3(lamp-W,.22); float ll=length(L); float lit=max(0.,dot(n,L/ll)); c+=vec3(1.,.80,.52)*lampOn*(lit*lit*.46/(1.+ll*ll*5.)+fres*max(0.,dot(g,normalize(lamp-W)))*.9/(1.+ll*2.2));
+        c+=moonC*(fres*(.38+.62*max(0.,dot(g,normalize(vec2(-.5,.86))))))*.8; c+=skyC*fres*.45; c+=sunC*rise*(fres*max(0.,dot(g,normalize(vec2(.9,.35))))*1.5+max(0.,n.x)*.1);
+        vec3 inner=vec3(0.); for(int i=0;i<8;i++){vec2 q=W-glow[i].xy; inner+=glowC[i]*exp(-dot(q,q)/(glow[i].z*glow[i].z))*glow[i].w;} c+=inner*(.35+.75*z);
+        c+=vec3(.75,.20,.12)*flush*fres*.5;                                       // blood come to the skin
+        float halo=exp(-max(d,0.)*70.)*(1.-in_); float a=in_*mix(.62,.90,fres)*mix(1.,.16+.55*fres,thin); float fd=mix(1.,smoothstep(0.,1.,length(W-fade.xy)/max(fade.z,.001)),step(.001,fade.z)); a*=fd; c*=mix(1.,fd,.0); vec3 hc=(moonC*.25+vec3(.75,.24,.14)*flush*.35+inner*.4)*halo*.5; o=vec4((c*a+hc*fd)*dim+0.*wits,a);} `);
+    this.dots = this.prog(`in vec2 q; in vec4 A; in vec2 W; in vec4 C; in vec4 K; uniform vec2 R; out vec2 L; out vec4 col; out vec4 k; flat out vec3 S; void main(){ vec2 a=A.xy,b=A.zw; float len=length(b-a); vec2 u=len>.001?(b-a)/len:vec2(1,0), v=vec2(-u.y,u.x); float w=max(W.x,W.y); float pad=(K.x<.5||K.x>2.5&&K.x<3.5)?w*3.2+1.5:w+1.5; vec2 c=q*2.-1.; vec2 p=(a+b)*.5+u*c.x*(len*.5+pad)+v*c.y*pad; L=vec2(c.x*(len*.5+pad)+len*.5,c.y*pad); S=vec3(len,W); col=C; k=K; gl_Position=vec4(p.x/R.x*2.-1.,1.-p.y/R.y*2.,0,1);} `, `in vec2 L; in vec4 col; in vec4 k; flat in vec3 S; out vec4 o; ${noise}
+      void main(){ float len=S.x; float t=len>.001?clamp(L.x/len,0.,1.):0.; float w=mix(S.y,S.z,t); float d=length(vec2(L.x-t*len,L.y)); float a=0.; vec3 c=col.rgb;
+        if(k.x<.5){ float x=d/max(w,.01); a=exp(-x*x*1.4)*.75+exp(-x*1.7)*.25*smoothstep(3.2,1.8,x); }
+        else if(k.x<1.5){ float s=sin(3.14159*clamp(L.x/len,0.,1.)); float hw=w*pow(s,.62); float x=L.y/max(hw,.01); if(abs(x)>1.||L.x<0.||L.x>len)discard; float body=sqrt(1.-x*x); float f=abs(fract(x*k.z+.5+.12*sin(t*9.))-.5)*2.; float fib=smoothstep(.25,.95,f); float glint=exp(-pow((t-fract(k.w))*6.,2.)); a=(body*.5+fib*body*.62)*(1.+glint*.8)*smoothstep(0.,.06,s); c=mix(c,vec3(1.,.93,.80),clamp(glint*.35*col.a+fib*col.a*.18,0.,.6)); }
+        else if(k.x<2.5){ a=smoothstep(.7,-.7,d-w); if(k.w>.5)a*=smoothstep(-.5,.5,L.x)*smoothstep(-.5,.5,len-L.x); }
+        else if(k.x<3.5){ float x=d/max(S.y,.01); a=smoothstep(1.,.35,x)*.9+exp(-x*1.55)*.42*smoothstep(3.2,1.2,x); c=mix(c,vec3(1.),smoothstep(.9,.0,x)*k.z); }
+        else if(k.x<4.5){ a=smoothstep(k.z+.6,k.z-.4,abs(d-S.y+k.z)); }
+        else { vec2 p=vec2(L.x-len*.5,L.y)/vec2(len*.5+S.y,S.y); float r=length(p); float edge=1.+.10*sin(atan(p.y,p.x)*3.+k.z*20.)+.05*sin(atan(p.y,p.x)*7.+k.z*50.); float z=sqrt(max(0.,1.-r*r/edge/edge)); a=smoothstep(edge,edge-.12,r); c=col.rgb*(.42+.9*max(0.,-p.y*.75+.2+z*.25))+.05*n2(L*.8+k.z*40.); }
+        a*=col.a; float m=max(c.r,max(c.g,c.b))*a; o=vec4(c*a,mix(min(m,1.)*.62,a,k.y));} `);
+    const vb = d => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); if (d) gl.bufferData(gl.ARRAY_BUFFER, d, gl.STATIC_DRAW); return b; };
+    this.q = vb(new Float32Array([0, 0, 1, 0, 0, 1, 1, 1])); const vao = f => { const v = gl.createVertexArray(); gl.bindVertexArray(v); f(); return v; };
+    const at = (p, n, s, st, off, div) => { const l = gl.getAttribLocation(p.p, n); if (l < 0) return; gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, s, gl.FLOAT, false, st, off); if (div) gl.vertexAttribDivisor(l, 1); };
+    this.vSky = vao(() => { gl.bindBuffer(gl.ARRAY_BUFFER, this.q); at(this.sky, 'q', 2, 0, 0); }); this.vGlass = vao(() => { gl.bindBuffer(gl.ARRAY_BUFFER, this.q); at(this.glass, 'q', 2, 0, 0); });
+    this.eb = vb(); this.vEarth = vao(() => { gl.bindBuffer(gl.ARRAY_BUFFER, this.eb); at(this.earth, 'e', 2, 0, 0); });
+    this.ib = vb(); gl.bufferData(gl.ARRAY_BUFFER, this.buf.byteLength, gl.DYNAMIC_DRAW); this.vDots = vao(() => { gl.bindBuffer(gl.ARRAY_BUFFER, this.q); at(this.dots, 'q', 2, 0, 0); gl.bindBuffer(gl.ARRAY_BUFFER, this.ib); at(this.dots, 'A', 4, 64, 0, 1); at(this.dots, 'W', 2, 64, 16, 1); at(this.dots, 'C', 4, 64, 24, 1); at(this.dots, 'K', 4, 64, 40, 1); }); gl.bindVertexArray(null);
+    this.topTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.topTex); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); this.n = 0;
+  }
+  size(w, h, dpr) { const c = this.canvas; this.W = w; this.H = h; this.dpr = dpr; const a = Math.round(w * dpr), b = Math.round(h * dpr); if (c.width !== a || c.height !== b) { c.width = a; c.height = b; } this.gl.viewport(0, 0, a, b); }
+  set(p, vals) { const gl = this.gl; gl.useProgram(p.p); gl.uniform2f(p.u.R, this.W, this.H); for (const k in vals) { const l = p.u[k], v = vals[k]; if (!l) continue; if (typeof v === 'number') gl.uniform1f(l, v); else if (v.length === 2) gl.uniform2f(l, v[0], v[1]); else if (v.length === 3) gl.uniform3f(l, v[0], v[1], v[2]); else gl.uniform4f(l, v[0], v[1], v[2], v[3]); } }
+  drawSky(v) { const gl = this.gl; this.set(this.sky, v); gl.bindVertexArray(this.vSky); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+  drawEarth(top, v) { const gl = this.gl, n = top.length; let m = 1e9; for (const y of top) m = Math.min(m, y); this.set(this.earth, v); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.topTex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R32F, n, 1, 0, gl.RED, gl.FLOAT, top); gl.uniform1i(this.earth.u.edge, 0);
+    gl.bindVertexArray(this.vEarth); gl.bindBuffer(gl.ARRAY_BUFFER, this.eb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, m - 2, this.W, m - 2, 0, this.H, this.W, this.H]), gl.DYNAMIC_DRAW); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+  drawGlass(caps, glows, v) { const gl = this.gl, n = caps.length, a = new Float32Array(88), r = new Float32Array(66), b = [1e9, 1e9, -1e9, -1e9]; caps.forEach((c, i) => { a.set(c.slice(0, 4), i * 4); r.set([c[4], c[5], c[6] || .02], i * 3); const m = Math.max(c[4], c[5]) + .06; b[0] = Math.min(b[0], c[0] - m, c[2] - m); b[1] = Math.min(b[1], c[1] - m, c[3] - m); b[2] = Math.max(b[2], c[0] + m, c[2] + m); b[3] = Math.max(b[3], c[1] + m, c[3] + m); });
+    this.set(this.glass, { ...v, box: b }); const u = this.glass.u; gl.uniform4fv(u.cap, a); gl.uniform3fv(u.rad, r); gl.uniform1i(u.N, n); const g = new Float32Array(32), gc = new Float32Array(24); glows.slice(0, 8).forEach((q, i) => { g.set([q[0], q[1], q[2], q[3]], i * 4); gc.set(q[4], i * 3); }); for (let i = 0; i < 8; i++) if (!g[i * 4 + 2]) g[i * 4 + 2] = 1; gl.uniform4fv(u.glow, g); gl.uniform3fv(u.glowC, gc); gl.bindVertexArray(this.vGlass); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+  // kind 0 soft line, 1 muscle, 2 crisp line, 3 light, 4 ring, 5 stone. opaque 0 adds light, 1 covers.
+  put(ax, ay, bx, by, w0, w1, c, a, kind, opaque = 0, p1 = 0, p2 = 0) { if (a <= .003 || this.n >= this.max) return; const m = 40; if (Math.max(ax, bx) < -m || Math.min(ax, bx) > this.W + m || Math.max(ay, by) < -m || Math.min(ay, by) > this.H + m) return; const o = this.n++ * 16, f = this.buf; f[o] = ax; f[o + 1] = ay; f[o + 2] = bx; f[o + 3] = by; f[o + 4] = w0; f[o + 5] = w1; f[o + 6] = c[0]; f[o + 7] = c[1]; f[o + 8] = c[2]; f[o + 9] = a; f[o + 10] = kind; f[o + 11] = opaque; f[o + 12] = p1; f[o + 13] = p2; }
+  flush() { if (!this.n) return; const gl = this.gl; this.set(this.dots, {}); gl.bindVertexArray(this.vDots); gl.bindBuffer(gl.ARRAY_BUFFER, this.ib); gl.bufferData(gl.ARRAY_BUFFER, this.buf.subarray(0, this.n * 16), gl.DYNAMIC_DRAW); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.n); this.drawn = (this.drawn || 0) + this.n; this.n = 0; }
+}
+
+// ---------- The picture ----------
+const mix3 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)], hex = s => [1, 3, 5].map(i => parseInt(s.substr(i, 2), 16) / 255);
+// the hours, by how far along the path he is: the dark before dawn, the first blue, a cream band on the ridge, then the sun. Each is [top of the sky, middle, horizon, land]
+const HOURS = [[0, '#070d1b', '#0f1a30', '#26304a', '#0c0e15'], [.30, '#0a1324', '#16233c', '#353a55', '#0f1119'], [.52, '#12203a', '#2b3853', '#66617a', '#14151f'], [.70, '#2a3d59', '#5d6a83', '#b39a93', '#1c1b25'], [.84, '#566d8a', '#a3a7ae', '#efd8b8', '#282530'], [.93, '#4f6484', '#a09d98', '#f3d6a4', '#2d2729'], [1, '#3d4f70', '#94897c', '#f8cf8c', '#352823']].map(h => [h[0], ...h.slice(1).map(hex)]);
+const hours = u => { let i = 0; while (i < HOURS.length - 2 && u > HOURS[i + 1][0]) i++; const a = HOURS[i], b = HOURS[i + 1], t = smooth(a[0], b[0], u); return { top: mix3(a[1], b[1], t), mid: mix3(a[2], b[2], t), hor: mix3(a[3], b[3], t), land: mix3(a[4], b[4], t) }; };
+const FULL = [1, .33, .17], SPENT = [.38, .27, .92], SUGAR = [1, .74, .26], SENSE = [.35, .95, .88], ORDER = [1, .86, .45], OXY = [.30, .84, .90], AIR = [.70, .90, 1], ACID = [.78, .32, 1], LAMP = [1, .88, .62];
+const blood = s => mix3(SPENT, FULL, smooth(.12, .92, s));
+const COIL = [[.02, .11], [.075, .10], [.075, .072], [-.035, .078], [-.04, .048], [.07, .046], [.072, .018], [-.035, .022], [-.035, -.006], [.06, -.008], [.055, -.034], [-.02, -.03]];
+const STOM = [[-.012, .235], [.03, .215], [.062, .185], [.055, .15], [.022, .135]];
+const poly = (pts, u) => { const n = pts.length - 1, f = clamp(u, 0, .9999) * n, i = f | 0, t = f - i, a = pts[i], b = pts[i + 1]; return [lerp(a[0], b[0], t), lerp(a[1], b[1], t)]; };
+
+class Scene {
+  constructor(ink) { this.ink = ink; this.cells = []; for (let i = 0; i < 620; i++) this.cells.push({ way: 'lung', u: i / 620, off: hash(i) - .5, sweet: hash(i + 900) , k: .75 + .5 * hash(i + 77) }); this.air = []; this.sparks = []; this.pulses = []; this.wisp = Array.from({ length: 16 }, (_, i) => ({ a: i * 2.4, r: 5 + 13 * hash(i), x: 0, y: 0, s: .6 + hash(i + 5) })); this.z = 1; this.beatT = 9; this.t = 0; this.rings = []; this.pan = 0; this.fx = 0; this.fy = 0; this.lampA = 0; this.gutPhase = 0; this.cough = 0; }
+  layout(W, H) { this.W = W; this.H = H; this.Z0 = Math.min(H * .345 / 1.75, W * .40); this.ox = clamp(W * .33, 90, W * .4); this.oy = H * .615; }
+  // world to screen; when a finger rests on the body the view leans in around that spot
+  view(w, focus, dt) { this.fdt = dt; const q = this.te = smooth(0, 1, this.turn || 0), Z0 = this.Z0 * lerp(1, .74, q); this.base = { Z: Z0, x: lerp(this.ox, this.W * .5, q), y: lerp(this.oy, this.H * .47, q) }; const gy = w.path.at(w.x); if (this.gy === undefined || Math.abs(this.gy - gy) > 1) this.gy = gy; this.gy += (gy - this.gy) * Math.min(1, dt * 5); this.cx = w.x + .02;
+    this.z += ((focus ? this.lean : 1) - this.z) * Math.min(1, dt * (focus ? 3.2 : 2.4)); if (focus) { this.fx += (focus[0] - this.fx) * Math.min(1, dt * 6); this.fy += (focus[1] - this.fy) * Math.min(1, dt * 6); }
+    const b = this.base, Fx = w.x + this.fx, Fy = w.py + this.fy, at = b.x + (Fx - this.cx) * b.Z; this.slide = (this.slide || 0) + ((this.clear == null ? 0 : this.clear - at) - (this.slide || 0)) * Math.min(1, dt * 5.5); const sx = at + this.slide, sy = b.y - (Fy - this.gy) * b.Z; this.Z = b.Z * this.z; this.mx = sx - Fx * this.Z; this.my = sy + Fy * this.Z; }
+  X(x) { return this.mx + x * this.Z; } Y(y) { return this.my - y * this.Z; }
+  inv(x, y) { return [(x - this.mx) / this.Z, (this.my - y) / this.Z]; }
+  line(a, b, w0, w1, c, al, kind = 0, op = 0, p1 = 0, p2 = 0) { const Z = this.Z; this.ink.put(this.X(a[0]), this.Y(a[1]), this.X(b[0]), this.Y(b[1]), w0 * Z, w1 * Z, c, al, kind, op, p1, p2); }
+  // the part being helped: where it is, how big, and its colour
+  part(w, z) { return z === 'head' ? [...w.H(.015, .155), .155, .165, SENSE] : z === 'chest' ? [...w.T(.012, .355), .185, .15, AIR] : z === 'belly' ? [...w.T(.02, .075), .165, .15, SUGAR] : [w.x + .02, w.py - .45, .30, .42, FULL]; }
+  // brighter where the attention is, a little quieter elsewhere
+  att(z) { const k = this.zoneK || {}, a = (k.chest || 0) + (k.belly || 0) + (k.legs || 0) + (k.head || 0), me = k[z] || 0; return 1 + .5 * me - .26 * clamp(a - me, 0, 1); }
+  dot(p, r, c, al, white = .4) { const x = this.X(p[0]), y = this.Y(p[1]); this.ink.put(x, y, x, y, r, r, c, al, 3, 0, white); }
+  // the blood's roads, rebuilt each frame because they move with the body
+  roads(w) { const T = (x, y) => w.T(x, y), h = [.03, .335], R = {}; const L = l => { const back = (a, b, t, o) => { const dx = b[0] - a[0], dy = b[1] - a[1], q = Math.hypot(dx, dy) || 1; return [lerp(a[0], b[0], t) - dy / q * o, lerp(a[1], b[1], t) + dx / q * o]; }; const H = [l.hipx, w.py], K = [l.kx, l.ky], A = [l.ex, l.ey], F = [lerp(l.ex, l.tx, .75), lerp(l.ey, l.ty, .7)];
+        return [T(...h), T(.012, .41), T(-.025, .39), T(-.035, .25), T(-.03, .08), T(-.005, .01), back(H, K, .15, .012), back(H, K, .6, .014), back(H, K, .97, -.004), back(K, A, .35, .010), back(K, A, .95, .004), F, back(K, A, .9, -.014), back(K, A, .4, -.022), back(K, A, .03, -.02), back(H, K, .6, -.018), back(H, K, .1, -.012), T(-.01, .06), T(.012, .24), T(.03, .32)]; };
+    R.legN = L(w.legs[0]); R.legF = L(w.legs[1]);
+    R.head = [T(...h), T(.012, .41), T(.005, .50), w.H(.0, .06), w.H(-.005, .13), w.H(.045, .19), w.H(.0, .235), w.H(-.055, .19), w.H(-.04, .11), w.H(-.025, .03), T(-.005, .44), T(.03, .35)];
+    R.gut = [T(...h), T(.012, .41), T(-.025, .39), T(-.035, .25), T(-.02, .12), T(.03, .09), T(.06, .06), T(.0, .035), T(.05, .0), T(.075, .03), T(.055, .10), T(.05, .17), T(.03, .215), T(.022, .27), T(.03, .32)];
+    R.kid = [T(...h), T(.012, .41), T(-.025, .39), T(-.035, .25), T(-.05, .15), T(-.075, .14), T(-.07, .115), T(-.045, .12), T(-.01, .14), T(.012, .25), T(.03, .32)];
+    const arm = w.arms[0]; R.arm = [T(...h), T(.012, .42), arm.sh, [lerp(arm.sh[0], arm.el[0], .5) + .012, lerp(arm.sh[1], arm.el[1], .5)], arm.el, arm.ha, [arm.el[0] - .012, arm.el[1]], [arm.sh[0] - .01, arm.sh[1] - .03], T(.02, .40), T(.03, .34)];
+    const b = w.body.V * .022; R.lung = [T(...h), T(.02, .375), T(-.03, .40 + b), T(-.06 - b, .37), T(-.055, .32 - b), T(-.015, .30), T(.02, .33)]; R.lung2 = [T(...h), T(.03, .385), T(.055, .42 + b), T(.075 + b, .38), T(.075 + b, .31 - b), T(.05, .30), T(.035, .33)];
+    return R; }
+  nerve(w, l) { const T = (x, y) => w.Tc(x, y), b = (a, c, t, o) => [lerp(a[0], c[0], t) + o, lerp(a[1], c[1], t)]; const H = [l.hipx, w.py], K = [l.kx, l.ky], A = [l.ex, l.ey]; return [w.Hc(-.005, .17), w.Hc(-.035, .07), T(-.055, .47), T(-.085, .33), T(-.075, .18), T(-.055, .07), b(H, K, .08, -.03), b(H, K, .6, -.022), b(K, A, .03, -.028), b(K, A, .5, -.02), b(K, A, .97, -.006), [l.tx - .03, l.ty + .025]]; }
+  strand(w, l, m) { const H = [l.hipx, w.py], K = [l.kx, l.ky], A = [l.ex, l.ey], T = (x, y) => w.T(x, y); const n = (a, b, t, o) => { const dx = b[0] - a[0], dy = b[1] - a[1], q = Math.hypot(dx, dy) || 1; return [lerp(a[0], b[0], t) - dy / q * o, lerp(a[1], b[1], t) + dx / q * o]; }; const kf = n(H, K, 1.0, .036), heel = [l.hx, l.hy + .03];
+    return m === 'glute' ? [w.fs ? [lerp(T(-.085, .10)[0], l.hipx, w.fs), w.py + .10] : T(-.085, .10), n(H, K, .3, -.045), .042, 7] : m === 'hams' ? [n(H, K, .1, -.040), n(K, A, .06, -.022), .023, 5] : m === 'quads' ? [n(H, K, .06, .038), kf, .034, 6] : m === 'hipflex' ? [w.fs ? [lerp(T(.03, .09)[0], l.hipx, w.fs), w.py + .09] : T(.03, .09), n(H, K, .26, .035), .018, 4] : m === 'shin' ? [n(K, A, .06, .022), n(A, [l.tx, l.ty], .28, .006), .013, 3] : [n(K, A, -.03, -.024), [lerp(A[0], heel[0], .55), lerp(A[1], heel[1], .55)], .030, 6]; }
+  fire(e, w) {
+    if (e.type === 'motor') this.pulses.push({ l: e.leg.i, u: .42, to: { glute: .5, hams: .66, quads: .62, hipflex: .52, shin: .84, calf: .8 }[e.m], c: ORDER, v: 1.5, a: .5 + .4 * e.k });
+    if (e.type === 'strike') { this.pulses.push({ l: e.leg.i, u: 1, to: .42, c: SENSE, v: -1.6, a: .75 }); this.pulses.push({ l: e.leg.i, u: .42, to: 0, c: SENSE, v: -1.0, a: .28, wait: .36 }); this.rings.push({ x: e.x + .05, t: 0, k: .5 + .5 * e.k }); }
+    if (e.type === 'stumble') { for (let i = 0; i < 3; i++) this.pulses.push({ l: e.leg.i, u: 1, to: .42, c: SENSE, v: -2.4, a: 1.6, wait: i * .035, big: 1 }); for (let i = 0; i < 4; i++) this.pulses.push({ l: e.leg.i, u: .42, to: .55 + i * .1, c: ORDER, v: 2.4, a: 1.7, wait: .27 + i * .02, big: 1 }); this.pulses.push({ l: e.leg.i, u: .42, to: 0, c: SENSE, v: -1.1, a: 1.2, wait: .3, big: 1 }); this.rings.push({ x: e.x, t: 0, k: 2.2, c: SENSE }); }
+    if (e.type === 'seen') { this.pulses.push({ l: 0, u: 0, to: .42, c: ORDER, v: 1.1, a: .9, wait: .12 }); this.eye = 1; }
+    if (e.type === 'beat') this.beatT = 0;
+    if (e.type === 'bite') this.meal = { t: 0 };
+    if (e.type === 'pluck') for (let i = 0; i < 9; i++) this.sparks.push({ x: e.x, y: e.y, vx: (hash(i + this.t) - .5) * .9, vy: hash(i * 3 + this.t) * .7, t: 0, life: 1.1, c: SUGAR, r: 1.6 });
+  }
+  step(dt, w, ctl) {
+    const b = w.body; this.t += dt; this.beatT += dt; this.eye = Math.max(0, (this.eye || 0) - dt * 2); const Q = b.Q;
+    // blood: each cell that leaves the lungs picks a road in proportion to the flow the model gives it
+    const share = [['legN', Q.leg * .5], ['legF', Q.leg * .5], ['gut', Q.gut], ['head', Q.brain + Q.skin * .3], ['kid', Q.kid], ['arm', Q.skin * .7 + Q.other]], sum = share.reduce((a, s) => a + s[1], 0);
+    const LEN = { legN: 2.7, legF: 2.7, gut: 1.15, head: 1.05, kid: .8, arm: 1.3, lung: .42, lung2: .42 }, push = .45 + 1.7 * Math.exp(-this.beatT * 5.5), pace = Math.pow(b.CO / 5.8, .8);
+    for (const c of this.cells) { const art = c.u < .45, v = (art ? push : .85) * pace * .62 * c.k * (c.way.startsWith('lung') ? .42 : 1); c.u += v * dt / LEN[c.way] * (art ? 1 : .9);
+      if (c.u >= 1) { c.u -= 1; if (c.way.startsWith('lung')) { let r = Math.random() * sum, i = 0; while (i < share.length - 1 && r > share[i][1]) r -= share[i++][1]; c.way = share[i][0]; } else c.way = Math.random() < .5 ? 'lung' : 'lung2'; } }
+    for (const p of this.pulses) { if (p.wait > 0) { p.wait -= dt; continue; } p.u += p.v * dt * 1.25; } this.pulses = this.pulses.filter(p => p.wait > 0 || (p.v > 0 ? p.u < p.to : p.u > p.to)); if (this.pulses.length > 90) this.pulses.splice(0, this.pulses.length - 90);
+    // air: drawn in at the nose, let go as warm mist
+    const fl = b.flow; if (fl > .08) { this.airIn = (this.airIn || 0) + fl * dt * 26; while (this.airIn > 1) { this.airIn--; const a = Math.random() * 1.6 - .8, r = .16 + Math.random() * .16; this.air.push({ in: 1, t: 0, dx: Math.cos(a) * r, dy: Math.sin(a) * r, s: Math.random() }); } }
+    if (fl < -.08) { this.airOut = (this.airOut || 0) - fl * dt * 24; while (this.airOut > 1) { this.airOut--; const m = w.H(.12, .1); this.air.push({ in: 0, t: 0, x: m[0], y: m[1], vx: w.v + .5 + Math.random() * .3 - fl * .22, vy: -.05 + Math.random() * .12, s: Math.random(), k: clamp(-fl, .3, 1.6) }); } }
+    for (const a of this.air) { a.t += dt * (a.in ? 1.25 : 1); if (!a.in) { a.x += a.vx * dt; a.y += a.vy * dt; a.vx *= Math.exp(-dt * 2.3); a.vy += dt * .05; } } this.air = this.air.filter(a => a.t < (a.in ? 1 : 1.9)); if (this.air.length > 160) this.air.splice(0, this.air.length - 160);
+    for (const s of this.sparks) { s.t += dt; s.x += s.vx * dt; s.y += s.vy * dt; s.vy -= dt * .7; } this.sparks = this.sparks.filter(s => s.t < s.life); for (const r of this.rings) r.t += dt; this.rings = this.rings.filter(r => r.t < 1.2);
+    if (this.meal) { this.meal.t += dt; if (this.meal.t > 1.6) this.meal = null; }
+    this.gutPhase += dt * (.05 + .13 * (ctl.zone === 'belly') + .03 * b.digest);
+    // sugar crossing into the blood
+    this.sip = (this.sip || 0) + b.absorb * dt * 5; while (this.sip > 1) { this.sip--; const p = poly(COIL, .1 + Math.random() * .8); this.sparks.push({ body: 1, x: p[0], y: p[1], vx: 0, vy: 0, t: 0, life: .9, c: SUGAR, r: 1.5 }); }
+    this.zoneK = this.zoneK || {}; for (const z of ['chest', 'belly', 'legs', 'head']) this.zoneK[z] = (this.zoneK[z] || 0) + ((ctl.zone === z ? 1 : 0) - (this.zoneK[z] || 0)) * Math.min(1, dt * 5);
+    this.turn = w.done ? clamp((w.arrive - 2.2) / 5.2, 0, 1) : 0; this.pan += ((w.done && w.arrive > 14 ? 1 : 0) - this.pan) * Math.min(1, dt * .8);
+  }
+  draw(w, ctl) {
+    const ink = this.ink, b = w.body, P = w.path, { W, H, Z, t } = this, u = clamp((w.x - P.x0) / (P.end - P.x0), 0, 1), hr = hours(u), dark = w.darkness(), rise = smooth(.83, .94, u), high = clamp((w.path.line(w.x) - P.h[0]) / P.up, 0, 1), mass = smooth(-.12, .22, u) * smooth(.84, .52, u); this.mass = mass; ink.drawn = 0;
+    const lamp = ctl.light ? [this.X(ctl.light[0]), this.Y(ctl.light[1])] : [-999, -999], lampOn = this.lampA = ctl.light ? 1 - this.te : 0, gyS = this.Y(this.gy);
+    // the horizon stays level with his eyes, so the higher he is the more of the valley lies below it
+    const hy = this.hy = gyS - lerp(.10, 1.12, smooth(.02, .95, high)) * this.base.Z, sun = [W * lerp(lerp(.56, .71, smooth(.875, 1, u)), .5 + .055 * Math.min(1, 393 / W), this.te), hy - H * .068 - lerp(-18, 6, smooth(.835, .875, u)) - 20 * smooth(.87, 1, u) - 20 * smooth(2, 16, w.arrive)], past = Math.max((W + 79) / 28, H * .36 / 17), spur = this.spur = [-45 + past * (P.end - 18 - w.x), hy + 3 - H * .030];
+    ink.drawSky({ ...hr, X: w.x + 300 * this.te, T: t % 1000, dark, hy, gy: gyS, rise, high, mass, glow: smooth(.55, .92, u), spur, Z: this.Z0, moon: [W * lerp(.80, .20, u), H * lerp(.17, .10, smooth(0, .5, u)) + H * .10 * smooth(.5, .9, u)], sun, lamp, lampOn: lampOn * (ctl.zone && !ctl.press ? .3 : 1) });
+    const env = mix3([.58, .62, .74], hr.hor, .35 + .4 * rise), eb = .30 + .5 * (1 - dark);
+    this.lamps(w, dark); this.pose(w, hr, rise); this.trees(w, hr, dark, rise, lamp); ink.flush();
+    const top = this.top && this.top.length === Math.ceil(W / 2) ? this.top : (this.top = new Float32Array(Math.ceil(W / 2))), te = this.te, shore = P.cliff + te * te * 9; for (let i = 0; i < top.length; i++) { const x = this.inv((i + .5) * 2, 0)[0], q = x - shore, lip = te * (.085 + .035 * Math.sin(x * 1.7 + 1) + .022 * Math.sin(x * 4.3) + .012 * hash(Math.floor(x * 9))); top[i] = this.Y(lip + (q > 0 ? P.at(shore) - q * 5.5 - .22 * Math.floor(q * 5 + .6 * hash(Math.floor(q * 5))) : P.at(x))); }
+    this.grass(w, hr, dark, rise, 0, shore); ink.flush();
+    ink.drawEarth(top, { ...hr, lamp, cam: [this.inv(0, 0)[0], 0], lampOn: lampOn * (ctl.zone && !ctl.press ? .25 : 1), dark, rise, T: t % 1000, Z, shore, turn: te, ctr: [this.X(w.x), hy], floor_: H });
+    const hk = Math.max((this.zoneK || {}).head || 0, .8 * smooth(.1, .8, w.sharp)) * (1 - w.still); for (const s of P.stones) { const d = s.x - w.x; if (d < -2.4 || d > 4.6) continue; const y = P.at(s.x), g = s.glow || 0, base = mix3(hr.land, env, .22 + .22 * (1 - dark)), c = mix3(base, LAMP, g * .55), hw = s.w * .5, x0 = this.X(s.x - hw * .35), x1 = this.X(s.x + hw * .35), yy = this.Y(y + s.h * .36); ink.put(x0, yy, x1, yy, s.h * .66 * Z, s.h * .66 * Z, c, 1, 5, 1, s.s); if (s.seen > 0 && d > -.1) this.dot([s.x, y + s.h * .7], s.h * Z * .55, SENSE, (.16 + .34 * hk) * s.seen * smooth(3.0, 1.2, d), 0); }
+    // with the mind on his footing: the eyes run ahead to each stone, and the ground lights up where the next three steps will land
+    if (hk > .03 && w.v > .06) { const eye = w.H(.078, .158); for (const s of P.stones) { const d = s.x - w.x; if (d > .25 && d < 3 && s.seen > .5) this.line(eye, [s.x, P.at(s.x) + s.h], .003, .006, SENSE, .30 * hk * smooth(3, 2, d) * smooth(.25, .6, d), 0); }
+      w.footholds().forEach((x, i) => { const y = this.Y(P.at(x + .03)) + 1, X = this.X(x + .03), k = hk * (1 - .27 * i); ink.put(X - .075 * Z, y, X + .075 * Z, y, 1.7, 1.7, SENSE, .95 * k, 0); ink.put(X, y - 2, X, y - 2, .11 * Z, .11 * Z, SENSE, .24 * k, 3, 0, 0); }); }
+    for (const r of this.rings) { const e = r.t / 1.2, x = this.X(r.x), y = this.Y(P.at(r.x)) + 2; for (const q of [-1, 1]) { const rr = (.05 + e * .42 * r.k) * Z; ink.put(x + q * rr, y, x + q * rr * .55, y, 1.2, .5, r.c || SENSE, .55 * (1 - e) * r.k, 0); } }
+    ink.flush(); this.walker(this.te > .001 ? this.turned(w) : w, ctl, hr, dark, rise, lamp); this.grass(w, hr, dark, rise, 1, shore); this.strata(w, hr); this.floaters(w, ctl, lamp); ink.flush();
+  }
+  // the last view swings round behind him. His body is turned by projecting every point: what lay front to back closes up, what lies side to side opens out
+  turned(w) {
+    const a = this.te * Math.PI / 2, c = Math.cos(a), s = Math.sin(a), x0 = w.x, v = Object.create(w), mid = p => [x0 + (p[0] - x0) * c, p[1]], org = p => [x0 + (p[0] - x0) * (c - s), p[1]], at = (x, z) => x0 + (x - x0) * c + z * s; v.fs = s;
+    v.T = (x, y) => org(w.T(x, y)); v.H = (x, y) => org(w.H(x, y)); v.Tc = (x, y) => mid(w.T(x, y)); v.Hc = (x, y) => mid(w.H(x, y));
+    v.legs = w.legs.map(l => { const q = l.i ? -1 : 1, m = Object.create(l); m.hipx = at(l.hipx, q * .088); m.kx = at(l.kx, q * .096); m.ex = at(l.ex, q * .092); m.hx = at(l.hx, q * .088) - .012 * s; m.tx = at(l.tx, q * .112) + .02 * s; m.ty = l.ty + .035 * s; m.hy = l.hy; return m; });
+    v.arms = w.arms.map((g, i) => { const q = i ? -1 : 1; return { sh: [at(g.sh[0], q * .152), g.sh[1]], el: [at(g.el[0], q * .200), g.el[1]], ha: [at(g.ha[0], q * .205), g.ha[1]] }; });
+    return v;
+  }
+  trees(w, hr, dark, rise, lamp) {
+    const ink = this.ink, P = w.path, Z = this.Z, t = this.t, breath = w.body.flow < 0 ? -w.body.flow : 0; this.leafy = (this.leafy || 0) + (breath - (this.leafy || 0)) * .03;
+    for (const tr of P.trees) { const X = this.X(tr.x); if (X < -260 || X > this.W + 260) continue; const gy = P.at(tr.x) - .02, near = 1 - smooth(.4, 2.2, Math.abs(tr.x - w.x - .2)); const bark = mix3(mix3(hr.land, hr.mid, .20), hr.hor, .12 + .12 * rise);
+      const sway = (y) => Math.sin(t * .8 + tr.s * 9 + y) * .012 * y * y * (.5 + w.wind); 
+      for (const [x0, y0, x1, y1, a, c] of tr.limbs) { const p = [tr.x + x0 + sway(y0), gy + y0], q = [tr.x + x1 + sway(y1), gy + y1]; this.line(p, q, a * .5, c * .5, bark, .96, 2, 1); this.line([p[0] - a * .3, p[1]], [q[0] - c * .3, q[1]], .004, .003, mix3([.55, .60, .72], hr.hor, .4 + .4 * rise), .16 + .12 * (1 - dark), 2, 0); }
+      for (const [x, y, r, s, dir] of tr.leaves) { const p = [tr.x + x + sway(y) + Math.sin(t * 1.3 + s * 20) * .008, gy + y], lx = this.X(p[0]) - lamp[0], ly = this.Y(p[1]) - lamp[1], g = Math.exp(-(lx * lx + ly * ly) / 6500), base = mix3(mix3(hr.land, [.17, .26, .20], .62), hr.hor, .08 + .10 * (1 - dark) + .18 * s); const c = mix3(mix3(base, LAMP, g * .6), [.60, .74, .58], near * this.leafy * .32); const X0 = this.X(p[0]), Y0 = this.Y(p[1]), rr = r * Z * (.75 + .5 * near * this.leafy), al = .5 + .35 * s + .3 * g; if (dir !== undefined) { const dx = Math.sin(dir) * r * Z, dy = -Math.cos(dir) * r * Z; ink.put(X0, Y0, X0 + dx, Y0 + dy, .011 * Z, .003 * Z, c, .9, 2, .9); } else ink.put(X0 - rr * .5, Y0 + rr * .4 * (s - .5), X0 + rr * .5, Y0 - rr * .4 * (s - .5), rr * .62, rr * .3, c, al, 2, .7); if (dir === undefined && (g > .2 || near * this.leafy > .12)) this.dot(p, rr * 1.2, c, .25 * g + .4 * near * this.leafy, 0); }
+      for (const f of tr.fruit) if (f.on) { const p = [tr.x + f.dx + sway(f.y), gy + f.y]; this.line([p[0], p[1] + .3], [p[0], p[1] + .04], .003, .003, bark, .9, 2, 1); this.fruit(p, 1, .12 * Math.sin(t * 1.7 + f.s * 9), f.want); } }
+  }
+  // a pomegranate: round, red going to gold, with its small crown
+  fruit(p, k, pulse = 0, want = 0) { const Z = this.Z, x = this.X(p[0]), y = this.Y(p[1]), r = .056 * Z, ink = this.ink; ink.put(x, y, x, y, .13 * Z, .13 * Z, SUGAR, (.20 + pulse) * k, 3, 0, 0); for (const q of [-1, 0, 1]) ink.put(x + q * r * .10, y + r * .85, x + q * r * .42, y + r * 1.42, r * .17, r * .07, [.86, .30, .16], k, 2, 1); ink.put(x, y, x, y, r, r, [.80, .16, .13], k, 2, 1); ink.put(x - r * .18, y - r * .16, x - r * .18, y - r * .16, r * .72, r * .72, [.96, .36, .18], .75 * k, 3, 0, 0); ink.put(x - r * .34, y - r * .36, x - r * .34, y - r * .36, r * .34, r * .34, [1, .84, .52], .85 * k, 3, 0, .3); if (want) ink.put(x, y, x, y, r * 1.75, r * 1.75, [1, .93, .75], .95, 4, 0, .9); }
+  // loose stone along the path, and here and there a dry stem
+  grass(w, hr, dark, rise, front, shore) {
+    if (this.te > .97) return; const vis = 1 - this.te, Z = this.Z * vis, P = w.path, t = this.t, ink = this.ink, a = this.inv(-12, 0)[0], e = this.inv(this.W + 12, 0)[0], gap = front ? .13 : .085, lx = this.lampX ?? -999, ly = this.lampY ?? -999, stoneC = mix3(hr.land, hr.hor, .16 + .12 * (1 - dark));
+    for (let i = Math.ceil(a / gap); i * gap < Math.min(e, shore - .04); i++) { const r = hash(i + front * 5000), r2 = hash(i * 1.7 + 31), x = i * gap + r * .08, T = P.tread(x); if (r2 < (P.rocky(x) ? .04 : T ? .62 : .30)) continue; const h = (.010 + .034 * r2 * r2 * r + (P.rocky(x) ? .030 * r * r2 : 0)) * (front ? .8 : 1.25), y = P.at(x), X = this.X(x), Y = this.Y(y + h * .3), g = Math.exp(-((X - lx) ** 2 + (Y - ly) ** 2) / 3400); ink.put(X - h * .7 * Z, Y, X + h * .7 * Z, Y, h * Z, h * Z, mix3(stoneC, LAMP, g * .5), 1, 5, 1, r); }
+    if (!front) for (const R of P.risers) { if (R.x < a - 1 || R.x > e) continue; const T = P.tread(R.x + .02); if (!T) continue; const y = P.at((T[0] + T[1]) / 2), w0 = .30 + .16 * R.s, X0 = this.X(R.x + .02), X1 = this.X(R.x + w0), Y = this.Y(y - .034), g = Math.exp(-((X0 - lx) ** 2 + (Y - ly) ** 2) / 5200); ink.put(X0 + 3, Y, X1, Y, .034 * Z, .034 * Z, mix3(mix3(hr.land, hr.hor, .22 + .16 * (1 - dark)), LAMP, g * .45), .95, 5, 1, R.s); }
+    const dry = front ? .55 : .30; for (let i = Math.ceil(a / dry); i * dry < e; i++) { const r = hash(i * 3.3 + front * 70), x = i * dry + r * .3; if (x > shore - .2 || r > .5 - .3 * smooth(.1, .5, (x - P.x0) / P.len)) continue; const y = P.at(x) - .006, n = 4 + (r * 9 | 0); for (let k = 0; k < n; k++) { const q = hash(i * 7 + k), h = (.05 + .10 * q) * (front ? .7 : 1), bend = (q - .5) * .12 + (Math.sin(t * 1.4 + x * 2 + k) * .12) * h * (1 + w.wind * 2), X = this.X(x), Y = this.Y(y + h), g = Math.exp(-((X - lx) ** 2 + (Y - ly) ** 2) / 3400); this.line([x + (q - .5) * .03, y], [x + bend, y + h], .0038, .0012, mix3(mix3(mix3(hr.land, [.46, .38, .24], .42), hr.hor, .12 + .28 * rise), [1, .88, .55], g * .85), .85, 2, .8); } }
+  }
+  // other early walkers: a few small lamps far up the zigzag, moving slowly
+  lamps(w, dark) {
+    const m = this.mass, k = m * smooth(.25, .6, dark); if (k < .03) return; const ink = this.ink, { W, H, t } = this, g = this.Y(this.gy), slide = (w.x * this.Z0 * .15);
+    for (let i = 0; i < 7; i++) { const s = (hash(i + 3) + t * .0035 * (.7 + .6 * hash(i + 8))) % 1, leg = s * 7, n = Math.floor(leg), f = leg - n, xx = W * .62 + ((n % 2 ? 1 - f : f) - .5) * W * (.62 - .055 * n), y = g - H * m * (.05 + .235 * s); const x = xx - (slide % (W * .5)) * .22; ink.put(x, y, x, y, .9, .9, [1, .80, .50], .85 * k, 3, 0, .5); ink.put(x, y, x, y, 5, 5, [1, .62, .28], .16 * k, 3, 0, 0); }
+  }
+  // a figure up on the wall, small and dark against the glow: she stands, shifts onto one foot, draws the other up, lifts long arms, and holds, steady, until he has walked on past
+  pose(w, hr, rise) {
+    const ink = this.ink, { W, H, t } = this, [x0, y1] = this.spur; if (x0 > W * 2.2) return; const F = H * .145, y0 = y1 + H * .006, c = mix3([.030, .028, .040], hr.land, .30), X = x => x0 + x * F, Y = y => y0 - y * F, L = (a, b, p, q) => ink.put(X(a[0]), Y(a[1]), X(b[0]), Y(b[1]), p * F, q * F, c, 1, 2, 1);
+    if (x0 < W * .97 && this.poseT === undefined) this.poseT = 0; if (this.poseT !== undefined) this.poseT += this.fdt || 0; const T = this.poseT || 0;
+    // the shade sail beside the figure is cloth in the sky shader; these are its beam, posts and lines
+    L([-1.12, -.02], [-1.12, 1.55], .022, .018); L([-2.16, -.02], [-2.16, 1.03], .024, .020); L([-.60, -.02], [-.60, .80], .024, .020); L([-.60, .815], [-.405, .757], .008, .008); L([-.405, .757], [-.25, -.02], .008, .008);
+    ink.put(X(0), Y(.5), X(0), Y(.5), F * .42, F * .5, [1, .90, .66], .06 + .10 * rise, 3, 0, 0);
+    // timing, in seconds, unhurried: weight across, foot drawn up the inside of the leg, palms together, long arms overhead, then a hold with hardly any sway
+    const wt = smooth(.6, 2.4, T), ft = smooth(2.1, 5.0, T), pr = smooth(4.0, 5.9, T), up = smooth(5.7, 8.7, T), wob = .0014 * Math.sin(t * .9) + .0007 * Math.sin(t * 2.3) * ft, br = .0028 * Math.sin(t * 1.2);
+    // she stands just behind the top of the wall, so it hides her to the lower calf
+    const cut = .165, by = y0 + cut * F, V = (a, b, p, q) => { if (a[1] < b[1]) { [a, b, p, q] = [b, a, q, p]; } const lo = cut + .7 * q; if (a[1] <= lo) return; if (b[1] < lo) { const k = (a[1] - lo) / (a[1] - b[1]); b = [lerp(a[0], b[0], k), lo]; q = lerp(p, q, k); } ink.put(X(a[0]), by - a[1] * F, X(b[0]), by - b[1] * F, p * F, q * F, c, 1, 2, 1); };
+    const q2 = (a, c, b, k) => [0, 1].map(i => (1 - k) * (1 - k) * a[i] + 2 * k * (1 - k) * c[i] + k * k * b[i]), hx = lerp(.030, .014, wt) + wob, hy = .415 + .004 * ft, lift = .010 * up + .005 * wt + br, S = (x, y) => [hx - .006 * ft + x + wob * (y - .40) * 3, y + lift * smooth(.45, .66, y)], mid = (a, b, k) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k)];
+    // standing leg: straight and strong
+    const h1 = [hx - .034, hy], a1 = [0, .034], k1 = [lerp(h1[0], a1[0], .5) - .002, .228], cf = [lerp(k1[0], a1[0], .30) - .002, .165], m1 = mid(h1, k1, .45); V(h1, m1, .042, .036); V(m1, k1, .036, .0235); V(k1, cf, .0225, .0240); V(cf, a1, .0240, .0110);
+    // the other leg: the knee opens out to the side and the foot settles against the standing leg, toes down
+    const h2 = [hx + .034, hy], k2 = q2([h2[0] + .004, .226], [h2[0] + .125, .245], [h2[0] + .176, .377], ft), a2 = q2([.060, .034], [.110, .150], [.066, .276], ft), toe = q2([.086, .008], [.095, .080], [.034, .196], ft), m2 = mid(h2, k2, .5), c2 = mid(k2, a2, .32); V(h2, m2, .042, .0355); V(m2, k2, .0355, .0255); V(h2, k2, .040, .0255); V(k2, [c2[0], c2[1] - .003], .0235, .0235); V([c2[0], c2[1] - .003], a2, .0235, .0135); V(a2, toe, .0165, .0110);
+    // hips, slender waist, ribs, open shoulders
+    V(S(-.028, hy + .006), S(.028, hy + .006), .046, .046); for (const q of [-1, 1]) V([hx + q * .026, hy + .010], S(q * .003, .515), .050, .0445); V(S(0, .520), S(0, .600), .0465, .0565); V(S(0, .600), S(0, .636), .0565, .054); { const u = lerp(.054, .046, up), v = .655 + .012 * up; V(S(-u, v), S(u, v), .0215, .0215); }
+    // the head, and hair loose to the shoulders: one plain outline
+    { const g = .004 * Math.sin(t * 1.1) + .002 * Math.sin(t * 2.7); V(S(0, .757), S(0, .738), .0395, .0415); V(S(0, .738), S(-g * .5, .700), .0425, .0420); V(S(-g * .5, .700), S(-g, .650), .0420, .0500); }
+    // arms: at the sides, palms at the chest, then overhead in one long curve, fingertips meeting, light between them
+    const el = up > 0 ? q2([.128, .540], [.235, .655], [.093, .775], up) : [lerp(.098, .128, pr), lerp(.530, .540, pr)], wr = [lerp(lerp(.103, .016, pr), .038, up), lerp(lerp(.420, .585, pr), .900, up)], tip = [lerp(lerp(.099, .003, pr), .0015, up), lerp(lerp(.350, .662, pr), .980, up)];
+    for (const q of [-1, 1]) { const s0 = S(q * lerp(.067, .060, up), .656 + .016 * up), e = S(q * el[0], el[1]), r = S(q * wr[0], wr[1]), n = 14; V(S(q * .026, .600), s0, .030, .0205); let a = s0, wa = .0215; const c1 = [e[0] * 2 - (s0[0] + r[0]) / 2, e[1] * 2 - (s0[1] + r[1]) / 2], soft = Math.max(up, 1 - pr);
+      for (let i = 1; i <= n; i++) { const k = i / n, hard = k < .5 ? mid(s0, e, k * 2) : mid(e, r, k * 2 - 1), curve = q2(s0, c1, r, k), b = mid(hard, curve, .75 * soft), wb = k < .5 ? lerp(.0215, .0150, k * 2) : lerp(.0150, .0088, Math.pow(k * 2 - 1, 1.4)); V(a, b, wa, wb); a = b; wa = wb; }
+      V(r, S(q * tip[0], tip[1]), .0092, .0035); }
+  }
+  // A part calling for help: thin rings leave it, slow and hollow, and one small light waits beside the body where a finger would go. Being helped looks different: a full glow, and motes coming in
+  calls(w, ctl) {
+    const ink = this.ink, Z = this.Z, c = w.call, dt = this.fdt; this.callK = this.callK || {}; for (const z of ['head', 'chest', 'belly', 'legs']) { const on = c && c.z === z && ctl.zone !== z ? 1 : 0, k = this.callK[z] = (this.callK[z] || 0) + (on - (this.callK[z] || 0)) * Math.min(1, dt * (on ? 3.5 : 6)); if (k < .02) continue;
+      const [x, y, rx, ry, col] = this.part(w, z), X = this.X(x), yy = this.Y(z === 'legs' ? w.py - .22 : y), r0 = (z === 'legs' ? .15 : rx * .62) * Z, bright = mix3(col, [1, 1, 1], .35);
+      for (let i = 0; i < 2; i++) { const q = (this.t * .62 + i * .5) % 1, r = r0 + q * .20 * Z; ink.put(X, yy, X, yy, r, r, bright, .85 * k * Math.sin(Math.PI * Math.pow(q, .6)), 4, 0, .75); }
+      const gx = X - (.40 * this.base.Z + 6), gy = this.Y(y), p = .5 + .5 * Math.sin(this.t * 5); ink.put(gx, gy, gx, gy, 15 + 4 * p, 15, col, (.30 + .25 * p) * k, 3, 0, 0); ink.put(gx, gy, gx, gy, 3.4, 3.4, col, k, 3, 0, .7); for (let i = 0; i < 3; i++) { const q = (this.t * .9 + i / 3) % 1, a = gx + 12 + q * 24; ink.put(a - 4, gy - 4, a, gy, 1, 1, col, .8 * k * Math.sin(Math.PI * q), 2, 0, 0); ink.put(a - 4, gy + 4, a, gy, 1, 1, col, .8 * k * Math.sin(Math.PI * q), 2, 0, 0); } }
+  }
+  walker(w, ctl, hr, dark, rise, lamp) {
+    const ink = this.ink, b = w.body, Z = this.Z, t = this.t, T = (x, y) => w.T(x, y), R = this.roads(w), zk = this.zoneK || {}, infl = b.V * .016, belly = .010 * b.digest, wits = b.wits, sq = Math.exp(-this.beatT * 7), press = b.holding ? 1 : 0;
+    const legCaps = l => { const c1 = [lerp(l.kx, l.ex, .28), lerp(l.ky, l.ey, .28)]; return [[l.hipx, w.py + .01, lerp(l.hipx, l.kx, .55), lerp(w.py, l.ky, .55), .088, .068, .03], [lerp(l.hipx, l.kx, .5), lerp(w.py, l.ky, .5), l.kx, l.ky, .069, .049, .02], [l.kx, l.ky, c1[0] - .008, c1[1], .047, .052, .02], [c1[0] - .008, c1[1], l.ex, l.ey, .052, .031, .02], [l.hx + .012, l.hy + .028, l.tx - .02, l.ty + .017, .030, .017, .03]]; };
+    const armCaps = a => [[...a.sh, ...a.el, .046, .034, .03], [...a.el, ...a.ha, .034, .021, .02], [...a.ha, a.ha[0] + (a.ha[0] - a.el[0]) * .22, a.ha[1] + (a.ha[1] - a.el[1]) * .22, .024, .014, .02]];
+    const torso = [[...w.Tc(-.008, .405), ...w.Tc(.012 + infl * .3, .30), .102 + infl, .108 + infl, .05], [...w.Tc(.012, .27), ...w.Tc(.012 + belly, .10), .098 + infl * .4, .092 + belly, .06], [...w.Tc(.0, .06), ...w.Tc(-.022, .005), .092, .092, .06], [...w.Tc(-.012, .44), ...w.Hc(-.004, .06), .060, .044, .05], [...w.Hc(-.012, .172), ...w.Hc(.012, .150), .098, .092, .03], [...w.Hc(.032, .095), ...w.Hc(.062, .078), .048, .034, .035], [...w.Hc(.098, .118), ...w.Hc(.108, .108), .014, .012, .03]];
+    const f = w.fs || 0; if (f > .01) { const two = (k, o) => { const c = torso[k]; torso[k] = [c[0] + o * f, c[1], c[2] + o * f, ...c.slice(3)]; torso.push([c[0] - o * f, c[1], c[2] - o * f, ...c.slice(3)]); }; two(0, .070); two(1, .036); two(2, .050); const m = w.Tc(0, .452); torso.push([m[0] - .135 * f, m[1], m[0] + .135 * f, m[1], .050, .050, .05]); }
+    const G = (x, y, r, k, c) => [...T(x, y), r, k, c]; const warm = blood(b.sat);
+    const glows = [G(.03, .335, .075, .30 + .55 * sq, warm), G(.0, .37, .12, .10 + .13 * b.V + .34 * zk.chest, AIR), G(.055, .19, .07, .22, SUGAR), G(.025, .05, .085, .05 + .24 * b.digest + .3 * zk.belly, SUGAR), [...w.H(0, .185), .08, .08 + .26 * wits + .3 * zk.head + .25 * this.eye, mix3([.45, .62, 1], ORDER, .5)], [w.legs[0].hipx * .5 + w.legs[0].kx * .5, (w.py + w.legs[0].ky) * .5, .11, .06 + .22 * clamp(b.vo2Leg, 0, 2) * .7 + .2 * zk.legs, mix3(FULL, ACID, smooth(2, 7, b.La))]];
+    const vals = { map: [this.mx, this.my, Z, 0], lamp: this.inv(lamp[0], lamp[1]), lampOn: ctl.light ? (ctl.zone && !ctl.press ? .5 : 1) * (1 - f) : 0, px: .7 / Z, rise, wits, flush: smooth(.6, 2, w.flush), moonC: mix3([.54, .61, .74], hr.hor, .5 * (1 - dark)).map((v, i) => lerp(v * (.55 + .35 * dark), [1.5, 1.02, .62][i], f)), skyC: hr.mid, sunC: [1, .66, .40], thin: 0, fade: [0, 0, 0] };
+    const far = w.legs[1], near = w.legs[0];
+    for (const z in zk) if (zk[z] > .02) { const [x, y, rx, ry, c] = this.part(w, z), X = this.X(x), Y = this.Y(y), q = Math.max(0, ry - rx) * Z; ink.put(X, Y - q, X, Y + q, rx * (z === 'legs' ? 1.35 : 1.8) * Z, rx * (z === 'legs' ? 1.35 : 1.8) * Z, c, (z === 'legs' ? .17 : .28) * zk[z], 3, 0, 0); } ink.flush();
+    const one = f > .5, fa = Math.min(1, f * 2); ink.drawGlass([...armCaps(w.arms[1])], glows, { ...vals, dim: lerp(.55, .92, fa), thin: f, fade: f > .02 ? [...w.arms[1].sh, .15 * f] : [0, 0, 0] }); if (!one) { ink.drawGlass(legCaps(far), glows, { ...vals, dim: lerp(.62, 1, fa) }); this.limb(w, far, R.legF, lerp(.5, 1, fa), zk); ink.flush(); }
+    ink.drawGlass([...torso, ...legCaps(near), ...(one ? legCaps(far) : [])], glows, { ...vals, dim: 1 }); this.trunk(w, R, zk, sq, press); if (one) this.limb(w, far, R.legF, 1, zk); this.limb(w, near, R.legN, 1, zk); ink.flush();
+    const arm = w.arms[0]; ink.drawGlass(armCaps(arm), glows.slice(0, 1), { ...vals, dim: .92, thin: 1, fade: [...arm.sh, .15] }); this.cellsOn(w, R, ['arm'], .8); if (f > .05) this.cellsOn(w, { arm: R.arm.map(p => [2 * w.x - p[0], p[1]]) }, ['arm'], .8 * f); if (w.hand && w.hand.x && w.hand.t < 1.25) this.fruit([w.hand.x, w.hand.y], 1, .2); ink.flush();
+  }
+  road(pts, c, a, w) { for (let i = 1; i < pts.length; i++) this.line(pts[i - 1], pts[i], w, w, c, a, 0); }
+  limb(w, l, road, dim, zk) {
+    const b = w.body, acid = smooth(1.8, 7, b.La), n = road.length, mid = Math.floor(n * .55); this.road(road.slice(5, mid + 1), blood(b.sat), .13 * dim, .006); this.road(road.slice(mid, n - 2), blood(b.satLeg), .11 * dim, .007);
+    for (const m in MUSCLES) { const [p, q, wd, fib] = this.strand(w, l, m), k = l.act[m] || 0, c = mix3(mix3([.75, .20, .13], [1, .50, .24], clamp(k, 0, 1)), ACID, acid * .75); this.line(p, q, wd * (1 + .16 * k), wd * (1 + .16 * k), c, (.13 + .62 * clamp(k, 0, 1.35) * (.55 + .45 * b.wits)) * dim * this.att('legs') * (1 + .15 * zk.legs), 1, 0, fib * .5, k > .15 ? this.t * 1.7 + l.i * .5 : 9.5); }
+    this.cellsOn(w, { [l.i ? 'legF' : 'legN']: road }, [l.i ? 'legF' : 'legN'], dim, .2);
+    const nv = this.nerve(w, l); this.road(nv.slice(5), SENSE, .10 * dim, .003); this.runPulses(nv, l.i, dim);
+  }
+  runPulses(nv, i, dim) { for (const p of this.pulses) { if (p.l !== i || p.wait > 0) continue; for (let k = 0; k < 5; k++) { const uu = p.u - Math.sign(p.v) * k * .011; if (uu < 0 || uu > 1) continue; this.dot(poly(nv, uu), (p.big ? 4.6 : 2.7) * (1 - k * .16) * (this.Z / 150), p.c, p.a * dim * (1 - k * .19), .8); } } }
+  cellsOn(w, R, ways, dim, from = 0) { const b = w.body, Z = this.Z, sweet = .45 + .45 * smooth(.1, .8, b.absorb), back = { legN: b.satLeg, legF: b.satLeg, gut: lerp(b.sat, .55, .5), head: .62, kid: .88, arm: .6 }; for (const c of this.cells) { if (!ways.includes(c.way)) continue; const pts = R[c.way]; if (!pts) continue; const lung = c.way.startsWith('lung'), k = this.att({ lung: 'chest', lung2: 'chest', gut: 'belly', head: 'head', legN: 'legs', legF: 'legs' }[c.way] || ''), sat = lung ? lerp(b.satV, b.sat, smooth(.3, .75, c.u)) : lerp(b.sat, back[c.way], smooth(.38, .6, c.u)); if (from && (c.u < from || c.u > 1 - from * .55)) { if (c.way !== 'x') { if (!this.trunkPass) continue; } } const p = poly(pts, c.u), o = c.off * .016; let col = blood(sat), r = lung ? 1.15 : 1.32, wh = .16; const isSweet = c.sweet < .10 + .30 * sweet || (c.way === 'gut' && c.u > .62 && c.sweet < clamp(b.absorb * 1.1, 0, .95)); if (isSweet) { col = mix3(col, SUGAR, .82); r = 1.45; wh = .4; } this.dot([p[0] + o, p[1] + o * .6], r * (Z / 150) * (.8 + .4 * c.k) * (.7 + .3 * k), col, (lung ? .55 : .9) * dim * Math.min(k, 1.1), wh); } }
+  trunk(w, R, zk, sq, press) {
+    const b = w.body, Z = this.Z, t = this.t, T = (x, y) => w.T(x, y), V = b.V, air = smooth(0, 1.4, V), dia = .238 - .045 * Math.min(V, 2);
+    // spine and brain
+    const nv = this.nerve(w, w.legs[0]); this.road(nv.slice(1, 6), SENSE, .16, .005); for (let i = 0; i < 15; i++) { const p = poly(nv.slice(1, 6), i / 14); this.line([p[0] - .010, p[1]], [p[0] - .021, p[1] + .004], .0045, .003, [.75, .86, .82], .20, 0); }
+    for (let i = 0; i < 26; i++) { const a = i * 2.4, r = Math.sqrt(i / 26) * .062, tw = .5 + .5 * Math.sin(t * (1.2 + (i % 5) * .4) + i * 1.9); this.dot(w.H(-.008 + Math.cos(a) * r * 1.12, .186 + Math.sin(a) * r * .82), 2.0 * Z / 150, mix3([.42, .60, 1], ORDER, tw * .7), (.12 + .46 * tw) * (.25 + .75 * b.wits) * this.att('head') * (1 + .6 * zk.head), .5); }
+    const eye = w.Hc(.078, .158); this.dot(eye, (1.7 + 2.4 * Math.max(this.eye, zk.head)) * Z / 150, SENSE, (.55 + .45 * this.eye) * (1 - (w.fs || 0)), .8);
+    // lungs: a tree that fills with air
+    const root = T(-.006, .415), nose = w.Hc(.098, .112), throat = w.Hc(.02, .06); this.line(nose, throat, .006, .008, AIR, .16 + .22 * air, 0); this.line(throat, root, .009, .009, AIR, .17 + .2 * air, 0);
+    const br = (x, y, a, L, wd, d) => { const x1 = x + Math.sin(a) * L, y1 = y - Math.cos(a) * L; this.line(T(x, y), T(x1, y1), wd, wd * .7, AIR, (.16 + .34 * air) * (.75 + .7 * zk.chest), 0); if (d < 3) { br(x1, y1, a - .52 - .07 * d, L * .74, wd * .68, d + 1); br(x1, y1, a + .46, L * .72, wd * .68, d + 1); } else this.dot(T(x1, y1), (1.1 + 1.7 * air) * Z / 150, AIR, .14 + .26 * air, .2); }, k = 1 + .17 * V;
+    this.dot(T(-.045, .36), 15 * k * Z / 150, AIR, .10 + .22 * air + .12 * zk.chest, 0); this.dot(T(.062, .36), 13 * k * Z / 150, AIR, .10 + .22 * air + .12 * zk.chest, 0); this.dot(T(-.045, .315), 13 * k * Z / 150, AIR, .06 + .2 * air, 0); br(-.004, .413, -.46, .042 * k, .0055, 0); br(.004, .413, .60, .042 * k, .0055, 0);
+    // diaphragm: the muscle that does the breathing
+    let pr = null; const work = clamp(Math.max(0, b.flow) * .8, 0, 1) + press * .5; for (let i = 0; i <= 10; i++) { const q = i / 10, p = T(lerp(-.082, .098 + V * .012, q), dia - .03 + .048 * Math.sin(Math.PI * q) * (1 - .28 * Math.min(V, 2))); if (pr) this.line(pr, p, .006, .006, mix3([.85, .30, .2], [1, .62, .34], work), .25 + .5 * work, 0); pr = p; }
+    // liver
+    const lv = .42; for (let i = 0; i < 11; i++) { const p = T(.028 + .062 * hash(i + 3), .165 + .048 * hash(i + 40) - .016 * hash(i + 3)); this.dot(p, 3.1 * Z / 150, SUGAR, clamp(lv * 1.5 - i * .07, .02, .42) * this.att('belly'), .15); }
+    // stomach, bowel, and what is in them
+    const full = 1 - Math.exp(-b.stomach / 18), wave = this.gutPhase; for (let i = 1; i < STOM.length; i++) this.line(T(...STOM[i - 1]), T(...STOM[i]), .013 + .013 * full, .013 + .013 * full, [.88, .46, .36], .12 + .10 * full, 0); for (let i = 0; i < Math.min(16, b.stomach / 1.7); i++) { const p = poly(STOM, .2 + .75 * ((hash(i + 60) + t * .03) % 1)); this.dot(T(p[0] + Math.sin(t * 1.4 + i) * .008, p[1] + Math.cos(t * 1.1 + i * 2) * .007), 2.5 * Z / 150, SUGAR, .75, .3); }
+    const flowK = clamp(b.Q.gut / 1.4, .15, 1.6); for (let i = 1; i < COIL.length; i++) for (let j = 0; j < 4; j++) { const u0 = (i - 1 + j / 4) / (COIL.length - 1), u1 = (i - 1 + (j + 1) / 4) / (COIL.length - 1), sqz = Math.pow(.5 + .5 * Math.cos((u0 * 3 - wave * 3) * 6.283), 6); const a = poly(COIL, u0), c = poly(COIL, u1), wd = .0115 * (1 - .42 * sqz); this.line(T(...a), T(...c), wd, wd, mix3([.50, .26, .42], [1, .47, .34], clamp(flowK * .72, 0, 1)), .10 + .17 * flowK + .25 * sqz * (.3 + zk.belly) + .10 * zk.belly, 0); }
+    const bits = Math.min(34, b.gut * 2.6); for (let i = 0; i < bits; i++) { const p = poly(COIL, (hash(i + 200) + wave * (.55 + .3 * hash(i))) % 1); this.dot(T(...p), 2.3 * Z / 150, SUGAR, .85, .45); }
+    if (this.meal) { const q = this.meal.t / 1.6, th = [w.H(.06, .09), w.H(.015, .05), T(-.004, .40), T(-.004, .27), T(.025, .21)], p = poly(th, q); this.dot(p, 4.6 * Z / 150, SUGAR, .95, .4); }
+    // kidney, quiet at the back
+    this.line(T(-.072, .145), T(-.070, .115), .013, .012, blood(b.sat), .20 * clamp(b.Q.kid, .2, 1.2), 0);
+    // great vessels, then the cells
+    this.trunkPass = 1; for (const k of ['head', 'gut', 'kid']) this.road(R[k], blood(k === 'gut' ? b.sat : .7), .055, .005); this.road(R.legN.slice(0, 6), blood(b.sat), .16, .009); this.road(R.legN.slice(-3), blood(b.satV), .16, .010);
+    this.cellsOn(w, R, ['lung', 'lung2', 'head', 'gut', 'kid'], .92); this.trunkPass = 0; const lim = this.cells; for (const c of lim) if ((c.way === 'legN' || c.way === 'legF') && (c.u < .27 || c.u > .87)) { const p = poly(R[c.way], c.u); this.dot([p[0] + c.off * .014, p[1]], 1.3 * Z / 150, blood(c.u < .5 ? b.sat : b.satLeg), .85, .16); }
+    // heart
+    const hs = 1 - .17 * sq, big = b.SV / 100, H1 = T(.024, .355), H2 = T(.050, .315); this.line(H1, H2, .028 * hs * big, .019 * hs * big, mix3([.9, .16, .10], [1, .42, .28], sq), .75 + .25 * sq, 0); this.dot(T(.036, .338), (5 + 4 * sq) * Z / 150, [1, .42, .28], .5 + .5 * sq, .35 * sq);
+    this.runPulses(nv, 0, 1); for (const s of this.sparks) if (s.body) { const q = s.t / s.life; this.dot(T(lerp(s.x, .05, q), lerp(s.y, .18, q * q)), s.r * Z / 150 * 1.2, s.c, (1 - q) * .9, .5); }
+    for (const a of this.air) if (a.in) { const q = a.t, n0 = nose; let p; if (q < .5) { const e = q * 2, f = e * e; p = [lerp(n0[0] + a.dx, n0[0], f), lerp(n0[1] + a.dy, n0[1], f)]; } else { const e = (q - .5) * 2; p = poly([n0, throat, root, T(-.05 + .11 * a.s, .37 - .07 * a.s)], e); } this.dot(p, 1.5 * Z / 150, AIR, .75 * Math.sin(Math.PI * clamp(q, .03, .97)), .5); }
+  }
+  // Below ground: the path as the body felt it. Hill, heartbeats, oxygen and breath, with the hill still to come drawn faintly ahead.
+  strata(w, hr) {
+    const ink = this.ink, { W, H } = this, P = w.path, h = w.hist, e = smooth(0, 1, this.pan), mp = lerp(W / 60, (W - 36) / (P.end - P.x0), e), pen = lerp(W * .60, W - 18, e), y0 = lerp(Math.max(this.oy + (H - this.oy) * .35, Math.min(this.Y(this.gy) + 52, H - 108)), H * .62 - 30, e), hw = P.line(w.x), sc = lerp(1.12, 1.5, e), sx = x => pen + (x - w.x) * mp, sy = x => y0 - (P.line(x) - hw) * lerp(mp, 30 / P.up, e), bright = (1 - .3 * smooth(1.05, 1.5, this.z)) * Math.max(1 - 1.8 * this.te, e); const x0 = Math.max(P.x0, w.x - pen / mp), x1 = Math.min(P.end, w.x + (W - pen) / mp); this.pen = [pen, y0]; const sq = lerp(1, clamp((H * .38 - 26) / 232, .5, 1), e), off = [lerp(14, 42, e), lerp(30, 94, e), lerp(62, 178, e), lerp(84, 226, e)].map(v => v * sq); this.off = off; this.left = (x => [sx(x), sy(x)])(P.x0 + 1); const flat = x => lerp(sy(x), this.left[1], e);   // on the last picture the readings lie flat, so a dip looks like a dip
+    const st = (x1 - x0) / 80; let pr = null; for (let x = x0; x <= x1 + st * .5; x += st) { const q = [sx(x), sy(x)]; if (pr) { const past = x <= w.x, fade = smooth(-4, 40, q[0]) * smooth(W + 6, W - 30, q[0]); ink.put(pr[0], pr[1], q[0], q[1], past ? .9 : .7, past ? .9 : .7, past ? [.84, .83, .86] : [.62, .62, .70], (past ? .62 : .24) * bright * Math.max(fade, e), 2, 0, 0, 1); } pr = q; }
+    for (const s of P.stones) if (s.x > w.x && s.x < x1) ink.put(sx(s.x), sy(s.x) - 1.5, sx(s.x), sy(s.x) - 1.5, .9, .9, [.7, .7, .76], .4 * bright, 2);
+    for (const tr of P.trees) for (const f of tr.fruit) { const x = tr.x + f.dx * 1.6; if (f.on && x > x0 && x < x1) ink.put(sx(x), sy(x) - 7, sx(x), sy(x) - 7, 1.7, 1.7, SUGAR, (x > w.x ? .8 : .25) * bright, 3, 0, .3); }
+    // oxygen and acid
+    const A = h.band; let i0 = 0; if (!e) { let lo = 0, hi = A.length; while (lo < hi) { const m = lo + hi >> 1; if (A[m][0] < x0) lo = m + 1; else hi = m; } i0 = lo; } const skip = Math.max(1, Math.floor((A.length - i0) / 130)); let p0 = null; for (let i = i0; i < A.length; i += skip) { const a = A[i], x = sx(a[0]), y = flat(a[0]), sp = y + off[1] + (97 - 100 * a[5]) * lerp(2, 4.5, e) * sq; if (p0 && x - p0[0] > .4 || !p0) { if (p0) { const f = Math.max(e, smooth(0, 50, x)); const la = clamp((a[2] - 1.5) * 1.5, 0, 14) * sc * .5; if (la > .3) ink.put(p0[0], p0[1] + off[3] + la, x, y + off[3] + la, la * .5, la * .5, ACID, .40 * bright * f, 0); ink.put(p0[0], p0[2], x, sp, .8, .8, OXY, .85 * bright * f, 2, 0, 0, 1); } p0 = [x, y, sp]; } }
+    // breath
+    const B = h.breath, sk2 = e > .02 ? Math.max(1, Math.floor(B.length / 700)) : 1; p0 = null; for (let i = Math.max(1, e > .02 ? 1 : i0); i < B.length; i += sk2) { const a = B[i], x = sx(a[0]), y = flat(a[0]) + off[2] - a[1] * lerp(9, 13, e) * sq; if (p0) ink.put(p0[0], p0[1], x, y, .75, .75, AIR, 
+.70 * bright * Math.max(e, smooth(0, 50, x)), 2, 0, 0, 1); p0 = [x, y]; }
+    // heartbeats: one bead each. They pile up where he stood still
+    const K = h.beats; for (let i = K.length - 1; i >= 0; i--) { const a = K[i]; if (a[0] < x0 - .5) break; const x = sx(a[0]), y = sy(a[0]) + off[0] + Math.min(a[3] * 2.4, 11), age = i === K.length - 1 ? Math.exp(-this.beatT * 4) : 0; ink.put(x, y, x, y, (.8 + a[1] * .75) * lerp(1, .8, e) + age * 2.5, .1, blood(a[2] + .12), (.85 + age) * bright * Math.max(e, smooth(0, 40, x)), 3, 0, .25 + age); }
+    ink.put(pen, y0, pen, y0, 2.4, 2.4, LAMP, .95 * (1 - e * .4) * Math.max(1 - 1.8 * this.te, e), 3, 0, .8);
+  }
+  floaters(w, ctl, lamp) {
+    const ink = this.ink, Z = this.Z, t = this.t; this.lampX = lamp[0]; this.lampY = lamp[1];
+    for (const a of this.air) if (!a.in) { const q = a.t / 1.9, x = this.X(a.x), y = this.Y(a.y), r = (3 + 17 * Math.sqrt(q)) * Z / 150; ink.put(x, y, x, y, r, r, [.70, .82, .82], .040 * a.k * (1 - this.te) * (1 - q) * smooth(0, .12, q), 3, 0, 0); }
+    for (const s of this.sparks) if (!s.body) { const q = s.t / s.life; this.dot([s.x, s.y], s.r * Z / 150, s.c, 1 - q, .6); }
+    if (ctl.light) { const [x, y] = lamp, hold = ctl.press ? 1 : 0, inb = (ctl.zone && !ctl.press ? .35 : 1) * (ctl.press ? 1 : 1 - w.still) * (1 - this.te); ink.put(x, y, x, y, 27 + 7 * hold, 27, LAMP, (.16 + .12 * hold) * inb, 3, 0, 0); ink.put(x, y, x, y, 4.2 + hold * 1.3, 4, LAMP, .95 * inb, 3, 0, 1);
+      for (const m of this.wisp) { m.a += this.fdt * m.s * (ctl.press ? 3.2 : 1.7); const gx = lamp[0] + Math.cos(m.a) * m.r * (1 + .3 * Math.sin(m.a * .37)), gy = lamp[1] + Math.sin(m.a) * m.r * (.55 + .35 * Math.cos(m.a * .23 + m.s * 9)); if (Math.abs(m.x - gx) > 400) { m.x = gx; m.y = gy; } const ease = 1 - Math.exp(-this.fdt * 11 * m.s), ox = m.x, oy = m.y; m.x += (gx - m.x) * ease; m.y += (gy - m.y) * ease; if (lamp[0] > -900) ink.put(ox, oy, m.x, m.y, 1.5 * m.s, 1.5 * m.s, LAMP, .62 * inb, 0); } }
+    this.attention(w, ctl); this.calls(w, ctl);
+  }
+  // Attention, made visible: light runs sideways from the finger into the part it is level with, and circles it. Nothing is drawn on the body itself
+  attention(w, ctl) {
+    const ink = this.ink, Z = this.Z, zk = this.zoneK || {}, h = ctl.help; if (h && ctl.zone) this.held = { z: ctl.zone, x: h.x, y: h.y }; const H = this.held, k = H ? zk[H.z] || 0 : 0;
+    this.flow = this.flow || Array.from({ length: 34 }, (_, i) => ({ u: hash(i + 11), s: .7 + .6 * hash(i + 29), o: hash(i + 53) - .5, x: 0, y: 0 }));
+    if (H && k > .02) { const [wx, wy, rx, ry, c] = this.part(w, H.z), X = this.X(wx), Y = this.Y(wy), RX = rx * Z * 1.08, RY = ry * Z * 1.08, side = H.x < X ? -1 : 1, ex = X + side * RX, dx = ex - H.x, x0 = H.x + Math.sign(dx) * Math.min(24, Math.abs(dx)), near = Math.abs(dx) > 26 ? 1 : 0;
+      this.flow.forEach((m, i) => { m.u += this.fdt * m.s * (i % 3 ? .34 : 1.15); let gx, gy, a; const u = m.u % 1, wrap = u < (m.pu || 0); m.pu = u;
+        if (i % 3 === 0) { const e = u * u * (3 - 2 * u); gx = lerp(x0, ex, e); gy = lerp(H.y, Y + (H.y - Y) * .45, e) + Math.sin(u * 6 + i) * 5 * m.o * 2; a = Math.sin(Math.PI * u) * near; } else { const q = u * 6.283 * (i % 2 ? 1 : -1) + i, w1 = 1 + .16 * m.o; gx = X + Math.cos(q) * RX * w1; gy = Y + Math.sin(q) * RY * w1; a = .75; }
+        if (wrap && i % 3 === 0 || !m.x || Math.abs(m.x - gx) > 160) { m.x = gx; m.y = gy; } const ox = m.x, oy = m.y; m.x = gx; m.y = gy; const L = 3; ink.put(gx - (gx - ox) * L, gy - (gy - oy) * L, gx, gy, .7, 1.7 * m.s, c, .8 * a * k, 0); });
+      ink.put(H.x, H.y, H.x, H.y, 46, 46, c, .20 * k, 3, 0, 0);
+      // leading the breath: a ring round the finger opens as the chest fills and closes as it empties
+      if (H.z === 'chest') { const v = clamp(w.body.V / (w.body.top || 2), 0, 1), R = 29 + 25 * v; ink.put(H.x, H.y, H.x, H.y, R, R, AIR, k * (.55 + .35 * v), 4, 0, 1.1); } }
+    // four small lights level with the four parts: shown with the hint, and faintly while a finger is there to slide between them
+    const g = this.guide = (this.guide || 0) + ((ctl.guide ? 1 : ctl.help ? .5 : 0) - (this.guide || 0)) * Math.min(1, this.fdt * 3); if (g > .02) { const side = ctl.help && this.X(w.x) < ctl.help.x ? 1 : -1, gx = this.X(w.x) + side * (.33 * this.base.Z + 12);
+      for (const z of ['head', 'chest', 'belly', 'legs']) { const p = this.part(w, z), y = this.Y(p[1]), on = zk[z] || 0, pul = .75 + .25 * Math.sin(this.t * 3 - p[1] * 4); if (ctl.help && Math.hypot(gx - ctl.help.x, y - ctl.help.y) < 34) continue; ink.put(gx, y, gx, y, 9, 9, p[4], .32 * g * pul, 3, 0, 0); ink.put(gx, y, gx, y, 2.3, 2.3, p[4], (.8 + .2 * on) * g * pul, 3, 0, .5); ink.put(gx - side * 8, y, gx - side * 22, y, .9, .3, p[4], .5 * g * pul, 2, 0, 0, 1); } }
+  }
+}
+
+// ---------- Sound: made by the body. Steps play low notes, the heart is under them, breath is air, the chord thins as he tires ----------
+const Sound = {
+  c: null, wake() {
+    if (this.c) { if (this.c.state !== 'running') this.c.resume(); return; } const A = window.AudioContext || window.webkitAudioContext; if (!A) return; let c; try { c = this.c = new A(); } catch (e) { return; }
+    const out = this.out = c.createGain(), comp = c.createDynamicsCompressor(); out.gain.value = 0; out.gain.linearRampToValueAtTime(.85, c.currentTime + 1.5); comp.threshold.value = -18; comp.ratio.value = 4; out.connect(comp); comp.connect(c.destination);
+    // a small dark room, so every note has somewhere to go
+    const len = 2.6 * c.sampleRate | 0, ir = c.createBuffer(2, len, c.sampleRate); for (let k = 0; k < 2; k++) { const d = ir.getChannelData(k); let y = 0; for (let i = 0; i < len; i++) { const u = i / len; y += (Math.random() * 2 - 1 - y) * (.35 - .28 * u); d[i] = y * Math.pow(1 - u, 2.6); } }
+    const rv = this.rv = c.createConvolver(); rv.buffer = ir; const rg = c.createGain(); rg.gain.value = .55; rv.connect(rg); rg.connect(out);
+    const n = c.sampleRate * 2, nb = this.noise = c.createBuffer(1, n, c.sampleRate), d = nb.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    const hiss = (type, f, q) => { const s = c.createBufferSource(); s.buffer = nb; s.loop = true; const b = c.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; const g = c.createGain(); g.gain.value = 0; s.connect(b); b.connect(g); g.connect(out); s.start(); return { b, g }; };
+    this.air = hiss('bandpass', 700, .8); this.wind = hiss('lowpass', 260, .4);
+    this.pad = [110, 164.81, 220, 277.18].map((f, i) => { const o = c.createOscillator(), o2 = c.createOscillator(), g = c.createGain(), lp = c.createBiquadFilter(); o.type = o2.type = 'triangle'; o.frequency.value = f; o2.frequency.value = f * 1.003; lp.type = 'lowpass'; lp.frequency.value = 420; g.gain.value = 0; o.connect(lp); o2.connect(lp); lp.connect(g); g.connect(out); g.connect(rv); o.start(); o2.start(); return { g, o, o2, lp }; });
+    if (c.state !== 'running') c.resume();
+  },
+  note(f, g, len = 1.6, soft = .03, wet = .5) { const c = this.c, t = c.currentTime + .005, a = c.createGain(), lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(f * 4.5, t); lp.frequency.exponentialRampToValueAtTime(f * 1.4, t + len * .5); a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(g, t + soft); a.gain.exponentialRampToValueAtTime(.0004, t + len); for (const [m, k] of [[1, 1], [2, .22], [3.01, .05]]) { const o = c.createOscillator(), og = c.createGain(); o.frequency.value = f * m; og.gain.value = k; o.connect(og); og.connect(lp); o.start(t); o.stop(t + len + .05); } lp.connect(a); a.connect(this.out); const w = c.createGain(); w.gain.value = wet; a.connect(w); w.connect(this.rv); },
+  thud(f, g, len, d = 0) { const c = this.c, t = c.currentTime + .005 + d, o = c.createOscillator(), a = c.createGain(); o.frequency.setValueAtTime(f * 1.7, t); o.frequency.exponentialRampToValueAtTime(f, t + .06); a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(g, t + .012); a.gain.exponentialRampToValueAtTime(.0004, t + len); o.connect(a); a.connect(this.out); o.start(t); o.stop(t + len + .05); },
+  puff(f, g, len, d = 0) { const c = this.c, t = c.currentTime + .005 + d, s = c.createBufferSource(), b = c.createBiquadFilter(), a = c.createGain(); s.buffer = this.noise; b.type = 'bandpass'; b.frequency.value = f; b.Q.value = .7; a.gain.setValueAtTime(0, t); a.gain.linearRampToValueAtTime(g, t + .015); a.gain.exponentialRampToValueAtTime(.0004, t + len); s.connect(b); b.connect(a); a.connect(this.out); s.start(t, Math.random()); s.stop(t + len + .05); },
+  // A low pentatonic. The tune climbs with the hill and wanders a little
+  event(e, w) {
+    if (!this.c || this.c.state !== 'running') return; const S = [110, 123.47, 138.59, 164.81, 185, 220, 246.94, 277.18, 329.63], b = w.body, inside = this.inside || 0, q = 1 - w.still;
+    if (e.type === 'strike') { this.thud(58, .20 * e.k * (.35 + .65 * q), .16); this.puff(900, .035 * e.k * (.4 + .6 * q), .12); this.n = (this.n || 0) + 1; const h = clamp((w.path.line(w.x) - w.path.h[0]) / w.path.up, 0, 1), i = Math.round(h * 4 + [0, 2, 1, 3, 0, 1, 2, 4][this.n % 8] * .9); if (q > .1 && (this.n % 2 || hash(this.n) > .5)) this.note(S[clamp(i, 0, 8)], (.085 + .03 * hash(this.n * 3)) * (.45 + .55 * b.wits) * q, 2.2, .04); }
+    if (e.type === 'beat') { const g = (.045 + .10 * clamp((b.HR - 90) / 80, 0, 1) + .22 * inside) * b.SV / 100 * (.35 + .65 * q); this.thud(46, g, .16); this.thud(60, g * .6, .11, clamp(.33 - (b.HR - 60) * .0011, .2, .33)); }
+    if (e.type === 'pluck') this.note(277.18, .10, 1.4, .02); if (e.type === 'bite') { this.puff(1500, .05, .07); this.puff(1100, .04, .07, .14); [164.81, 220, 277.18].forEach((f, i) => setTimeout(() => this.c && this.note(f, .07, 2.6, .12), 260 + i * 130)); }
+    if (e.type === 'stumble') { this.puff(420, .16, .2); this.thud(80, .3, .2); this.note(103.83, .10, 1.2, .02); } if (e.type === 'seen' && q > .5) this.note(329.63, .022, 1.2, .08);
+  },
+  step(dt, w, ctl) {
+    if (!this.c) return; const c = this.c, t = c.currentTime, b = w.body; this.inside = (this.inside || 0) + ((ctl.zone ? 1 : 0) - (this.inside || 0)) * Math.min(1, dt * 4); if ((this.k = (this.k || 0) + 1) % 4) return;
+    const fl = Math.abs(b.flow), inn = b.flow > 0; this.air.g.gain.setTargetAtTime(clamp(fl * .05, 0, .085) * (1 + this.inside * 1.1), t, .05); this.air.b.frequency.setTargetAtTime((inn ? 880 : 520) + fl * 90, t, .06); this.wind.g.gain.setTargetAtTime(.02 + .22 * w.wind, t, .4); this.wind.b.frequency.setTargetAtTime(200 + 260 * w.wind, t, .5);
+    const well = clamp(b.wits, 0, 1) * (1 - .5 * smooth(2, 8, b.La)), dawn = w.done ? smooth(0, 6, w.arrive) : 0, lv = [.040, .026 * well, .020 * well, (.004 + .022 * dawn) * well]; this.pad.forEach((p, i) => { p.g.gain.setTargetAtTime(lv[i] * (1 + .6 * dawn), t, .8); p.lp.frequency.setTargetAtTime(300 + 260 * well + 500 * dawn + 60 * b.V, t, .3); });
+  },
+  hush(h) { if (!this.c) return; if (h) this.c.suspend(); else this.c.resume(); }
+};
+
+// ---------- Hands, clock and words ----------
+{
+  const cv = document.getElementById('c'), say = document.getElementById('say'), nums = document.getElementById('nums'), partEl = document.getElementById('part'), reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let ink, W = 0, H = 0;
+  try { ink = new Ink(cv); } catch (e) { say.textContent = 'This walk needs a newer browser with WebGL 2.'; say.className = 'on'; throw e; }
+  const scene = new Scene(ink); const LEAN = reduce ? 1.10 : 1.36, LEAN2 = reduce ? 1.04 : 1.16; let w, seed = 1; const touches = new Map(), ctl = { light: null, press: false, lead: null, zone: null, help: null, guide: false };
+  let idle = [1.15, 1.02], started = false, told = {}, did = {}, queue = [], sayT = 0, quiet = 0;
+  const start = s => { seed = s; w = new Walk(s); w.wind = 0; scene.gy = undefined; scene.pan = 0; scene.turn = 0; scene.air = []; scene.pulses = []; scene.sparks = []; scene.rings = []; scene.poseT = undefined; };
+  function fit() { W = innerWidth; H = innerHeight; ink.size(W, H, Math.min(devicePixelRatio || 1, 2.25)); scene.layout(W, H); }
+  addEventListener('resize', fit); fit(); start(1);
+
+  // What a new touch is for. Ahead leads; fruit is eaten; the ground at or behind his feet means stand still.
+  // Level with a part of the body, on it, behind it or close in front of it, helps that part, however far back the finger is.
+  const bandAt = y => y > w.T(0, .56)[1] ? 'head' : y > w.T(0, .235)[1] ? 'chest' : y > w.T(0, -.07)[1] ? 'belly' : 'legs';
+  // Fruit is easy to hit: anything within about a thumb's width counts, one tap is enough, and it never changes who is leading or helping
+  function fruitAt(x, y) { let best = null, m = 50; for (const t of w.path.trees) for (const q of t.fruit) if (q.on && t.x + q.dx > w.x - .7) { const d = Math.hypot(scene.X(t.x + q.dx) - x, scene.Y(w.path.at(t.x) + q.y) - y); if (d < m) { m = d; best = q; } } return best; }
+  const fruitNear = () => w.path.trees.some(t => t.fruit.some(q => q.on && t.x + q.dx > w.x - .5 && t.x + q.dx < w.x + 3));
+  function zoneAt(x, y) {
+    const p = scene.inv(x, y), dx = p[0] - w.x, px = 1 / scene.Z;
+    if (p[1] < w.path.at(p[0]) - 24 * px) return null;
+    const z = bandAt(p[1]), c = scene.part(w, z)[0] - w.x, front = z === 'legs' ? Math.max(.30 + 18 * px, Math.max(...w.legs.map(l => l.ax)) - w.x + .10) : c + .15 + 34 * px; return dx < front ? z : null;
+  }
+  const spot = { chest: [.0, .36], belly: [.02, .1], legs: [.02, -.42], head: [.02, .7] }, spotAt = z => z === 'head' ? w.H(.02, .16) : z === 'legs' ? [w.x + .02, w.py - .42] : w.T(...spot[z]);
+  cv.addEventListener('pointerdown', e => { e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch (_) { } Sound.wake(); started = true; quiet = 0; if (w.done && w.arrive > 12) { start(seed + 1); return; } const f = w.done ? null : fruitAt(e.clientX, e.clientY); if (f) { f.want = !w.hand || w.hand.f !== f; did.fruit = 1; } touches.set(e.pointerId, { x: e.clientX, y: e.clientY, pick: !!f, zone: f ? null : zoneAt(e.clientX, e.clientY) }); });
+  cv.addEventListener('pointermove', e => { const t = touches.get(e.pointerId); if (!t) return; t.x = e.clientX; t.y = e.clientY; if (t.pick && !fruitAt(t.x, t.y) && t.x > scene.base.x + 60) t.pick = false; if (!t.zone && !t.pick) { const f = fruitAt(t.x, t.y); if (f) f.want = true; } if (t.zone) t.zone = bandAt(scene.inv(t.x, t.y)[1]); });   // a helping finger stays a helping finger; sliding it up or down moves the attention
+  const up = e => touches.delete(e.pointerId); cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); cv.addEventListener('lostpointercapture', up);
+  for (const n of ['touchstart', 'touchmove', 'gesturestart', 'contextmenu', 'dblclick']) cv.addEventListener(n, e => e.preventDefault(), { passive: false });
+  const keys = {}; addEventListener('keydown', e => { keys[e.key] = 1; Sound.wake(); started = true; if (e.key === ' ' || e.key.startsWith('Arrow')) e.preventDefault(); }); addEventListener('keyup', e => { keys[e.key] = 0; });
+
+  // Slide the walker clear of the helping finger, so the part being helped is never under it, and keep clear of a leading finger too
+  let guideT = 0; function place(h, lead) {
+    if (!h) { scene.clear = null; return; } const B = scene.base, x0 = B.x, C = Math.min(92, W * .235), hi = lead ? Math.max(70, Math.min(lead.x - 74, W - 96)) : W - 130, R = clamp(Math.max(x0, h.x + C), 62, hi), L = clamp(Math.min(x0, h.x - C), 62, hi);
+    if (!h.side) { const r = Math.min(C, Math.abs(R - h.x)), l = Math.min(C, Math.abs(L - h.x)); h.side = r > l + 8 ? 1 : l > r + 8 ? -1 : Math.abs(R - x0) <= Math.abs(L - x0) ? 1 : -1; } scene.clear = h.side > 0 ? R : L;
+  }
+  function hands(dt) {
+    let lead = null, zone = null; for (const t of touches.values()) { if (t.zone) zone = t; else if (t.pick) continue; else if (!lead || t.x > lead.x) lead = t; }
+    ctl.zone = w.done ? null : zone ? zone.zone : keys[' '] ? 'chest' : null; if (w.done) zone = lead = null; ctl.press = !!lead; ctl.help = zone; if (lead) did.lead = 1; if (zone) did.zone = 1; if (lead && zone) did.both = (did.both || 0) + dt;
+    ctl.guide = guideT > 0; guideT -= dt; place(zone, lead);
+    if (lead) { const lift = 46; const g = scene.inv(lead.x, lead.y - lift), B = scene.base, d = (lead.x - B.x) / B.Z; ctl.lead = [w.x + d, g[1]];   // pace is read from the screen, so it holds steady while the view leans in
+      ctl.finger = scene.inv(lead.x, lead.y); ctl.light = ctl.light ? [ctl.light[0] + (g[0] - ctl.light[0]) * Math.min(1, dt * 22), ctl.light[1] + (g[1] - ctl.light[1]) * Math.min(1, dt * 22)] : g; idle = [clamp(d, .7, 1.3), clamp(g[1] - w.path.at(w.x + 1), .5, 1.7)]; }
+    else if (keys.ArrowRight || keys.ArrowLeft) { const g = [w.x + (keys.ArrowRight ? 1.5 : .1), w.path.at(w.x + 1.2) + .3]; ctl.lead = g; ctl.light = g.slice(); ctl.press = true; }
+    else { ctl.lead = null; ctl.finger = null; const T = w.t, g = [w.x + idle[0] + Math.sin(T * .7) * .10, w.path.at(w.x + idle[0]) + idle[1] + Math.sin(T * 1.1) * .07], k = 1 - Math.exp(-dt * 2.6); if (!ctl.light) ctl.light = g; ctl.light = [ctl.light[0] + w.v * dt * (1 - k) + (g[0] - ctl.light[0]) * k, ctl.light[1] + (g[1] - ctl.light[1]) * k]; }
+    w.gaze += (clamp(Math.atan2(ctl.light[1] - (w.py + .66), Math.max(.35, ctl.light[0] - w.x)), -.95, .55) - w.gaze) * Math.min(1, dt * 5);
+  }
+  // A few words, each said once in a lifetime of the page, never over the body
+  const BREATHE = 'Press to breathe in, let go to breathe out.', tell = (id, s, now) => { if (told[id]) return; told[id] = 1; if (now) { queue.unshift(s); sayT = Math.min(sayT, 0); } else queue.push(s); };
+  function words(dt) {
+    const b = w.body, g = w.path.grade(w.x); sayT -= dt;
+    if (!w.done && (w.still > 0 || w.path.end - w.x < 50)) { queue = []; guideT = 0; if (say.className) { say.className = ''; sayT = .9; } return; }   // no words from the level top until the walk is over
+    if (!w.done) { if (w.t > .8) tell('lead', 'Touch ahead to lead the way.'); if ((touches.size || w.t > 9) && w.t > 6) tell('body', 'Touch beside the body to help that part.'); if (told.body && !did.both && (did.lead && did.zone && w.t > 14 || w.t > 26)) tell('two', 'One finger can lead while another helps.');
+      const c = w.call && w.call.t > .5 ? w.call.z : null; if (!did.fruit && w.path.trees.some(t => t.fruit.some(f => f.on && t.x + f.dx - w.x < 2.4 && t.x + f.dx > w.x))) tell('fruit', 'Tap the fruit if you would like some.');
+      if (c === 'legs') tell('hill', 'The legs are calling for blood.'); if (c === 'chest') tell('breath', BREATHE); if (ctl.zone === 'chest') tell('breath', BREATHE, 1); if (c === 'head' && w.rockyAhead() || w.stumbles) tell('trip', 'Rocky ground: slow down, or touch beside the head.'); }
+    else if (w.arrive > 18 && !told['end' + seed]) { told['end' + seed] = 1; queue = [`${w.body.beats} heartbeats, ${w.body.breaths} breaths, ${w.steps} steps, ${w.stumbles === 1 ? '1 stumble' : (w.stumbles || 'no') + ' stumbles'}.`, 'Touch to walk on.']; }
+    if (sayT <= 0) { if (say.className) { say.className = ''; sayT = .9; } else if (queue.length) { say.textContent = queue.shift(); say.className = 'on'; if (/beside the body|One finger/.test(say.textContent)) guideT = 5; sayT = say.textContent.startsWith('Touch to walk') ? 1e9 : w.done ? 6 : 4.2; } }
+    if (!w.done && sayT > 1e6) { say.className = ''; sayT = 1; }
+  }
+  // The readings. While he walks they sit at the pen, each beside its own line; on the last picture each names its line and gives the range
+  let numT = 0, wasEnd = null; const nEl = [...nums.children], unit = (n, v, u) => `<i>${n}</i> ${v}<i>${u}</i>`;
+  function numbers(dt) {
+    numT -= dt; const pan = scene.pan, end = pan > .5, a = end ? smooth(.9, .99, pan) : clamp(1 - pan * 4 - 1.8 * (scene.te || 0), 0, 1) * (1 - .3 * smooth(1.05, 1.5, scene.z)), [px, py] = end ? scene.left || [0, 0] : scene.pen || [0, 0], off = scene.off || [0, 0, 0, 0]; nums.style.opacity = a * (end ? 1 : 1 - w.still);
+    nEl.forEach((el, i) => { const y = end ? py + off[i] - [21, 17, off[2] * .22, 16][i] : py + off[i] - [6, 6, 9, 1][i] + (i === 1 ? (97 - 100 * w.body.sat) * 2 : 0); el.style.transform = `translate(${(end ? px : px + 11).toFixed(1)}px,${y.toFixed(1)}px)`; });
+    if (numT > 0 && wasEnd === end) return; numT = .5; wasEnd = end; const b = w.body, R = w.range || {}, r = (k, m = 1, d = 0) => R[k] ? `${(R[k][0] * m).toFixed(d)} to ${(R[k][1] * m).toFixed(d)}` : '', g = (k, m = 1, d = 0) => end ? r(k, m, d) : (b[k] * m).toFixed(d);
+    nEl[0].innerHTML = unit('HR', g('HR'), ' bpm'); nEl[1].innerHTML = unit('SpO₂', g('sat', 100), '%'); nEl[2].innerHTML = unit('Breath', g('VE'), ' L/min'); nEl[3].innerHTML = (end ? R.La && R.La[1] : b.La) > 1.9 ? unit('Lactate', g('La', 1, 1), ' mmol/L') : '';
+  }
+  // The part being helped says what it is and what the finger is changing, on the side away from the finger
+  const NAME = { head: 'Brain', chest: 'Lungs', belly: 'Gut', legs: 'Legs' }, TINT = { head: '#7df0e4', chest: '#cfeaff', belly: '#ffd07a', legs: '#ff9d80' }; let partT = 0, partZ = null, partX = null, partY = 0;
+  function caption(dt) {
+    const h = ctl.help, z = ctl.zone, k = scene.zoneK && z ? scene.zoneK[z] : 0; partEl.style.opacity = z ? smooth(.25, .9, k) : 0; if (!z) { partX = null; return; } partT -= dt; const b = w.body;
+    const [cx, cy, rx] = scene.part(w, z), X = scene.X(cx), Y = scene.Y(cy), side = !h || h.x < X ? 1 : -1; let x = X + rx * scene.Z + 16, y = Y - 26; if (side < 0) { y = h.y - 98; x = clamp(h.x - 34, X + 52, W - 152); } else if (x > W - 150) { x = h ? clamp(h.x - 70, 14, X - rx * scene.Z - 150) : W - 150; x = Math.max(x, 14); if (h) y = h.y - 98; } if (side > 0 && w.bend > .3 && X < W * .6) { x = W - 152; y = Y + 8; } if (ctl.press) for (const t of touches.values()) if (!t.zone && t.x > x - 40 && t.y > y - 40 && t.y < y + 100) y = t.y - 118;
+    y = clamp(y, 92, H - 80); if (partX == null) { partX = x; partY = y; } const e = Math.min(1, dt * 7); partX += (x - partX) * e; partY += (y - partY) * e; partEl.style.transform = `translate(${partX.toFixed(1)}px,${partY.toFixed(1)}px)`; if (partZ === z && partT > 0) return; partT = .2; partZ = z; partEl.style.color = TINT[z];
+    const t = { head: [`sees ${w.seeFar.toFixed(1)} m ahead`, w.rockyAhead() ? 'placing each step' : `blood flow ${b.Q.brain.toFixed(2)} L/min`], chest: [`this breath ${Math.max(0, b.V).toFixed(1)} L`, `PaCO₂ ${b.PCO2.toFixed(0)} mmHg`], belly: [`blood flow ${b.Q.gut.toFixed(1)} L/min`, `${(100 * b.Q.gut / b.CO).toFixed(0)}% of the heart's output`], legs: [`blood flow ${b.Q.leg.toFixed(1)} L/min`, `lactate ${b.La.toFixed(1)} mmol/L`] }[z];
+    partEl.innerHTML = `<b>${NAME[z]}</b><i>${t[0]}</i><i>${t[1]}</i>`;
+  }
+
+  function tick(dt) { hands(dt); w.events.length = 0; w.wind += (smooth(1450, 1850, w.path.altitude(w.x)) * (w.done ? .45 : 1) * (.7 + .3 * Math.sin(w.t * .9)) - w.wind) * Math.min(1, dt); if (ctl.finger && ctl.press) { const f = ctl.finger, L = ctl.light; for (const t of w.path.trees) for (const q of t.fruit) if (q.on && Math.hypot(t.x + q.dx - f[0], w.path.at(t.x) + q.y - f[1]) < .24) ctl.light = [t.x + q.dx, w.path.at(t.x) + q.y]; w.update(dt, ctl); ctl.light = L; } else w.update(dt, ctl); for (const e of w.events) { scene.fire(e, w); Sound.event(e, w); } scene.step(dt, w, ctl); Sound.step(dt, w, ctl); }
+  function look(dt) { const z = ctl.zone, p = z && spotAt(z); scene.lean = fruitNear() ? .96 : ctl.press ? LEAN2 : LEAN; scene.view(w, z ? [p[0] - w.x, p[1] - w.py] : null, dt); }
+  function frame(dt) { look(dt); scene.draw(w, ctl); numbers(dt); caption(dt); words(dt); }
+  let last = 0, acc = 0, slow = 0; function loop(now) { requestAnimationFrame(loop); if (window.__hold) return; const d = Math.min(.05, (now - last) / 1000 || .016); last = now; acc += d; let n = 0; while (acc >= 1 / 60 && n++ < 3) { tick(1 / 60); acc -= 1 / 60; } if (n >= 3) acc = 0; frame(d);
+    slow = lerp(slow, d, .03); if (slow > .026 && ink.dpr > 1.6 && w.t > 4) { ink.size(W, H, ink.dpr - .35); slow = .016; } }
+  document.addEventListener('visibilitychange', () => { Sound.hush(document.hidden); last = performance.now(); touches.clear(); });
+  frame(.016); requestAnimationFrame(loop);
+  window.__walk = { get w() { return w; }, scene, ctl, touches, start, run(s) { const n = Math.round(s * 60); for (let i = 0; i < n; i++) { tick(1 / 60); if (i >= n - 4) frame(1 / 60); else { look(1 / 60); numbers(1 / 60); caption(1 / 60); words(1 / 60); } } } };
+}
+
+</script>
+</body>
+</html>
