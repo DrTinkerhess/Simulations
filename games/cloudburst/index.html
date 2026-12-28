@@ -3,150 +3,113 @@
 <head>
 <meta charset="utf-8">
 <title>Cloudburst | Martin Tinkerhess, MD</title>
-<meta name="description" content="Spin liquid rainbow reels that write a song, and let its rain light up a pool. No money, no prizes, and it ends.">
+<meta name="description" content="Spin liquid rainbow reels and pour steel balls down a glowing pin board. No money, no prizes, and it ends.">
 <meta property="og:title" content="Cloudburst">
-<meta property="og:description" content="Spin liquid rainbow reels that write a song, and let its rain light up a pool. No money, no prizes, and it ends.">
+<meta property="og:description" content="Spin liquid rainbow reels and pour steel balls down a glowing pin board. No money, no prizes, and it ends.">
 <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bagel+Fat+One&family=Figtree:wght@500;700&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:dark;--bg:#0d0710;--ink:#fff4ea;--soft:#d9c6d6;--c0:#ff4f64;--c1:#ffab2e;--c2:#4fe08a;--c3:#38bbff;--c4:#ab70ff}
+:root{color-scheme:dark;--bg:#0d0710;--ink:#fff4ea;--soft:#d9c6d6}
 *{box-sizing:border-box;margin:0;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;background:var(--bg);color:var(--ink);overflow:hidden;overscroll-behavior:none}
-body{position:fixed;left:0;top:0;width:100%;font:500 15px/1.3 Figtree,system-ui,sans-serif;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+body{position:fixed;left:0;top:0;width:100%;font:500 16px/1.4 Figtree,system-ui,sans-serif;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}
 :focus-visible{outline:3px solid #fff;outline-offset:3px}
 [hidden]{display:none!important}
 #cv{position:absolute;inset:0;width:100%;height:100%;display:block}
 #pull{position:absolute;border-radius:28px;touch-action:none}
-#top{position:absolute;left:0;right:0;top:0;padding:calc(10px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) 0 max(18px,env(safe-area-inset-left,0px));display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none}
-#top button{pointer-events:auto;min-width:44px;height:44px;border-radius:22px;background:#ffffff1c;padding:0 14px;font-weight:700}
-#top button svg{display:block;margin:auto}
-#btns{display:flex;gap:8px}
-#count{font:400 42px/1 "Bagel Fat One",Figtree,system-ui,sans-serif;font-variant-numeric:tabular-nums;transform-origin:0 60%}
-#rate{color:var(--soft);margin-top:3px;font-size:14px;min-height:18px}
+#top{position:absolute;left:0;right:0;top:0;padding:calc(8px + env(safe-area-inset-top,0px)) max(14px,env(safe-area-inset-right,0px)) 0 max(18px,env(safe-area-inset-left,0px));display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none}
+#btns{display:flex;gap:4px}
+#btns button{pointer-events:auto;width:44px;height:44px;opacity:.75}
+#btns svg{display:block;margin:auto}
 #meter{transition:opacity 2.5s}
-#msg{position:absolute;left:0;right:0;text-align:center;font:400 25px/1.12 "Bagel Fat One",Figtree,system-ui,sans-serif;pointer-events:none;opacity:0;transition:opacity .35s;padding:0 24px;text-shadow:0 2px 18px #0d0710,0 0 5px #0d0710}
-#msg.on{opacity:1}
-#msg small{display:block;font:700 15px/1.3 Figtree,system-ui,sans-serif;color:#eadbe6;margin-top:2px}
-#msg.hint{font:700 18px/1.3 Figtree,system-ui,sans-serif}
-#bar{position:absolute;left:50%;transform:translateX(-50%);bottom:0;width:min(100%,600px);padding:0 10px calc(12px + env(safe-area-inset-bottom,0px));display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;transition:opacity 1s}
+#count{font:400 38px/1 "Bagel Fat One",Figtree,system-ui,sans-serif;font-variant-numeric:tabular-nums;transform-origin:0 60%}
+#dots{display:flex;gap:5px;margin-top:6px}
+#dots i{width:7px;height:7px;border-radius:4px;background:#ffffff30;transition:background .6s}
+#cups{transition:opacity 1.5s}
+#cups b{position:absolute;transform:translate(-50%,-50%);font:400 15px/1 "Bagel Fat One",Figtree,sans-serif;pointer-events:none;text-shadow:0 0 6px #0d0710,0 0 3px #0d0710;transition:scale .25s}
+#cups b.hit{scale:1.75;transition:scale .04s}
+#bar{position:absolute;left:0;right:0;bottom:0;padding-bottom:calc(10px + env(safe-area-inset-bottom,0px));display:flex;justify-content:center;gap:26px;transition:opacity 1s}
 #bar.off{opacity:0;pointer-events:none}
-.up{position:relative;overflow:hidden;border-radius:20px;background:#170d1dcc;text-align:left;padding:8px 4px 7px 10px;min-height:84px;display:flex;flex-direction:column;color:var(--ink);transition:transform .12s,background .3s}
-.up i{position:absolute;left:0;right:0;bottom:0;height:0;background:var(--c);opacity:.3;transition:height .25s}
-.up>*:not(i){position:relative}
-.up b{font-weight:700;font-size:14px;line-height:1.15;letter-spacing:-.025em;white-space:nowrap}
-.up span{font-size:13px;line-height:1.18;color:#eadbe6;margin-top:2px;flex:1;letter-spacing:-.01em}
-.up em{font-style:normal;font-weight:700;font-variant-numeric:tabular-nums;margin-top:3px;line-height:1.15;color:var(--c)}
-.up.ok{background:var(--c)}
-.up.ok,.up.ok span,.up.ok em{color:#160a18}
-.up.ok i{opacity:0}
-.up:active{transform:scale(.95)}
+.up{--f:0;position:relative;width:60px;height:60px;border-radius:50%;background:conic-gradient(var(--c) calc(var(--f)*1turn),#ffffff24 0);display:grid;place-items:center;transition:transform .12s}
+.up::before{content:"";position:absolute;inset:4px;border-radius:50%;background:#160c1c}
+.up svg{position:relative;width:34px;height:34px;opacity:.72}
+.up.ok::before{background:var(--c)}
+.up.ok svg{opacity:1;color:#160a18}
+.up.ok{animation:beat 1.5s ease-in-out infinite}
+.up:active{transform:scale(.88)}
 .up.no{animation:no .25s}
-.up.done{justify-content:center}
-.up.done span{flex:none}
+.up.full{opacity:.28;background:none}
+@keyframes beat{50%{box-shadow:0 0 26px 3px var(--c)}}
 @keyframes no{30%{transform:translateX(-5px)}70%{transform:translateX(5px)}}
-#last{grid-column:1/-1;min-height:84px;align-items:center;text-align:center;--c:#fff}
-#last b{font:400 25px/1.05 "Bagel Fat One",Figtree,sans-serif}
-#last span{flex:none}
-#sheet{position:absolute;inset:0;background:#140a18f9;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;padding:calc(20px + env(safe-area-inset-top,0px)) 22px calc(30px + env(safe-area-inset-bottom,0px))}
-#sheet>div{max-width:560px;margin:auto}
-#sheet h1{font:400 34px/1.05 "Bagel Fat One",Figtree,sans-serif;margin:0 56px 14px 0;text-wrap:balance}
-#sheet h2{font:700 18px/1.25 Figtree,sans-serif;margin:22px 0 5px}
-#sheet p{font-size:16px;line-height:1.45;color:#eadbe6}
-#x{position:sticky;top:0;float:right;width:44px;height:44px;border-radius:22px;background:#ffffff1f;z-index:2}
-#strip{display:flex;align-items:flex-end;gap:2px;height:74px;margin:14px 0 6px}
-#strip u{flex:1;border-radius:3px 3px 0 0;background:#6d5a70;min-height:4px}
-#odds{display:grid;grid-template-columns:auto 1fr 1fr;gap:6px 14px;font-variant-numeric:tabular-nums;margin-top:8px;font-size:16px}
-#odds div:nth-child(-n+3){color:var(--soft);font-size:14px}
+#sheet{position:absolute;inset:0;background:#140a18f9;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;padding:calc(18px + env(safe-area-inset-top,0px)) 22px calc(28px + env(safe-area-inset-bottom,0px))}
+#sheet>div{max-width:520px;margin:auto}
+#sheet h1{font:400 32px/1.05 "Bagel Fat One",Figtree,sans-serif;margin:4px 56px 18px 0}
+#sheet p{color:#eadbe6;margin-top:14px}
+#x{position:sticky;top:0;float:right;width:44px;height:44px;border-radius:22px;background:#ffffff1f}
+#hist{display:flex;align-items:flex-end;gap:4px;height:120px}
+#hist div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:100%;text-align:center;font:400 15px/1.5 "Bagel Fat One",Figtree,sans-serif}
+#hist u{display:block;border-radius:4px 4px 0 0;min-height:3px}
+#odds{display:flex;gap:18px;margin-top:20px}
+#odds div{font-weight:700;font-variant-numeric:tabular-nums}
+#odds span{display:flex;gap:2px;margin-bottom:5px;height:10px;align-items:center}
+#odds span i{width:9px;height:9px;border-radius:5px;background:#ffab2e}
 .act{display:block;width:100%;min-height:50px;border-radius:25px;font-weight:700;margin-top:12px;background:#ffffff1f}
-a.act{color:inherit;text-decoration:none;text-align:center;line-height:50px}
-.act.main{background:var(--ink);color:#160a18;margin-top:24px}
+.act.main{background:var(--ink);color:#160a18;margin-top:26px}
 #fail{position:absolute;inset:auto 24px 45%;text-align:center;font-size:18px}
-@media(max-height:640px){#count{font-size:36px}}
-@media(prefers-reduced-motion:reduce){.up.no{animation:none}}
+@media(prefers-reduced-motion:reduce){.up.ok,.up.no{animation:none}}
+a.act{color:inherit;text-decoration:none;text-align:center;line-height:50px}
 </style>
 </head>
 <body>
 <canvas id="cv" aria-hidden="true"></canvas>
-<button id="pull" aria-label="Spin the reels"></button>
+<button id="pull" aria-label="Spin the reels, or stop one"></button>
+<div id="cups" aria-hidden="true"></div>
 <div id="top">
-  <div id="meter"><div id="count">0</div><div id="rate"></div></div>
+  <div id="meter"><div id="count" aria-label="Light">0</div><div id="dots" aria-hidden="true"></div></div>
   <div id="btns">
-    <button id="snd" aria-label="Sound" aria-pressed="true"></button>
-    <button id="info">Odds</button>
+    <button id="snd" aria-label="Turn sound off" aria-pressed="true"></button>
+    <button id="info" aria-label="How it works"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="9"/><path d="M11 10.300v5M11 6.700v.1"/></svg></button>
   </div>
 </div>
-<div id="msg" class="hint" aria-live="polite"></div>
 <div id="bar" class="off"></div>
-<div id="sheet" role="dialog" aria-modal="true" aria-label="Behind the glass" hidden><div>
+<div id="sheet" role="dialog" aria-modal="true" aria-label="How it works" hidden><div>
   <button id="x" aria-label="Close"><svg width="18" height="18" viewBox="0 0 18 18" style="display:block;margin:auto"><path d="M3 3l12 12M15 3L3 15" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
   <h1>Behind the glass</h1>
-  <p id="lead"></p>
-  <div id="strip" aria-hidden="true"></div>
-  <p id="stripcap" style="font-size:14px"></p>
-  <h2>Your odds right now</h2>
+  <div id="hist" aria-hidden="true"></div>
+  <p>Where your balls have landed. Every bounce is worked out as it happens, so nobody knows the cup until the ball is in it.</p>
   <div id="odds"></div>
-  <h2>It's decided when you let go</h2>
-  <p>The colors are picked before the reels move. Pulling harder, or tapping to stop them early, feels like skill and changes nothing.</p>
-  <h2>The last reel is slow on purpose</h2>
-  <p>When the first reels match, the last one takes an extra second. Nothing is at stake in that second. It's there so you lean in.</p>
-  <h2>Almost feels like a reason to go again</h2>
-  <p id="near"></p>
-  <h2>You can't tell which spin will pay</h2>
-  <p>Big matches come at random, so the next spin could always be the one. Rewards on that kind of schedule are the hardest to walk away from.</p>
-  <h2>There's always an upgrade in reach</h2>
-  <p>In most games like this the list never ends. Here you pick 9 of 15, and then one last upgrade lets you go.</p>
-  <h2>Things drift away if you don't grab them</h2>
-  <p>Bubbles rise and leave whether or not you pop them. A small fear of missing one keeps your eyes here. Another always comes.</p>
-  <h2>A tune you made is hard to leave</h2>
-  <p>Holding a note never changes your odds. It makes the song yours, and people value what they helped make.</p>
-  <h2>What isn't here</h2>
-  <p>No money, no prizes, no timers calling you back. If you hear nothing, check your phone's silent switch.</p>
-  <button class="act main" id="back">Back to the rain</button>
+  <p>Your chances of a match on each spin. The colors are set when the reels start, so stopping them early changes nothing.</p>
+  <p>No money, no prizes, and it ends.</p>
+  <button class="act main" id="back">Back</button>
   <button class="act" id="reset">Start over</button>
   <a class="act" href="../">All games</a>
 </div></div>
 
 <script id="core">
-/* Rules of the game, with no drawing or sound. Tests load this block on its own. */
+/* Rules of the spin and the upgrades, with no drawing or sound. Tests load this block on its own. */
 const Core = (() => {
   const PRISM = 5, P_PRISM = 0.07, PICKS = 9;
-  const PAY = [0, 10, 25, 120, 400, 1200];          // light by how many reels match
-  const NOTE = [0, 1, 1.4, 3, 6, 12];               // a song note's worth, by the match that wrote it
-  const PRICE = [90, 220, 520, 1200, 2400, 4200, 6500, 9000, 12000], LAST_PRICE = 16000;
-  // You pick 9 of these 15, so no run holds them all. Every card on offer costs the same.
+  const POUR = [0, 0, 6, 20, 45, 90];               // steel balls by how many reels match; a reel that doesn't match drops one
+  const PRICE = [60, 150, 350, 700, 1300, 2200, 3500, 5500, 8000], LAST_PRICE = 11500;
+  // Every upgrade is a thing you can see: on the reels, on the balls or on the board. You get 9 of the 15.
   const PATHS = {
-    chance: [
-      ["Wild prism", "A rare pearl that fits any color"],
-      ["Second chance", "One short? That reel respins"],
-      ["Fourth reel", "Four notes every spin"],
-      ["Fifth reel", "Five notes every spin"],
-      ["Own momentum", "Spins itself. Yours pay 1.5 times"]],
-    song: [
-      ["Longer song", "16 beats, and each pays more"],
-      ["Echo", "Every note answers itself"],
-      ["Low water", "A deep note under each bar"],
-      ["Harmony", "Every note finds a partner"],
-      ["Choir", "Chords, and notes pay double"]],
-    rain: [
-      ["Heavier drops", "All light pays half again"],
-      ["Open hands", "Rain you catch pays four times"],
-      ["Splitting drops", "Every drop lands twice"],
-      ["Gold drops", "1 in 25 is worth 12"],
-      ["Rainbow", "All light pays double"]]
+    reels: ["prism", "again", "four", "five", "auto"],
+    balls: ["more", "gold", "split", "sparks", "double"],
+    board: ["tulips", "bumpers", "wheel", "wide", "fountain"]
   };
-  const LAST = ["Let go", "It won't need you after this", LAST_PRICE];
-  const fresh = () => ({
-    v: 2, light: 0, total: 0, lv: { chance: 0, song: 0, rain: 0 }, free: false, lead: "",
-    song: Array(8).fill(null), head: 0,
-    st: { spins: 0, big: 0, near: 0, dry: 0, maxDry: 0, last: [], caught: 0, popped: 0 }
-  });
-  const reels = s => 3 + (s.lv.chance >= 3) + (s.lv.chance >= 4);
-  const mult = s => (s.lv.rain >= 1 ? 1.5 : 1) * (s.lv.rain >= 5 ? 2 : 1);
-  const pick = (s, r) => s.lv.chance >= 1 && r() < P_PRISM ? PRISM : Math.min(4, Math.floor(r() * 5));
+  const NAMES = {
+    prism: "Rainbow pearl that matches any color", again: "One color short, and that reel spins again", four: "Fourth reel", five: "Fifth reel", auto: "Spins itself when you rest",
+    more: "More balls", gold: "Gold balls, worth five", split: "Diamonds that split a ball in two", sparks: "Every pin a ball hits pays", double: "A lot more balls",
+    tulips: "Tulips that catch balls and open", bumpers: "Bumpers", wheel: "Wheel", wide: "Wider middle cup", fountain: "The lowest cups throw balls back up", last: "Let it all go"
+  };
+  const fresh = () => ({ v: 3, light: 0, total: 0, lv: { reels: 0, balls: 0, board: 0 }, free: false,
+    st: { spins: 0, big: 0, balls: 0, cups: Array(9).fill(0), slams: 0 } });
+  const reels = s => 3 + (s.lv.reels >= 3) + (s.lv.reels >= 4);
+  const pick = (s, r) => s.lv.reels >= 1 && r() < P_PRISM ? PRISM : Math.min(4, Math.floor(r() * 5));
   function match(a) {
     const n = [0, 0, 0, 0, 0]; let w = 0;
     for (const x of a) x === PRISM ? w++ : n[x]++;
@@ -154,92 +117,146 @@ const Core = (() => {
     return { hue: w === a.length ? PRISM : h, k: n[h] + w };
   }
   const isIn = (x, hue) => x === hue || x === PRISM;
-  const spinPay = (s, k, mine) => PAY[k] * mult(s) * (mine && s.lv.chance >= 5 ? 1.5 : 1);
-  function spin(s, r, mine = true) {
+  function spin(s, r) {
     const n = reels(s), first = Array.from({ length: n }, () => pick(s, r)), out = first.slice();
     let m = match(first), re = -1;
-    if (s.lv.chance >= 2 && m.k === n - 1) {
-      re = first.findIndex(x => !isIn(x, m.hue));
-      out[re] = pick(s, r); m = match(out);
-    }
-    const lead = match(first.slice(0, n - 1));
-    return { first, out, re, hue: m.hue, k: m.k, tease: lead.k === n - 1, pay: spinPay(s, m.k, mine) };
+    if (s.lv.reels >= 2 && m.k === n - 1) { re = first.findIndex(x => !isIn(x, m.hue)); out[re] = pick(s, r); m = match(out); }
+    return { first, out, re, hue: m.hue, k: m.k };
   }
-  const octave = (i, n) => Math.floor(i * 2 / n);
-  /* writes the spin into the looping song, stepping round held notes, and into the record of spins.
-     Returns the beat each reel wrote, or -1 when every beat is held. */
-  function settle(s, res) {
-    const n = res.out.length, L = s.song.length, wrote = [];
-    res.out.forEach((d, i) => {
-      let b = -1;
-      for (let q = 0; q < L; q++) { const j = (s.head + q) % L; if (!(s.song[j] && s.song[j].h) && !wrote.includes(j)) { b = j; break; } }
-      if (b >= 0) {
-        const hue = d === PRISM ? (res.hue === PRISM ? i % 5 : res.hue) : d;
-        s.song[b] = { d: hue, o: octave(i, n), k: isIn(d, res.hue) ? res.k : 1 }; s.head = (b + 1) % L;
-      }
-      wrote.push(b);
-    });
-    const st = s.st; st.spins++;
-    if (res.k >= 3) { st.big++; st.dry = 0; } else { st.dry++; st.maxDry = Math.max(st.maxDry, st.dry); }
-    if (res.k === n - 1) st.near++;
-    st.last.push(res.k); if (st.last.length > 40) st.last.shift();
-    return wrote;
+  const factor = s => (s.lv.balls >= 1 ? 1.4 : 1) * (s.lv.balls >= 5 ? 1.6 : 1);
+  const pour = (s, k) => Math.round(POUR[k] * factor(s));
+  /* how many balls each reel drops */
+  function drops(s, res) {
+    const hits = res.out.map((x, i) => i).filter(i => res.k > 1 && isIn(res.out[i], res.hue)), out = res.out.map(() => Math.round(factor(s)));
+    hits.forEach((i, q) => { out[i] = Math.floor(pour(s, res.k) / hits.length) + (q < pour(s, res.k) % hits.length ? 1 : 0); });
+    return out;
   }
-  /* a held note stays put, and ripens to double its worth over 10 loops */
-  function hold(s, i) { const n = s.song[i]; if (!n) return null; if (n.h) { delete n.h; delete n.r; } else { n.h = 1; n.r = 0; } return !!n.h; }
-  const held = s => s.song.filter(n => n && n.h).length;
-  const ripen = n => { if (n && n.h) n.r = Math.min(1, (n.r || 0) + .1); };
-  const noteWorth = (s, n) => NOTE[n.k] * (1 + (n.r || 0)) * mult(s) * (s.lv.song >= 1 ? 1.75 : 1) * (s.lv.song >= 5 ? 2 : 1);
-  const bassWorth = s => s.lv.song >= 3 ? 18 * mult(s) * (s.lv.song >= 5 ? 2 : 1) : 0;
-  const touch = s => s.lv.rain >= 2 ? 4 : 2;
-  const owned = s => s.lv.chance + s.lv.song + s.lv.rain;
-  const allDone = s => owned(s) >= PICKS;
-  const next = (s, p) => { const u = PATHS[p][s.lv[p]]; return u && !allDone(s) ? [u[0], u[1], PRICE[owned(s)]] : null; };
+  function settle(s, res) { s.st.spins++; if (res.k >= 3) s.st.big++; }
+  const has = (s, id) => { for (const p in PATHS) { const i = PATHS[p].indexOf(id); if (i >= 0) return s.lv[p] > i; } return false; };
+  const owned = s => s.lv.reels + s.lv.balls + s.lv.board, allDone = s => owned(s) >= PICKS;
+  const goal = s => allDone(s) ? LAST_PRICE : PRICE[owned(s)];
+  const next = (s, p) => !allDone(s) && PATHS[p][s.lv[p]] || null;
   function buy(s, p) {
-    const u = p === "last" ? (allDone(s) && !s.free ? LAST : null) : next(s, p);
-    if (!u || s.light < u[2]) return null;
-    s.light -= u[2];
-    if (p === "last") { s.free = true; return u; }
-    s.lv[p]++; s.lead = leader(s, p);
-    if (p === "song" && s.lv.song === 1) { s.song = s.song.concat(Array(8).fill(null)); s.head = 8; }
-    return u;
+    const id = p === "last" ? (allDone(s) && !s.free ? "last" : null) : next(s, p), cost = goal(s);
+    if (!id || s.light < cost) return null;
+    s.light -= cost; if (p === "last") s.free = true; else s.lv[p]++;
+    return id;
   }
-  /* the path you lean on sets the sound: two picks at least, and a tie keeps what was playing */
-  function leader(s, p) { let b = s.lead; for (const q of [p, "chance", "song", "rain"]) if (s.lv[q] >= 2 && s.lv[q] > (b ? s.lv[b] : 1)) b = q; return b; }
-  const goal = s => allDone(s) ? LAST[2] : PRICE[owned(s)];
-  const bubbles = s => owned(s) >= 4;
   /* exact chance of each match size, by going through every possible spin */
   function odds(s) {
-    const n = reels(s), pp = s.lv.chance >= 1 ? P_PRISM : 0, pr = x => x === PRISM ? pp : (1 - pp) / 5, out = [0, 0, 0, 0, 0, 0];
+    const n = reels(s), pp = s.lv.reels >= 1 ? P_PRISM : 0, pr = x => x === PRISM ? pp : (1 - pp) / 5, out = [0, 0, 0, 0, 0, 0];
     const go = (a, p) => {
       if (!p) return;
       if (a.length < n) { for (let x = 0; x < 6; x++) go(a.concat(x), p * pr(x)); return; }
       const m = match(a);
-      if (s.lv.chance >= 2 && m.k === n - 1) {
-        const i = a.findIndex(x => !isIn(x, m.hue));
-        for (let x = 0; x < 6; x++) { const b = a.slice(); b[i] = x; out[match(b).k] += p * pr(x); }
-      } else out[m.k] += p;
+      if (s.lv.reels >= 2 && m.k === n - 1) { const i = a.findIndex(x => !isIn(x, m.hue)); for (let x = 0; x < 6; x++) { const b = a.slice(); b[i] = x; out[match(b).k] += p * pr(x); } }
+      else out[m.k] += p;
     };
     go([], 1); return out;
   }
   function load(raw) {
     try {
-      const o = JSON.parse(raw), f = fresh();
-      if (!o || (o.v !== 1 && o.v !== 2) || !isFinite(o.light) || !Array.isArray(o.song)) return null;
+      const o = JSON.parse(raw), f = fresh(); if (!o || o.v !== 3 || !isFinite(o.light)) return null;
       const lv = {}; for (const p in PATHS) lv[p] = Math.max(0, Math.min(5, o.lv[p] | 0));
-      const L = lv.song >= 1 ? 16 : 8;
-      const ok = x => { if (!(x && x.d >= 0 && x.d < 5 && x.k >= 1 && x.k <= 5)) return null; const n = { d: x.d | 0, o: x.o ? 1 : 0, k: x.k | 0 }; if (x.h) { n.h = 1; n.r = Math.max(0, Math.min(1, +x.r || 0)); } return n; };
-      const song = Array.from({ length: L }, (_, i) => ok(o.song[i]));
-      const st = Object.assign(f.st, o.st); if (!Array.isArray(st.last)) st.last = [];
-      const s = { v: 2, light: Math.max(0, +o.light), total: Math.max(0, +o.total || 0), lv, free: !!o.free, lead: PATHS[o.lead] ? o.lead : "", song, head: (o.head | 0) % L, st };
-      if (!s.lead) s.lead = leader(s, "chance");
-      if (o.v === 1) s.light = Math.min(s.light, goal(s) * .9);       // the first version had other prices
-      return s;
+      const st = Object.assign(f.st, o.st); if (!Array.isArray(st.cups) || st.cups.length !== 9) st.cups = Array(9).fill(0);
+      return { v: 3, light: Math.max(0, +o.light), total: Math.max(0, +o.total || 0), lv, free: !!o.free, st };
     } catch (e) { return null; }
   }
-  return { PRISM, PICKS, PATHS, LAST, PAY, PRICE, fresh, reels, mult, match, isIn, spinPay, spin, settle, hold, held, ripen, noteWorth, bassWorth, touch, next, owned, allDone, buy, leader, goal, bubbles, odds, load, octave };
+  return { PRISM, PICKS, PATHS, NAMES, PRICE, LAST_PRICE, fresh, reels, match, isIn, spin, pour, drops, settle, has, owned, allDone, goal, next, buy, odds, load };
 })();
 if (typeof module !== "undefined") module.exports = Core;
+</script>
+
+<script id="board">
+/* The pin board. Balls, pins and cups are simulated 240 times a second; nothing about where a ball lands is decided beforehand.
+   All sizes are in units of k, one 380th of the board's width. */
+const Board = (() => {
+  const CUPS = [2, 5, 1, 10, 50, 10, 1, 5, 2], WIDTHS = [46, 40, 58, 34, 24, 34, 58, 40, 46], WIDE = [46, 40, 54, 33, 34, 33, 54, 40, 46];
+  const R = 7.2, PIN = 3.3, G = 980, STEP = 1 / 240, MAX = 170, TULIP = 20;
+  const make = () => ({ balls: [], pins: [], segs: [], cups: [], tulips: [], bumpers: [], wheel: null, acc: 0, k: 1, ev: [], x0: 0, w: 380, top: 0, cupY: 300, cupH: 30 });
+  function layout(B, o) {
+    const old = { x0: B.x0, w: B.w, top: B.top, cupY: B.cupY }; Object.assign(B, o); const k = B.k = B.w / 380, h = B.cupY - B.top, has = o.has || (() => false);
+    const X = f => B.x0 + B.w * f, Y = f => B.top + h * f;
+    B.tulips = has("tulips") ? [.31, .69].map((f, i) => Object.assign(B.tulips[i] || { open: 0, a: .22 }, { x: X(f), y: Y(.72) })) : [];
+    B.bumpers = has("bumpers") ? [.17, .83].map((f, i) => Object.assign(B.bumpers[i] || { hit: 0 }, { x: X(f), y: Y(.45), r: 12 * k })) : [];
+    B.wheel = has("wheel") ? Object.assign(B.wheel || { a: 0, w: 0 }, { x: X(.5), y: Y(.42), l: 23 * k }) : null;
+    const gems = has("split") ? [[.36, .17], [.64, .17]].map(([a, b]) => ({ x: X(a), y: Y(b) })) : [];
+    const keep = [...B.tulips.map(t => [t.x, t.y - 9 * k, 20 * k]), ...B.bumpers.map(b => [b.x, b.y, b.r]), ...(B.wheel ? [[B.wheel.x, B.wheel.y, B.wheel.l]] : []), ...gems.map(g => [g.x, g.y, 7 * k])];
+    const lit = new Map(B.pins.map(p => [p.id, p])), dx = B.w / 9, room = h - 34 * k, rows = Math.max(3, Math.round(room / (34 * k))), dy = room / rows;
+    B.pins = [];
+    for (let j = 0; j <= rows; j++) {
+      const row = rows - j, even = j % 2 === 0, y = B.cupY - 20 * k - j * dy;      // counted from the cups up, so the middle cup has a pin above it
+      for (let i = 0; i < (even ? 9 : 8); i++) {
+        const x = B.x0 + dx * (even ? i + .5 : i + 1);
+        if (j === 0 && i === 4 && has("wide")) continue;
+        if (keep.some(([a, b, r]) => Math.hypot(x - a, y - b) < r + PIN * k + 2 * R * k + 3 * k)) continue;
+        const id = j + ":" + i, was = lit.get(id); B.pins.push({ id, x, y, r: PIN * k, lit: was ? was.lit : 0, h: was ? was.h : 0, row, born: was ? was.born : undefined });
+      }
+    }
+    for (const g of gems) B.pins.push({ id: "g" + g.x, x: g.x, y: g.y, r: 7 * k, lit: 0, h: 5, gem: 1, row: 0 });
+    const ws = has("wide") ? WIDE : WIDTHS, sum = ws.reduce((a, b) => a + b); let x = B.x0;
+    B.cups = CUPS.map((v, i) => { const c = { x0: x, x1: x + B.w * ws[i] / sum, v, hit: B.cups[i] ? B.cups[i].hit : 0 }; x = c.x1; return c; });
+    B.segs = B.free ? [] : B.cups.slice(1).map(c => ({ ax: c.x0, ay: B.cupY, bx: c.x0, by: B.cupY + B.cupH, r: 2 * k }));
+    for (const b of B.balls) { b.x = B.x0 + (b.x - old.x0) / old.w * B.w; if (!o.free) b.y = B.top + (b.y - old.top) / Math.max(1, old.cupY - old.top) * h; b.r = R * k; }
+  }
+  function add(B, x, y, o) { if (B.balls.length >= MAX) return false; B.balls.push(Object.assign({ x, y, vx: 0, vy: 0, r: R * B.k, h: 0, age: 0, still: 0 }, o)); return true; }
+  const petal = (t, s, k) => { const bx = t.x + s * 7.5 * k, by = t.y, l = 19 * k; return { ax: bx, ay: by, bx: bx + s * Math.sin(t.a) * l, by: by - Math.cos(t.a) * l, r: 1.8 * k }; };
+  function hitPoint(b, px, py, rr, e, pvx, pvy) {      // push a ball out of a round thing and bounce it; returns how hard it hit
+    let dx = b.x - px, dy = b.y - py, d2 = dx * dx + dy * dy; const s = b.r + rr; if (d2 >= s * s) return -1;
+    const d = Math.sqrt(d2) || 1e-4; dx /= d; dy /= d; b.x = px + dx * s; b.y = py + dy * s;
+    const vx = b.vx - (pvx || 0), vy = b.vy - (pvy || 0), vn = vx * dx + vy * dy; if (vn >= 0) return 0;
+    const tx = vx - vn * dx, ty = vy - vn * dy; b.vx = (pvx || 0) + tx * .985 - e * vn * dx; b.vy = (pvy || 0) + ty * .985 - e * vn * dy; b.nx = dx; b.ny = dy; return -vn;
+  }
+  function hitSeg(b, s, e, spin) {
+    const ex = s.bx - s.ax, ey = s.by - s.ay, t = Math.max(0, Math.min(1, ((b.x - s.ax) * ex + (b.y - s.ay) * ey) / (ex * ex + ey * ey))), px = s.ax + ex * t, py = s.ay + ey * t;
+    return hitPoint(b, px, py, s.r, e, spin ? -spin.w * (py - spin.y) : 0, spin ? spin.w * (px - spin.x) : 0);
+  }
+  function sub(B, h, hand) {
+    const k = B.k, g = G * k, ev = B.ev, balls = B.balls, left = B.x0, right = B.x0 + B.w, gate = B.cupY + B.cupH;
+    for (const t of B.tulips) t.a += ((t.open ? .98 : .22) - t.a) * (1 - Math.exp(-h * 14));
+    if (B.wheel) { const q = B.wheel, was = Math.floor(q.a / (Math.PI / 2)); q.a += q.w * h; q.w *= Math.exp(-h * .9); if (Math.floor(q.a / (Math.PI / 2)) !== was && q.last) ev.push({ t: "turn", v: 3, x: q.x, y: q.y, b: q.last }); }
+    for (let i = balls.length - 1; i >= 0; i--) {
+      const b = balls[i]; b.vy += g * h; b.x += b.vx * h; b.y += b.vy * h; b.age += h;
+      if (b.x < left + b.r) { b.x = left + b.r; b.vx = Math.abs(b.vx) * .6; } else if (b.x > right - b.r) { b.x = right - b.r; b.vx = -Math.abs(b.vx) * .6; }
+      if (b.up) { if (b.vy > -30 * k) b.up = 0; continue; }        // thrown up by a fountain: rises in front of the pins
+      if (b.y < B.top - 60 * k) continue;
+      for (const p of B.pins) {
+        if (Math.abs(p.y - b.y) > 20 * k) continue;
+        const v = hitPoint(b, p.x, p.y, p.r, .5); if (v < 0) continue;
+        if (v > 26 * k) { p.lit = 1; p.h = b.h; ev.push({ t: "pin", v: v / k, x: p.x, y: p.y, b }); }
+        if (p.gem && !b.split) { b.split = 1; const s = Math.max(70 * k, Math.abs(b.vx)); if (add(B, b.x, b.y, { vx: -s, vy: b.vy, h: b.h, gold: b.gold, split: 1, lift: b.lift })) { b.vx = s; b.x += b.r; balls[balls.length - 1].x -= b.r; } ev.push({ t: "split", x: p.x, y: p.y, b }); }
+      }
+      for (const q of B.bumpers) if (Math.abs(q.y - b.y) < 40 * k) { const v = hitPoint(b, q.x, q.y, q.r, .8); if (v > 0) { const out = b.vx * b.nx + b.vy * b.ny, want = 340 * k; if (out < want) { b.vx += (want - out) * b.nx; b.vy += (want - out) * b.ny; } q.hit = 1; ev.push({ t: "bump", v: 5, x: q.x, y: q.y, b }); } }
+      const w = B.wheel; if (w && Math.hypot(b.x - w.x, b.y - w.y) < w.l + b.r + 4 * k) for (let q = 0; q < 4; q++) {
+        const a = w.a + q * Math.PI / 2, v0x = b.vx, v0y = b.vy, v = hitSeg(b, { ax: w.x, ay: w.y, bx: w.x + Math.cos(a) * w.l, by: w.y + Math.sin(a) * w.l, r: 2.4 * k }, .35, w);
+        if (v > 0) { w.w = Math.max(-16, Math.min(16, w.w - ((b.x - w.x) * (b.vy - v0y) - (b.y - w.y) * (b.vx - v0x)) / (w.l * w.l) * .5)); w.last = b; if (v > 40 * k) ev.push({ t: "wheel", v: v / k, x: b.x, y: b.y, b }); }
+      }
+      let gone = false;
+      for (const t of B.tulips) {
+        if (Math.abs(b.y - t.y) > 40 * k || Math.abs(b.x - t.x) > 44 * k) continue;
+        if (Math.abs(b.x - t.x) < 8 * k && b.y > t.y - 13 * k && b.y < t.y + 7 * k) { t.open = t.open ? 0 : 1; ev.push({ t: "tulip", x: t.x, y: t.y, v: TULIP, b }); gone = true; break; }
+        hitSeg(b, petal(t, -1, k), .3); hitSeg(b, petal(t, 1, k), .3);
+      }
+      if (gone) { balls.splice(i, 1); continue; }
+      if (b.y > B.cupY - b.r) for (const s of B.segs) { const v = hitSeg(b, s, .4); if (v > 60 * k) ev.push({ t: "wall", v: v / k, x: s.ax, y: B.cupY, b }); }
+      if (hand) { const v = hitPoint(b, hand.x, hand.y, hand.r, .35, hand.vx, hand.vy); if (v > 40 * k) ev.push({ t: "hand", v: v / k, x: b.x, y: b.y, b }); }
+      if (b.y > gate) {
+        let c = B.cups.findIndex(c => b.x < c.x1); if (c < 0) c = B.cups.length - 1; const cup = B.cups[c];
+        if (cup.v === 1 && B.has && B.has("fountain") && !b.lift && !B.free) { b.lift = 1; b.up = 1; b.vy = -Math.sqrt(2 * g * (gate - B.top) * (.72 + Math.random() * .3)); b.vx = (Math.random() - .5) * 120 * k; ev.push({ t: "lift", x: b.x, y: gate, b }); continue; }
+        cup.hit = 1; ev.push({ t: "cup", c, v: cup.v, x: b.x, y: b.y, b }); balls.splice(i, 1); continue;
+      }
+      if (Math.abs(b.vx) + Math.abs(b.vy) < 26 * k) { if ((b.still += h) > .35) { b.still = 0; b.vy = -150 * k; b.vx = (Math.random() - .5) * 200 * k; } } else b.still = 0;   // a ball at rest gets a tap
+    }
+    for (let i = 0; i < balls.length; i++) { const a = balls[i]; if (a.up) continue; for (let j = i + 1; j < balls.length; j++) { const b = balls[j], dx = b.x - a.x; if (dx > a.r * 2 || dx < -a.r * 2) continue; const dy = b.y - a.y, d2 = dx * dx + dy * dy, s = a.r + b.r; if (b.up || d2 >= s * s) continue;
+      const d = Math.sqrt(d2) || 1e-4, nx = dx / d, ny = dy / d, p = (s - d) / 2; a.x -= nx * p; a.y -= ny * p; b.x += nx * p; b.y += ny * p;
+      const vn = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny; if (vn < 0) { const q = vn * .8; a.vx += q * nx; a.vy += q * ny; b.vx -= q * nx; b.vy -= q * ny; if (vn < -90 * k) ev.push({ t: "ball", v: -vn / k, x: a.x, y: a.y, b: a }); } } }
+  }
+  function step(B, dt, hand) { B.acc = Math.min(B.acc + dt, .05); while (B.acc >= STEP) { B.acc -= STEP; sub(B, STEP, hand); } const e = B.ev; B.ev = []; return e; }
+  /* what an event pays, given the ball: gold is worth five; a bumper pays 5, a quarter turn of the wheel 3, and with sparks every pin pays 1 */
+  const pays = (e, has) => (e.t === "cup" || e.t === "tulip" || e.t === "turn" || e.t === "bump" ? e.v : e.t === "pin" && has("sparks") ? 1 : 0) * (e.b.gold ? 5 : 1);
+  return { CUPS, R, MAX, make, layout, add, step, pays, petal };
+})();
+if (typeof module !== "undefined") module.exports = Board;
 </script>
 
 <script>
@@ -248,76 +265,72 @@ if (typeof module !== "undefined") module.exports = Core;
 const $ = id => document.getElementById(id), TAU = Math.PI * 2;
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x, mix = (a, b, t) => a + (b - a) * t;
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-const RGB = [[1, .31, .39], [1, .67, .18], [.31, .88, .54], [.22, .73, 1], [.67, .44, 1], [1, .96, .9], [1, .84, .42]];
+const RGB = [[1, .31, .39], [1, .67, .18], [.31, .88, .54], [.22, .73, 1], [.67, .44, 1], [1, .96, .9], [1, .84, .42], [.80, .70, .56], [.50, .42, .66]];
 const CSS = RGB.map(c => "rgb(" + c.map(v => Math.round(v * 255)) + ")");
-const KEY = "cloudburst.v1";
+const CUPHUE = { 1: 8, 2: 3, 5: 2, 10: 1, 50: 6 };
+const KEY = "cloudburst.balls.1";
 
 /* ---------- State ---------- */
 let S = Core.fresh();
 try { S = Core.load(localStorage.getItem(KEY)) || S; } catch (e) {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
 let now = 0;                     // seconds, the only clock the visuals use
-let shown = S.light, income = 0, earned = 0;
-/* Weather and sound follow the path you lean on: chance brings wind, song brings aurora, rain brings a downpour */
-const wx = { chance: 0, song: 0, rain: 0 }; let skyT = 0, gust = 0, blow = 0, key = 0, keyNext = 0;
+let shown = S.light;
+const has = id => Core.has(S, id);
+/* What you lean on changes the air: the reels bring wind, the board brings aurora, the balls bring a rainbow */
+const wx = { reels: 0, board: 0 }; let skyT = 0, gust = 0, blow = 0;
 function stepWeather(dt) {
-  const n = Core.owned(S), full = Math.min(1, n / 5);
-  for (const p in wx) { const w = n ? Math.max(0, S.lv[p] / n - .2) / .5 : 0; wx[p] += (clamp(w, 0, 1) * full - wx[p]) * (1 - Math.exp(-dt * .5)); }
-  skyT += dt * (1 + 1.6 * wx.chance);
-  gust = wx.chance * (Math.sin(now * .53) + .6 * Math.sin(now * 1.31 + 2) + .5) * (calm ? .4 : 1);
-  blow += (.35 + gust) * 230 * dt;
-  if (wx.chance > .1 && Math.random() < dt * 5 * wx.chance) poke(Math.random() * W, 60 * wx.chance * (Math.random() - .3), 4);
-  if (wx.rain > .05 && Math.random() < dt * 26 * wx.rain && rings.length < 60) rings.push({ x: Math.random() * W, dy: 4 + Math.random() * 40, h: S.song.find(Boolean) ? S.song[Math.floor(Math.random() * S.song.length)]?.d ?? 3 : 3, t: 0, r: 9 + Math.random() * 9 });
+  for (const p in wx) wx[p] += (clamp((S.lv[p] - 1) / 4, 0, 1) - wx[p]) * (1 - Math.exp(-dt * .5));
+  skyT += dt * (1 + 1.6 * wx.reels); gust = wx.reels * (Math.sin(now * .53) + .6 * Math.sin(now * 1.31 + 2) + .5) * (calm ? .4 : 1); blow += (.35 + gust) * 230 * dt;
+  for (let i = 0; i < 5; i++) tint[i] *= Math.exp(-dt * .12);
 }
-const beatLen = () => S.lead === "chance" ? .255 : S.lead === "song" ? .345 : .3;
+const tint = [0, 0, 0, 0, 0];    // colours of the balls that landed lately; the sky takes them on
 
 /* ---------- Layout: always sized to the part of the page that is really visible ---------- */
-let W = 390, H = 760, U = 380, cx = 195, reelH = 280, cy = 200, pitch = 120, songY = 380, songH = 40, poolHi = 480, poolLo = 600, barH = 120;
+let W = 390, H = 760, U = 380, cx = 195, reelH = 200, cy = 160, pitch = 100, poolY = 640, barH = 74, topY = 54;
+const B = Board.make();
 function layout(ease) {
   const de = document.documentElement, vv = window.visualViewport;
   W = Math.min(innerWidth, de.clientWidth || 1e9, vv ? vv.width * vv.scale : 1e9);
   H = Math.min(innerHeight, de.clientHeight || 1e9, vv ? vv.height * vv.scale : 1e9);
   document.body.style.width = W + "px"; document.body.style.height = H + "px";
-  const topH = $("btns").getBoundingClientRect().bottom + 14;
-  barH = S.free ? 96 : Math.max(90, $("bar").getBoundingClientRect().height);
-  const free = H - barH - topH;
-  U = Math.min(W, 620, free * 1.05);
-  cx = W / 2;
-  reelH = free * .5; cy = topH + reelH / 2;
-  songY = topH + free * .57; songH = clamp(free * .08, 22, 52);
-  poolHi = H - barH - free * .25; poolLo = H - barH - Math.max(66, free * .15);   // the water always shows above the cards
-  fitReels(!ease);
+  topY = $("btns").getBoundingClientRect().bottom + 2; barH = S.free ? 70 : Math.max(66, $("bar").getBoundingClientRect().height);
+  const free = H - barH - topY; cx = W / 2;
+  U = Math.min(W, 560, free * .82); reelH = clamp(free * .32, 120, 250); cy = topY + reelH / 2; poolY = H - barH - Math.max(30, free * .065);
+  fitReels(!ease); layBoard();
   const w = Math.min(W, pitch * R.length + 20), p = $("pull").style;
-  p.left = cx - w / 2 + "px"; p.width = w + "px"; p.top = topH + "px"; p.height = reelH + "px";
-  $("msg").style.top = songY + songH * .5 + 22 + "px";
+  p.left = cx - w / 2 + "px"; p.width = w + "px"; p.top = topY + "px"; p.height = reelH + "px";
   gl && sizeGL();
 }
-let pitchTo = 120;
-function fitReels(snap) { pitchTo = Math.min(U * .95 / R.length, reelH / 2.3); if (snap) pitch = pitchTo; }
+function layBoard() {
+  const bw = Math.min(W - 8, U - 4), cupH = 27 * bw / 380, end = S.free && melt > 1.2;
+  Board.layout(B, { x0: cx - (end ? W - 4 : bw) / 2, w: end ? W - 4 : bw, top: end ? 26 : topY + reelH + 2, cupY: poolY - 6 - cupH, cupH, has, free: S.free });
+  const box = $("cups"); if (box.childElementCount !== 9) { box.textContent = ""; Board.CUPS.forEach(v => { const b = document.createElement("b"); b.textContent = v; b.style.color = CSS[CUPHUE[v]]; box.append(b); }); }
+  B.cups.forEach((c, i) => { const s = box.children[i].style; s.left = (c.x0 + c.x1) / 2 + "px"; s.top = B.cupY + cupH * .56 + "px"; s.fontSize = Math.round(clamp(B.k, .5, 1.35) * 17) + "px"; });
+}
+let pitchTo = 100;
+function fitReels(snap) { pitchTo = Math.min(U * .95 / R.length, reelH / 1.95); if (snap) pitch = pitchTo; }
 const reelX = i => cx + (i - (R.length - 1) / 2) * pitch;
-const beadX = i => cx + ((i + .5) / S.song.length - .5) * Math.min(U * .94, 600);
-const beadY = n => songY + (n ? .5 - (n.o * 5 + n.d) / 9 : 0) * songH;
 
 /* ---------- Reels ---------- */
 const newReel = i => ({ p: i * 7 + Math.random(), v: 0, mode: "drift", syms: new Map(), b: 0, bv: 0, glow: 0, w: 1, tick: 0, born: now, hit: false });
 let R = Array.from({ length: Core.reels(S) }, (_, i) => newReel(i));
 function symAt(r, j) {
   let x = r.syms.get(j);
-  if (x === undefined) { x = S.lv.chance >= 1 && Math.random() < .07 ? 5 : Math.floor(Math.random() * 5); r.syms.set(j, x); if (r.syms.size > 60) for (const k of r.syms.keys()) if (k < r.p - 5) r.syms.delete(k); }
+  if (x === undefined) { x = S.lv.reels >= 1 && Math.random() < .07 ? 5 : Math.floor(Math.random() * 5); r.syms.set(j, x); if (r.syms.size > 60) for (const k of r.syms.keys()) if (k < r.p - 5) r.syms.delete(k); }
   return x;
 }
-let phase = "idle", res = null, spinT = 0, restT = 0, lastTouch = 0, drag = null, melt = S.free ? 9 : -1, spinPow = 1;
+let phase = "idle", res = null, spinT = 0, restT = -1, lastTouch = 0, drag = null, melt = S.free ? 9 : -1, spinPow = 1;
 
 function startSpin(pow, self) {
   if (phase !== "idle" || S.free || now < restT + .1) return;
-  res = Core.spin(S, Math.random, !self); phase = "spin"; spinT = now; spinPow = pow || 1;
+  res = Core.spin(S, Math.random); phase = "spin"; spinT = now; spinPow = pow || 1;
   const n = R.length;
   R.forEach((r, i) => {
     r.mode = "spin"; r.hit = false; r.v = Math.max(r.v, 3 + 9 * spinPow); r.bv += 220 * spinPow;
     r.stop = now + (self ? .8 + .3 * i : 1.8 + .45 * i);     // long enough to stop them yourself
     r.land = res.first[i];
   });
-  hint(null);
 }
 /* Touching a spinning reel stops it at once, and a swipe stops each one it crosses. The result was already set. */
 function slam(i) {
@@ -325,7 +338,7 @@ function slam(i) {
   const j = Math.ceil(r.p) + 1; r.syms.set(j, r.land);
   Object.assign(r, { mode: "brake", p0: r.p, j, t0: now, dur: .065, slam: true, tease: false, glow: 1.15 });
   let w = 0; R.forEach(q => { if (q.mode === "spin") q.stop = Math.max(q.stop, now + 2.6 + .45 * w++); });   // once you're stopping them, the rest wait for you
-  Snd.hush(); Snd.hit(i); poke(reelX(i), 150, 3); S.st.slams = (S.st.slams || 0) + 1;
+  Snd.hush(); Snd.hit(i); S.st.slams++;
   return true;
 }
 const reelAt = x => clamp(Math.floor((x - cx) / pitch + R.length / 2), 0, R.length - 1);
@@ -341,14 +354,13 @@ function landed(i) {
   const r = R[i], n = res.first.length;
   r.p = r.j; r.v = 0; r.mode = "rest"; r.bv += r.slam ? 820 : 360; r.glow = Math.max(r.glow, .55); r.tease = false;
   if (r.slam) { for (let q = 0; q < 18; q++) { const a = q / 18 * TAU; sparks.push({ x: reelX(i) + Math.cos(a) * pitch * .4, y: cy + Math.sin(a) * pitch * .4, vx: Math.cos(a) * 210, vy: Math.sin(a) * 210 - 30, h: r.land === 5 ? q % 5 : r.land, r: 2.2, t: 0, T: .45 }); } rings.push({ x: reelX(i), y: cy, dy: 0, h: r.land, t: .1, r: pitch * .62, round: 1 }); }
-  else Snd.thunk(i); Snd.bell(r.land === 5 ? 9 : Core.octave(i, n) * 5 + r.land, r.slam ? .24 : .16, .9, reelPan(i), 0);
-  if (r.land === 5) Snd.run([5, 7, 9, 11, 13], .05, .05);
+  else Snd.thunk(i); 
   puff(reelX(i), cy, r.land, 5);
   if (S.free) return;
   const left = R.slice(0, n).filter(q => q.mode !== "rest");
   if (phase === "spin" && left.length === 1 && left[0].mode === "spin") {      // one to go and the others all match: it holds its breath
     const got = res.first.filter((x, j) => R[j] !== left[0]);
-    if (Core.match(got).k === n - 1) { left[0].tease = true; left[0].stop = Math.max(left[0].stop, now + .3) + 1.1; Snd.lean(left[0].stop - now + .25, got); }
+    if (Core.match(got).k === n - 1) { left[0].tease = true; left[0].stop = Math.max(left[0].stop, now + .3) + 1.1; Snd.lean(left[0].stop - now + .25); }
   }
   if (R.every(q => q.mode === "rest")) {
     if (phase === "spin" && res.re >= 0) { phase = "gap"; spinT = now; }
@@ -357,31 +369,12 @@ function landed(i) {
 }
 const reelPan = i => clamp((reelX(i) - cx) / (W / 2), -1, 1) * .6;
 function finish() {
-  phase = "idle"; restT = now;
-  const wrote = Core.settle(S, res), k = res.k, n = res.out.length;             // a reel bought mid-spin joins the next one
-  R.slice(0, n).forEach((r, i) => {
-    r.hit = k >= 2 && Core.isIn(res.out[i], res.hue); if (r.hit) r.glow = 1 + k * .12;
-    // the note flies down into the song
-    const b = wrote[i], note = S.song[b]; if (b < 0) return;     // every beat is held, so this one only rains
-    birth[b] = now + .3 + i * .07;
-    fly.push({ x0: reelX(i), y0: cy + 20, b, d: note.d, t0: now + i * .07, t1: now + .3 + i * .07 });
-  });
-  const N = [0, n, 10, 38, 80, 140][k], span = [0, .1, .25, 1.1, 1.9, 2.8][k], hits = res.out.map((r, i) => i).filter(i => k < 2 || R[i].hit);
-  for (let q = 0; q < N; q++) {
-    const i = hits[q % hits.length], h = k < 2 ? res.out[i] : res.hue;
-    rainQ.push({ t: now + .12 + span * q / N, i, h: h === 5 ? q % 5 : h, val: res.pay / N });
-  }
-  if (k === 2) Snd.run([res.hue, res.hue + 5].map(x => x === 10 ? 9 : x), .07, .09);
-  if (k >= 3) {
-    const base = res.hue === 5 ? 0 : res.hue, up = []; for (let q = 0; q < 4 + k * 3; q++) up.push(base + q);
-    Snd.run(up, k > 3 ? .062 : .07, .11); flash = Math.min(1, .4 + k * .13); storm = Math.min(3, k - 2); kick(k);
-    if (S.lead === "chance") keyNext = [0, 3, 5, -2, -4][(1 + [0, 3, 5, -2, -4].indexOf(key) + Math.floor(Math.random() * 3)) % 5];   // in the wind, a match changes the key
-    say(k === 3 ? "Three alike" : k === 4 ? "Four alike" : "Cloudburst", 1.7);
-  }
-  if (S.st.spins === 16 && !S.st.slams) tell("Touch a spinning reel to stop it");
-  if (S.st.spins === 3) tell("Your spins are writing the song");
-  if ((S.st.spins === 5 && S.st.caught < 3) || (S.st.spins === 26 && S.st.caught < 12)) showCatch();
-  if ((S.st.spins === 10 || S.st.spins === 32) && !Core.held(S)) showHold();
+  phase = "idle"; restT = now; Core.settle(S, res);
+  const k = res.k, out = Core.drops(S, res), rate = k > 2 ? .05 : .075;
+  R.forEach((r, i) => { r.hit = k >= 2 && i < res.out.length && Core.isIn(res.out[i], res.hue); if (r.hit) r.glow = 1 + k * .12; });
+  // the matched pearls pour steel balls; they leave the reel they came from
+  out.forEach((n, i) => { for (let q = 0; q < n; q++) { const x = res.out[i]; pourQ.push({ t: now + .1 + q * rate + i * .02, i, h: x === 5 ? (res.hue === 5 ? q % 5 : res.hue) : x }); } });
+  if (k >= 3) { flash = Math.min(1, .3 + k * .13); storm = Math.min(3, k - 2); kick(k * .7); }
   save();
 }
 function stepReels(dt) {
@@ -399,7 +392,7 @@ function stepReels(dt) {
       if (t >= 1) landed(i);
     }
     // each pearl that passes the middle plucks its own note, so a spin is a glissando
-    if (Math.floor(r.p + .5) !== was && (r.mode === "spin" || r.mode === "brake")) Snd.tick(symAt(r, was + 1), reelPan(i), r.v);
+    if (Math.floor(r.p + .5) !== was && (r.mode === "spin" || r.mode === "brake")) Snd.tick(reelPan(i), r.v);
     r.bv += (-420 * r.b - 17 * r.bv) * dt; r.b += r.bv * dt;
     r.glow *= Math.exp(-dt * (r.hit ? .75 : 2.2));
     if (r.tease && r.mode === "spin") r.glow = .6 + .25 * Math.sin(now * 14);
@@ -407,279 +400,212 @@ function stepReels(dt) {
   }
   if (phase === "gap" && now > spinT + .42) {
     phase = "re"; const r = R[res.re]; r.mode = "spin"; r.v = 6; r.stop = now + 1.7; r.land = res.out[res.re]; r.tease = false; spinT = now; r.bv += 200;
-    Snd.lean(1.9, res.first.filter((x, i) => i !== res.re), 0);
+    Snd.lean(1.9);
   }
-  if (phase === "idle" && !S.free && S.lv.chance >= 5 && S.st.spins && now > restT + 1.7 && now > lastTouch + 2.6 && $("sheet").hidden) startSpin(.75, true);
+  if (phase === "idle" && !S.free && Core.has(S, "auto") && S.st.spins && now > restT + 1.7 && now > lastTouch + 2.6 && $("sheet").hidden) startSpin(.75, true);
 }
 
-/* ---------- Rain, water, sparks ---------- */
-const drops = [], sparks = [], rings = [], fly = [], rainQ = [], birth = [], beat = [];
+/* ---------- Water and sparks ---------- */
+const sparks = [], rings = [], sinks = [], jets = [];
 const NS = 96, hgt = new Float32Array(NS), vel = new Float32Array(NS), hTex = new Float32Array(NS);
-const bubbles = [];
-let extra = 0, level = .1, flash = 0, storm = 0, glowUp = 0;
-const surfBase = () => mix(poolLo, poolHi, level);
-const surf = x => { const f = clamp(x / W, 0, 1) * (NS - 1), i = Math.floor(f); return surfBase() + mix(hgt[i], hgt[Math.min(NS - 1, i + 1)], f - i); };
+let flash = 0, storm = 0, glowUp = 0, poolHi = 0, poolLo = 0;
+const surfBase = () => poolY;
+const surf = x => { const f = clamp(x / W, 0, 1) * (NS - 1), i = Math.floor(f); return poolY + mix(hgt[i], hgt[Math.min(NS - 1, i + 1)], f - i); };
 const poke = (x, f, w) => { const c = x / W * NS; for (let i = Math.max(0, Math.floor(c - w * 2)); i <= Math.min(NS - 1, c + w * 2); i++) vel[i] += f * Math.exp(-(((i - c) / w) ** 2)); };
-const kick = k => { for (let i = 0; i < NS; i++) vel[i] += Math.sin(i / NS * Math.PI * 3 + now) * 26 * k; };
-function drop(x, y, h, val, o) { if (drops.length < 420) drops.push(Object.assign({ x, y, h, val, vx: 0, vy: 30, w: 1.5 + Math.random(), l: 1 }, o)); else gain(val); }
+const kick = k => { for (let i = 0; i < NS; i++) vel[i] += Math.sin(i / NS * Math.PI * 3 + now) * 20 * k; };
 function puff(x, y, h, n, v) { for (let i = 0; i < n && sparks.length < 420; i++) { const a = Math.random() * TAU, s = (40 + Math.random() * 130) * (v || 1); sparks.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 50, h: h === 5 ? i % 5 : h, r: 1.2 + Math.random() * 2, t: 0, T: .4 + Math.random() * .6 }); } }
-function gain(v) { S.light += v; S.total += v; earned += v; glowUp = Math.min(1, glowUp + .05); }
-function pour(x, h, val, k) {       // a drop with the rain upgrades applied
-  const gold = S.lv.rain >= 4 && Math.random() < 1 / 25;
-  return { h: gold ? 6 : h, val: gold ? val * 12 : val, w: gold ? 4.5 : (1.4 + Math.random() * 1.1) * (S.lv.rain >= 1 ? 1.35 : 1) * (k || 1), gold };
-}
-function stepRain(dt) {
-  for (let i = rainQ.length - 1; i >= 0; i--) if (now >= rainQ[i].t) {
-    const q = rainQ[i]; rainQ.splice(i, 1);
-    if (q.i >= R.length) { gain(q.val); continue; }
-    const o = pour(0, q.h, q.val); drop(reelX(q.i) + (Math.random() - .5) * pitch * .6, cy + pitch * .36 + Math.random() * 8, o.h, o.val, { w: o.w, gold: o.gold, vx: (Math.random() - .5) * 60, vy: 20 + Math.random() * 130 });
+function gain(v) { if (S.free) return; S.light += v; S.total += v; glowUp = Math.min(1, glowUp + .03 + v * .004); }
+
+/* ---------- Balls: from the reels, through the pins, into a cup, into the water ---------- */
+const pourQ = [], hand = { on: false, x: 0, y: 0, lit: 0, px: 0, py: 0, vx: 0, vy: 0, hx: 0, hy: 0, r: 24 };
+let popped = new Array(9).fill(0), stream = 0;
+function stepBalls(dt) {
+  for (let i = 0; i < pourQ.length;) {
+    const q = pourQ[i]; if (now < q.t || B.balls.length >= Board.MAX - 12) { i++; continue; }
+    pourQ.splice(i, 1); const gold = has("gold") && Math.random() < .1, x = q.i < 0 ? q.x : reelX(Math.min(q.i, R.length - 1)) + (Math.random() - .5) * pitch * .45;
+    Board.add(B, x, q.i < 0 ? q.y : cy + pitch * .40, { h: q.h, gold, vx: (Math.random() - .5) * 70, vy: 60 + Math.random() * 60 });
   }
-  if (!S.st.spins && phase === "idle" && Math.random() < dt * 7) drop(Math.random() * W, -10, Math.floor(Math.random() * 5), 0, { mute: 1, vy: 120 });
-  const on = hand.on || demo > now, hr = on ? handR() : 0;
-  for (let i = drops.length - 1; i >= 0; i--) {
-    const d = drops[i]; d.vy += 880 * dt; d.vx += gust * 210 * dt; d.x += d.vx * dt; d.y += d.vy * dt;
-    if (hr && !d.child && !d.free && d.vy > 0 && (d.x - hand.x) ** 2 + (d.y - hand.y) ** 2 < hr * hr) {
-      caught(d); drops.splice(i, 1); puff(d.x, d.y, d.h % 6, d.gold ? 14 : 5, 1.1); hand.lit = 1;
-      if (d.gold) Snd.run([9, 11, 13], .05, .06); continue;
-    }
-    if (d.x < 0) d.x += W; else if (d.x > W) d.x -= W;
-    const sy = surf(clamp(d.x, 0, W));
-    if (d.y >= sy) {
-      drops.splice(i, 1); gain(d.val); if (d.bub) extra += d.val;
-      poke(d.x, 28 + d.w * 26, 1.5); splat(d.x, sy, d.h, d.w * .5 + .4);
-      if (rings.length < 60) rings.push({ x: d.x, dy: 5 + Math.random() * 16, h: d.h, t: 0, r: 20 + d.w * 9 });
-      puff(d.x, sy - 2, d.h % 6, d.gold ? 16 : 2, .8);
-      if (d.gold) Snd.run([10, 12, 14], .055, .06); else if (!d.mute) Snd.plip(5 + (d.h % 5) + (d.child ? 5 : 0), d.child ? .025 : .045, d.x);
-      if (S.lv.rain >= 3 && !d.child && !d.bub) drop(d.x, sy - 2, d.h, d.val * .7, { child: 1, vy: -190 - Math.random() * 90, vx: (Math.random() - .5) * 110, w: d.w * .7 });
-    }
+  if (S.free && melt > 2.5 && (stream += dt * 9) > 1) { stream = 0; if (B.balls.length < 110) Board.add(B, Math.random() * W, -12, { h: Math.floor(now / 5 + Math.random() * 2) % 5, gold: Math.random() < .12, vx: (Math.random() - .5) * 80, vy: 50 }); }
+  let push = null;
+  if (hand.on) { const c = 520; hand.vX = mix(hand.vX || 0, clamp((hand.x - hand.hx) / Math.max(dt, .004), -c, c), .5); hand.vY = mix(hand.vY || 0, clamp((hand.y - hand.hy) / Math.max(dt, .004), -c, c), .5); hand.hx = hand.x; hand.hy = hand.y; push = { x: hand.x, y: hand.y, r: hand.r, vx: hand.vX, vy: hand.vY }; }
+  for (const e of Board.step(B, dt, push)) {
+    const v = S.free ? 0 : Board.pays(e, has), h = e.b.h; if (v) gain(v);
+    if (e.t === "pin") { Snd.pin(e.v, e.x); if (v) sparks.length < 380 && sparks.push({ x: e.x, y: e.y, vx: 0, vy: -46, h: 6, r: 1.6, t: 0, T: .5 }); }
+    else if (e.t === "ball" || e.t === "wall" || e.t === "hand") Snd.pin(e.v * .5, e.x);
+    else if (e.t === "cup") land(e, v);
+    else if (e.t === "tulip") { S.st.balls++; puff(e.x, e.y - 10, h, 14, 1); rings.push({ x: e.x, y: e.y - 8, dy: 0, h, t: 0, r: 34, round: 1 }); Snd.cup(15, e.x); }
+    else if (e.t === "bump") { rings.push({ x: e.x, y: e.y, dy: 0, h: 0, t: .1, r: 34, round: 1 }); Snd.boing(e.x); }
+    else if (e.t === "split") { puff(e.x, e.y, 5, 10, .9); Snd.pin(700, e.x); }
+    else if (e.t === "turn") { puff(e.x, e.y, 6, 3, .8); Snd.click(e.x); }
+    else if (e.t === "lift") { jets.push({ x: e.x, t: 0 }); poke(e.x, -260, 2); splat(e.x, poolY, h, 1); Snd.whoosh(e.x); }
+  }
+  for (const p of B.pins) p.lit *= Math.exp(-dt * (S.free ? 1.1 : 3.2)); for (const c of B.cups) c.hit *= Math.exp(-dt * 3.5); for (const q of B.bumpers) q.hit *= Math.exp(-dt * 7);
+}
+function land(e, v) {
+  const b = e.b, cup = e.v; S.st.balls++; if (!S.free) S.st.cups[e.c]++; if (b.h < 5) tint[b.h] = Math.min(8, tint[b.h] + .5);
+  sinks.push({ x: b.x, y: b.y, vx: b.vx * .3, vy: Math.max(90, b.vy * .8), h: b.h, gold: b.gold, t: 0, wet: 0, big: cup });
+  if (S.free) return;
+  Snd.cup(cup, e.x); puff(b.x, B.cupY + 6, CUPHUE[cup], cup >= 50 ? 40 : cup >= 10 ? 12 : 3, cup >= 50 ? 1.9 : 1);
+  const el = $("cups").children[e.c]; if (el) { el.classList.add("hit"); popped[e.c] = now + .12; }
+  if (cup >= 50) { flash = Math.max(flash, .55); rings.push({ x: b.x, y: B.cupY, dy: 0, h: 6, t: 0, r: 120, round: 1 }); kick(1.4); }
+}
+function stepWater(dt) {
+  for (let i = sinks.length - 1; i >= 0; i--) {
+    const s = sinks[i]; s.t += dt; if (!s.wet) { s.vy += 700 * dt; s.y += s.vy * dt; s.x += s.vx * dt; if (s.y >= surf(clamp(s.x, 0, W))) { s.wet = .001; const c = clamp(s.x, 1, W - 1); poke(c, 90 + (s.big >= 10 ? 160 : 0), 1.7); splat(c, poolY + 4, s.gold ? 6 : s.h, 1.1); rings.length < 70 && rings.push({ x: c, dy: 5 + Math.random() * 10, h: s.h, t: 0, r: 30 }); puff(c, poolY - 2, s.h, 2, .8); } }
+    else { s.wet += dt; s.vy = mix(s.vy, 42, 1 - Math.exp(-dt * 9)); s.y += s.vy * dt; if (s.wet > .8) sinks.splice(i, 1); }
   }
   for (let i = sparks.length - 1; i >= 0; i--) { const p = sparks[i]; p.t += dt; if (p.t > p.T) { sparks.splice(i, 1); continue; } p.vy += 380 * dt; p.x += p.vx * dt; p.y += p.vy * dt; }
   for (let i = rings.length - 1; i >= 0; i--) if ((rings[i].t += dt) > .9) rings.splice(i, 1);
-  for (let i = fly.length - 1; i >= 0; i--) if (now > fly[i].t1) { const f = fly[i]; puff(beadX(f.b), beadY(S.song[f.b]), f.d, 6, .5); beat[f.b] = 1; fly.splice(i, 1); }
-  // water surface: a row of coupled springs
-  for (let s = 0; s < 2; s++) { const h = dt / 2; for (let i = 0; i < NS; i++) { const l = hgt[Math.max(0, i - 1)], r = hgt[Math.min(NS - 1, i + 1)]; vel[i] += ((l + r - 2 * hgt[i]) * 900 - hgt[i] * 26 - vel[i] * 1.9) * h; } for (let i = 0; i < NS; i++) hgt[i] = clamp(hgt[i] + vel[i] * h, -26, 26); }
-  // the pool shows how close the next upgrade is
-  const to = S.free ? .92 : clamp(S.light / Core.goal(S), 0, 1); level += (to - level) * (1 - Math.exp(-dt * 2.2));
-  flash *= Math.exp(-dt * 1.7); storm *= Math.exp(-dt * .7); glowUp *= Math.exp(-dt * 3);
-}
-let nextBub = 0, chain = 0, chainT = -9, calmRate = 0;
-function pop(b, mine) {
-  if (mine) { chain = now < chainT + 2.4 ? Math.min(4, chain + 1) : 1; chainT = now; S.st.popped++; }
-  const v = S.free || !mine ? 0 : Math.max(15 * Core.mult(S), calmRate * 1.2) * chain, up = mine ? (chain - 1) * 2 : 0, n = mine ? 12 : 5;
-  puff(b.x, b.y, b.h, mine ? 22 : 8, 1.5);
-  for (let q = 0; q < n; q++) drop(b.x + (Math.random() - .5) * b.r * 1.6, b.y + (Math.random() - .5) * b.r, b.h, v / n, { free: 1, bub: 1, vx: (Math.random() - .5) * 190, vy: -110 * Math.random() });
-  if (mine) { Snd.run([b.h + up, b.h + 2 + up, b.h + 5 + up, b.h + 7 + up], .05, .1); flash = Math.max(flash, .12 * chain); } else Snd.run([b.h, b.h + 2, b.h + 5, b.h + 7], .06, .06);
-}
-function stepBubbles(dt) {
-  const play = !S.free && Core.bubbles(S), end = S.free && (melt > 5 || melt < 0);
-  if ((end && bubbles.length < 11 && Math.random() < dt * 1.1) || (play && now > nextBub && bubbles.length < 7)) {
-    const k = play ? 1 + Math.floor(Math.random() * 3) : 1;          // they come in small clusters, so they can be popped in a chain
-    for (let q = 0; q < k; q++) { const r = play ? 21 + Math.random() * 13 : 13 + Math.random() ** 2 * 30, x = r + Math.random() * (W - 2 * r); bubbles.push({ x, y: surfBase() + r + q * 34, r, h: Math.floor(Math.random() * 5), t: 0, s: Math.random() * 9, top: play ? songY - songH / 2 - 26 : H * (.05 + Math.random() * .3) }); poke(x, -120, 3); }
-    if (play) { nextBub = now + 6.5 - Core.owned(S) * .35 + Math.random() * 3; if (!S.st.popped && !told.has("Pop the bubbles")) tell("Pop the bubbles"); }
-  }
-  for (let i = bubbles.length - 1; i >= 0; i--) {
-    const b = bubbles[i]; b.t += dt; b.y -= (S.free ? 16 + 420 / b.r : (songY < b.y ? 26 : 14)) * dt; b.x = clamp(b.x + (Math.sin(now * .6 + b.s) * 14 + gust * 16) * dt, b.r, W - b.r);
-    const hit = hand.on && Math.hypot(b.x - hand.x, b.y - hand.y) < b.r + 14;
-    if (hit || b.y < b.top) { bubbles.splice(i, 1); if (hit || S.free) pop(b, hit); else puff(b.x, b.y, b.h, 9, .6); }
-  }
-}
-/* Catching rain: each drop in a streak plays the next note up and lights more of the ring; a full ring bursts */
-const FULL = 14;
-function caught(d) {
-  const v = d.val * Core.touch(S); gain(v); if (hand.on) S.st.caught++;
-  hand.n++; hand.sum += v; hand.last = now; Snd.plip(3 + Math.min(11, Math.floor(hand.n * .8)), .09, d.x);
-  if (hand.n >= FULL) {
-    gain(hand.sum * .5); Snd.run([5, 7, 9, 10, 12, 14], .05, .1); flash = Math.max(flash, .5); hand.pop = 1;
-    for (let q = 0; q < 34; q++) { const a = q / 34 * TAU; sparks.push({ x: hand.x + Math.cos(a) * handR(), y: hand.y + Math.sin(a) * handR(), vx: Math.cos(a) * 260, vy: Math.sin(a) * 260 - 40, h: q % 5, r: 2.4, t: 0, T: .9 }); }
-    hand.n = 0; hand.sum = 0;
-  }
-}
-let demo = 0, demo0 = 0, holdDemo = 0;
-function showCatch() {                   // a ghost hand shows how good catching feels
-  tell("Catch the rain with a finger", () => { demo0 = now; demo = now + 3.6; for (let q = 0; q < 26; q++) echo.push({ t: now + .2 + q * .12, x: demoX(now + .75 + q * .12) + (Math.random() - .5) * 60, y: songY + 8, o: { h: q % 5, val: Core.mult(S), w: 2.2 } }); });
-}
-const demoX = t => cx + Math.sin((t - demo0) * 1.9) * U * .33;
-function showHold() { tell("Tap a note to keep it", () => { holdDemo = now + 4; }); }
-const noteAt = x => clamp(Math.floor(x / W * 10), 0, 9);
-
-/* ---------- The song ---------- */
-let step = 0, nextBeat = .6, queued = [];
-const at = () => now;
-function stepSong() {
-  while (nextBeat < now + .1) {           // sound is booked a moment ahead so it stays even
-    const L = S.song.length, i = step % L, n = S.song[i], t = nextBeat, w = t - now, BEAT = beatLen();
-    if (i === 0 || i === 8) key = keyNext;
-    if (n) {
-      const id = n.o * 5 + n.d, loud = .085 + .022 * Math.min(4, n.k), pan = clamp((beadX(i) - cx) / (W / 2), -1, 1) * .6;
-      Snd.sing(id, loud, pan, w);
-      if (S.lv.song >= 2) Snd.sing(id + 5, loud * .34, -pan, w + BEAT * 1.5);
-      if (S.lv.song >= 4) Snd.sing(id + 2, loud * .55, -pan, w);
-    }
-    const bar = Math.floor(step / 8) % 4, any = S.song.some(Boolean);
-    if (any && S.lv.song >= 3 && step % 4 === 0) Snd.bass(bar, step % 8 ? .6 : 1, w);
-    if (any && S.lv.song >= 5 && step % 8 === 0) Snd.choir(bar, w);
-    queued.push({ t, i, n, low: any && step % 4 === 0 }); step++; nextBeat += BEAT;
-    if (S.free && step % L === 0) wander();
-  }
-  while (queued.length && queued[0].t <= now) {
-    const { i, n, low } = queued.shift(), BEAT = beatLen(); head = i; Core.ripen(S.song[i]);
-    if (n && S.song[i]) {
-      const x = beadX(i), y = beadY(n), v = Core.noteWorth(S, n); beat[i] = 1;
-      let o = pour(x, n.d, v); drop(x, y + 6, o.h, o.val, { w: o.w * (1 + n.k * .06), gold: o.gold, vy: 25, mute: 1 });
-      if (S.lv.song >= 2) { o = pour(x, n.d, v * .5, .7); echo.push({ t: now + BEAT * 1.5, x: 2 * cx - x, y, o }); }
-      if (S.lv.song >= 4) { const h = (n.d + 2) % 5; o = pour(x, h, v); drop(x + (Math.random() < .5 ? -9 : 9), y - 4, o.h, o.val, { w: o.w, gold: o.gold, vy: 10, mute: 1 }); }
-    }
-    if (low && S.lv.song >= 3) { const x = cx + Math.sin(step * 1.7) * U * .32; drop(x, songY + songH * .6, [0, 4, 3, 2][Math.floor(step / 8) % 4], Core.bassWorth(S), { w: 6, vy: 0, mute: 1 }); }
-  }
-  for (let i = echo.length - 1; i >= 0; i--) if (now >= echo[i].t) { const e = echo[i]; echo.splice(i, 1); drop(e.x, e.y + 6, e.o.h, e.o.val, { w: e.o.w, gold: e.o.gold, mute: 1 }); }
-}
-let head = -1; const echo = [];
-function wander() {                      // once it's free, the song slowly rewrites itself
-  for (let q = 0; q < 2; q++) { const i = Math.floor(Math.random() * S.song.length), n = S.song[i]; if (n && n.h) continue;   // what you held stays yours
-    const id = clamp((n ? n.o * 5 + n.d : 4) + (Math.random() < .5 ? -1 : 1) * (1 + Math.floor(Math.random() * 2)), 0, 9); S.song[i] = { d: id % 5, o: Math.floor(id / 5), k: 1 + Math.floor(Math.random() * 3) }; birth[i] = now; }
-  if (S.lead === "chance" && Math.random() < .3) keyNext = [0, 3, 5, -2, -4][Math.floor(Math.random() * 5)];
-  if (Math.random() < .3) { const h = Math.floor(Math.random() * 5); for (let q = 0; q < 46; q++) echo.push({ t: now + Math.random() * 2.2, x: Math.random() * W, y: -20, o: { h: (h + (q % 3)) % 5, val: 0, w: 1.5 + Math.random() * 2 } }); storm = 1.4; }
+  for (let i = jets.length - 1; i >= 0; i--) if ((jets[i].t += dt) > .6) jets.splice(i, 1);
+  for (let s = 0; s < 2; s++) { const h = dt / 2; for (let i = 0; i < NS; i++) { const l = hgt[Math.max(0, i - 1)], r = hgt[Math.min(NS - 1, i + 1)]; vel[i] += ((l + r - 2 * hgt[i]) * 900 - hgt[i] * 40 - vel[i] * 2.4) * h; } for (let i = 0; i < NS; i++) hgt[i] = clamp(hgt[i] + vel[i] * h, -12, 14); }
+  poolHi = poolLo = poolY; flash *= Math.exp(-dt * 1.7); storm *= Math.exp(-dt * .7); glowUp *= Math.exp(-dt * 3);
+  for (let i = 0; i < 9; i++) if (popped[i] && now > popped[i]) { popped[i] = 0; $("cups").children[i].classList.remove("hit"); }
 }
 
-/* ---------- Sound ---------- */
+/* ---------- Sound: things touching things, over quiet music that asks nothing of you ---------- */
 const Snd = (() => {
-  let ac = null, out = null, on = true, voices = 0, lastTick = 0, lastT = -1, stuck = 0, hold = [];
-  const F = i => 261.63 * 2 ** ((key + Math.floor(i / 5) * 12 + [0, 2, 4, 7, 9][((i % 5) + 5) % 5]) / 12);   // C major pentatonic, as in Rainbow Rain
-  const plips = new Map();
+  let ac = null, out = null, noise = null, bus = null, on = true, voices = 0, lastPin = 0, lastTick = 0, lastT = -1, stuck = 0, hold = [];
+  const MUSIC = 1.15, STEP = .44, CH = [[130.81, [2, 3, 6]], [110, [0, 2, 4]], [87.31, [-1, 0, 2]], [98, [1, 3, 4]], [130.81, [0, 3, 7]], [110, [2, 4, 5]], [87.31, [0, 2, 5]], [98, [1, 4, 6]]];
+  const F = i => 261.63 * 2 ** ((Math.floor(i / 5) * 12 + [0, 2, 4, 7, 9][((i % 5) + 5) % 5]) / 12);   // C major pentatonic, as in Rainbow Rain
+  let beat = 0, beatAt = -1, motif = [2, null, 4, null, 3, null, null, 0], turn = [4, null, null, 5, null, 3, null, null];
+  function note(f, g, dur, p, t, o) {      // one soft voice of the music, never counted against the balls
+    const a = ac.createOscillator(), amp = ac.createGain(), all = [a, amp]; a.type = o.type || "sine"; a.frequency.value = f; a.detune.value = (Math.random() - .5) * 7;
+    amp.gain.setValueAtTime(.0001, t); amp.gain.exponentialRampToValueAtTime(g, t + (o.att || .01)); if (o.sus) amp.gain.setValueAtTime(g, t + o.sus); amp.gain.exponentialRampToValueAtTime(.0001, t + dur); a.connect(amp); a.start(t); a.stop(t + dur + .03);
+    let end = amp; if (ac.createStereoPanner) { end = ac.createStereoPanner(); end.pan.value = p || 0; amp.connect(end); all.push(end); } end.connect(bus); a.onended = () => all.forEach(n => n.disconnect());
+  }
+  function phrase(from) {                  // a small new tune now and then; the last spin's colors only decide where it starts
+    let x = from[0] % 5 + 1; const make = () => Array.from({ length: 8 }, (_, i) => { x = clamp(x + Math.floor(Math.random() * 5) - 2, -1, 8); return i === 0 || Math.random() < (i % 2 ? .22 : .55) ? x : null; });
+    motif = make(); turn = make();
+  }
+  function play1(t) {
+    const bar = Math.floor(beat / 8), i = beat % 8, [root, pad] = CH[bar % 8], end = S.free ? 1.25 : 1;
+    if (i === 0) { if (bar % 8 === 0 && bar) phrase(res ? res.out : [Math.floor(Math.random() * 5)]); note(root, .13 * end, 2.6, 0, t, { type: "triangle", att: .03 }); pad.forEach((n, q) => { note(F(n), .026 * end, 4.4, (q - 1) * .6, t, { att: 1.1, sus: 2.4 }); note(F(n) * 1.004, .016 * end, 4.4, (1 - q) * .6, t, { att: 1.4, sus: 2.4, type: "triangle" }); }); }
+    if (i === 4) note(root * 1.5, .055 * end, 1.4, 0, t, { type: "triangle", att: .03 });
+    const n = (bar % 4 === 2 ? turn : motif)[i]; if (n !== null && bar % 4 !== 3) { const g = .05 * end * (i ? .8 : 1) * (.85 + Math.random() * .3), p = Math.sin(beat * 1.3) * .45; note(F(n), g, 1.5, p, t, { att: .012 }); note(F(n) * 2, g * .22, .7, p, t, { att: .008 }); }
+    beat++;
+  }
+  function music() {                       // booked a little ahead, so a busy moment on screen can't make it stumble
+    if (!live()) return; const t = ac.currentTime; if (beatAt < t - .3) beatAt = t + (beat ? .06 : .5);
+    while (beatAt < t + .3) { play1(Math.max(beatAt, t + .005)); beatAt += STEP; }
+  }
   function make() {
-    const A = window.AudioContext || window.webkitAudioContext; if (!A) return;
-    ac = new A();
-    const comp = ac.createDynamicsCompressor(); comp.threshold.value = -20; comp.knee.value = 24; comp.ratio.value = 4; comp.attack.value = .004; comp.release.value = .2;
-    const master = ac.createGain(); master.gain.value = 1.25;
-    const len = Math.floor(ac.sampleRate * 1.9), buf = ac.createBuffer(2, len, ac.sampleRate);
-    for (let c = 0; c < 2; c++) { const d = buf.getChannelData(c); let lp = 0; for (let i = 0; i < len; i++) { lp += ((Math.random() * 2 - 1) - lp) * .45; d[i] = lp * (1 - i / len) ** 2.8; } }
-    const verb = ac.createConvolver(), wet = ac.createGain(); verb.buffer = buf; wet.gain.value = .42;
-    out = ac.createGain(); out.connect(comp); out.connect(verb); verb.connect(wet); wet.connect(comp); comp.connect(master); master.connect(ac.destination);
-    const s = ac.createBufferSource(); s.buffer = ac.createBuffer(1, 1, ac.sampleRate); s.connect(ac.destination); s.start();   // wakes older iPhones
-    ac.onstatechange = label;
+    const A = window.AudioContext || window.webkitAudioContext; if (!A) return; ac = new A();
+    const comp = ac.createDynamicsCompressor(); comp.threshold.value = -18; comp.ratio.value = 5; comp.attack.value = .002; comp.release.value = .12;
+    out = ac.createGain(); out.gain.value = .8; out.connect(comp); comp.connect(ac.destination);
+    // the music has its own quieter path, softened on top so steel and splashes sit above it, with a long room around it
+    bus = ac.createGain(); bus.gain.value = MUSIC; const soft = ac.createBiquadFilter(); soft.type = "lowpass"; soft.frequency.value = 2100; soft.Q.value = .4;
+    const len = Math.floor(ac.sampleRate * 2.6), room = ac.createBuffer(2, len, ac.sampleRate);
+    for (let c = 0; c < 2; c++) { const d = room.getChannelData(c); let lp = 0; for (let i = 0; i < len; i++) { lp += ((Math.random() * 2 - 1) - lp) * .35; d[i] = lp * (1 - i / len) ** 2.6; } }
+    const verb = ac.createConvolver(), wet = ac.createGain(); verb.buffer = room; wet.gain.value = .5;
+    bus.connect(soft); soft.connect(comp); soft.connect(verb); verb.connect(wet); wet.connect(comp);
+    noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const s = ac.createBufferSource(); s.buffer = ac.createBuffer(1, 1, ac.sampleRate); s.connect(ac.destination); s.start(); ac.onstatechange = label;
   }
   function unlock() {                    // called from every kind of touch: iPhones only accept a tap, not the end of a drag
-    if (!on) return;
-    if (!ac) make(); if (!ac) return;
+    if (!on) return; if (!ac) make(); if (!ac) return;
     if (ac.state !== "running") { const p = ac.resume(); p && p.catch(() => {}); }
     else { if (ac.currentTime === lastT && ++stuck > 2) { stuck = 0; ac.suspend().then(() => ac.resume()).catch(() => {}); } else if (ac.currentTime !== lastT) stuck = 0; lastT = ac.currentTime; }
   }
-  const live = () => on && ac && ac.state === "running" && !document.hidden;
-  function voice(f, g, dur, pan, w, o) {
-    if (!live() || voices > (o && o.soft ? 24 : 44) || f > 6000) return; o = o || {};
-    const t = ac.currentTime + Math.max(0, w || 0) + .004, a = ac.createOscillator(), amp = ac.createGain(), all = [a, amp];
-    a.type = o.type || "sine"; a.frequency.value = f; a.detune.value = (Math.random() - .5) * 6;
-    amp.gain.setValueAtTime(.0001, t); amp.gain.exponentialRampToValueAtTime(g, t + (o.att || .006)); if (o.sus) amp.gain.setValueAtTime(g, t + o.sus); amp.gain.exponentialRampToValueAtTime(.0001, t + dur);
-    a.connect(amp); a.start(t); a.stop(t + dur + .03);
-    if (o.shim) { const b = ac.createOscillator(), bg = ac.createGain(); b.frequency.value = f * (o.ratio || 2); bg.gain.setValueAtTime(o.shim, t); bg.gain.exponentialRampToValueAtTime(.0001, t + (o.fast || dur * .6)); b.connect(bg); bg.connect(amp); b.start(t); b.stop(t + dur + .03); all.push(b, bg); }
-    let end = amp; if (ac.createStereoPanner) { end = ac.createStereoPanner(); end.pan.value = pan || 0; amp.connect(end); all.push(end); }
-    end.connect(out); voices++;
-    a.onended = () => { voices--; all.forEach(n => n.disconnect()); };
-    return { a, amp };
+  const live = () => on && ac && ac.state === "running" && !document.hidden, pan = x => clamp((x - cx) / (W / 2), -1, 1) * .7;
+  function play(src, g, dur, p, w, filt) {
+    const t = ac.currentTime + (w || 0) + .002, amp = ac.createGain(), all = [src, amp]; amp.gain.setValueAtTime(g, t); amp.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    let end = src; if (filt) { const f = ac.createBiquadFilter(); f.type = filt[0]; f.frequency.value = filt[1]; f.Q.value = filt[2] || 1; src.connect(f); end = f; all.push(f); } end.connect(amp); end = amp;
+    if (ac.createStereoPanner) { end = ac.createStereoPanner(); end.pan.value = p || 0; amp.connect(end); all.push(end); }
+    end.connect(out); voices++; src.start(t, src.buffer ? Math.random() * .8 : undefined); src.stop(t + dur + .02); src.onended = () => { voices--; all.forEach(n => n.disconnect()); }; return { src, amp, t };
   }
-  const bell = (i, g, dur, pan, w) => voice(F(i), g, dur * (1.35 - Math.min(14, i) * .035), pan, w, { shim: .28 });
-  // the song's voice follows the path you lean on: wooden bars, warm strings, or falling drops
-  function sing(i, g, pan, w) {
-    if (S.lead === "chance") { voice(F(i), g * 1.25, .42, pan, w, { shim: .5, ratio: 3.93, fast: .07 }); }
-    else if (S.lead === "song") { voice(F(i), g * .8, 1.7, pan, w, { type: "triangle", att: .045 }); voice(F(i) * 1.005, g * .35, 1.7, -pan, w, { att: .07 }); }
-    else if (S.lead === "rain") { const q = voice(F(i), g * 1.1, .6, pan, w, { shim: .1, ratio: 3 }); if (q) { const t = ac.currentTime + Math.max(0, w || 0) + .004; q.a.frequency.setValueAtTime(F(i) * .62, t); q.a.frequency.exponentialRampToValueAtTime(F(i), t + .045); } }
-    else bell(i, g, .75, pan, w);
-  }
+  const osc = (type, f) => { const o = ac.createOscillator(); o.type = type; o.frequency.value = f; return o; }, hiss = () => { const s = ac.createBufferSource(); s.buffer = noise; return s; };
+  const ok = n => live() && voices < n;
   const label = () => {
-    const b = $("snd"), ok = on && ac && ac.state === "running";
-    b.setAttribute("aria-pressed", on); b.setAttribute("aria-label", on ? "Turn sound off" : "Turn sound on");
-    b.innerHTML = '<svg width="22" height="20" viewBox="0 0 22 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7.5h3.5L10 3.5v13l-4.500-4H2z" fill="currentColor"/>' + (on ? '<path d="M13.500 7q2 3 0 6M16.500 4q4 6 0 12"/>' : '<path d="M14 7.500l5 5M19 7.500l-5 5"/>') + "</svg>";
-    b.style.opacity = ok || !on ? 1 : .6;
+    const b = $("snd"); b.setAttribute("aria-pressed", on); b.setAttribute("aria-label", on ? "Turn sound off" : "Turn sound on");
+    b.innerHTML = '<svg width="22" height="20" viewBox="0 0 22 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 7.500h3.500L10 3.500v13l-4.500-4H2z" fill="currentColor"/>' + (on ? '<path d="M13.500 7q2 3 0 6M16.500 4q4 6 0 12"/>' : '<path d="M14 7.500l5 5M19 7.500l-5 5"/>') + "</svg>";
   };
   return {
-    unlock, label, bell, sing, F,
-    toggle() { on = !on; if (on) unlock(); else if (ac) ac.suspend(); label(); },
-    pause() { if (ac && ac.state === "running") ac.suspend(); },
+    unlock, label, music, toggle() { on = !on; if (on) unlock(); else if (ac) ac.suspend(); label(); }, pause() { if (ac && ac.state === "running") ac.suspend(); },
     info: () => ({ state: ac && ac.state, voices, on, t: ac && ac.currentTime }),
-    tick(sym, pan, v) { if (!live() || ac.currentTime - lastTick < .034) return; lastTick = ac.currentTime; voice(F((sym === 5 ? 4 : sym) + 10), .02 + Math.min(.02, v * .001), .09, pan, 0); },
-    thunk(i) { const q = voice(150 - i * 8, .3, .16, 0, 0, { type: "triangle" }); if (q) q.a.frequency.exponentialRampToValueAtTime(52, ac.currentTime + .13); },
-    hit(i) {                             // a press lands at once: a click on top, a drum under it
-      voice(1900 - i * 90, .10, .035, 0, 0, { type: "triangle", att: .001 }); const q = voice(230 - i * 10, .42, .2, 0, 0, { type: "triangle", att: .002 }); if (q) q.a.frequency.exponentialRampToValueAtTime(48, ac.currentTime + .11);
+    pin(v, x) {                          // steel on brass: two high partials that don't make a chord, gone in a blink
+      if (!ok(26) || ac.currentTime - lastPin < .016) return; lastPin = ac.currentTime; const g = clamp(v / 700, .05, 1), f = 2700 + Math.random() * 1500;
+      play(osc("sine", f), .13 * g, .045 + .03 * g, pan(x)); play(osc("sine", f * 2.31), .055 * g, .025, pan(x));
     },
-    plip(i, g, x) {                      // landings snap to a fast grid, so a downpour still keeps time
-      if (!live()) return; const G = beatLen() / 4, d = (((nextBeat - now) % G) + G) % G, k = Math.round((now + d) / G) + ":" + i;
-      if (plips.has(k)) return; plips.set(k, 1); if (plips.size > 80) plips.clear();
-      voice(F(i), g, .32, clamp((x - cx) / (W / 2), -1, 1) * .7, d, { shim: .12, soft: 1 });
+    click(x) { if (ok(30)) play(hiss(), .16, .02, pan(x), 0, ["bandpass", 2600, 3]); },
+    tick(p, v) { if (!ok(26) || ac.currentTime - lastTick < .03) return; lastTick = ac.currentTime; play(hiss(), .045 + Math.min(.05, v * .002), .016, p, 0, ["bandpass", 1500 + Math.random() * 300, 4]); },
+    thunk(i) { if (!ok(40)) return; const q = play(osc("triangle", 150 - i * 8), .32, .16, 0); q.src.frequency.exponentialRampToValueAtTime(52, q.t + .13); play(hiss(), .12, .02, 0, 0, ["bandpass", 1800, 2]); },
+    hit(i) { if (!ok(50)) return; play(hiss(), .4, .018, 0, 0, ["highpass", 2400]); const q = play(osc("triangle", 230 - i * 10), .45, .2, 0); q.src.frequency.exponentialRampToValueAtTime(48, q.t + .11); },
+    cup(v, x) {                          // a ball dropping into wood; the best cup rattles like a full tray
+      if (!ok(36)) return; const q = play(osc("triangle", v >= 50 ? 210 : v >= 10 ? 260 : 330), v >= 10 ? .3 : .13, .1, pan(x)); q.src.frequency.exponentialRampToValueAtTime(90, q.t + .08); play(hiss(), .07, .03, pan(x), 0, ["bandpass", 900, 2]);
+      if (v >= 50) for (let i = 0; i < 16; i++) play(osc("sine", 2600 + Math.random() * 2600), .035, .05, pan(x), .03 + Math.random() * .5);
     },
-    run(ids, gap, g) { ids.forEach((i, q) => bell(i, g, .8, Math.sin(q * 1.3) * .5, q * gap)); },
-    lean(d, syms) {                      // the held breath before the last reel
-      hold = []; const base = syms.find(x => x < 5) || 0;
-      const s = Math.max(0, d - 1.6); for (let t = s, q = 0; t < d; q++) { const f = (t - s) / (d - s); hold.push(voice(F(base + 5 + Math.floor(f * 6)), .03 + .05 * f, .14, Math.sin(q) * .4, t)); t += mix(.15, .06, f); }
-    },
-    hush() { if (ac) hold.forEach(h => { if (h) try { h.amp.gain.cancelScheduledValues(ac.currentTime); h.amp.gain.setTargetAtTime(.0001, ac.currentTime, .02); } catch (e) {} }); hold = []; },
-    bass(bar, g, w) { const f = [130.81, 110, 87.31, 98][S.lead === "song" ? [1, 2, 0, 3][bar] : bar] * 2 ** (key / 12); voice(f, .2 * g, 1.1, 0, w, { type: "triangle", shim: .3, ratio: 2, att: .012 }); },
-    choir(bar, w) { [[2, 3, 6], [0, 2, 4], [-1, 0, 2], [1, 3, 4]][S.lead === "song" ? [1, 2, 0, 3][bar] : bar].forEach((i, q) => { voice(F(i), .03, 3.3, (q - 1) * .6, w, { att: .9, sus: 1.7, shim: .2 }); voice(F(i) * 1.004, .02, 3.3, (1 - q) * .6, w, { att: 1.1, sus: 1.7, type: "triangle" }); }); }
+    boing(x) { if (!ok(30)) return; const q = play(osc("triangle", 190), .24, .12, pan(x)); q.src.frequency.exponentialRampToValueAtTime(95, q.t + .1); },
+    whoosh(x) { if (ok(30)) play(hiss(), .10, .28, pan(x), 0, ["bandpass", 700, .8]); },
+    splash(x) { if (ok(30)) play(hiss(), .12, .16, pan(x), 0, ["lowpass", 900]); },
+    lean(d) { hold = []; if (!live()) return; const s = Math.max(0, d - 1.5); for (let t = s; t < d;) { const f = (t - s) / (d - s); hold.push(play(hiss(), .05 + .12 * f, .018, 0, t, ["bandpass", 1300 + 500 * f, 4])); t += mix(.16, .045, f); } },
+    hush() { if (ac) hold.forEach(h => { try { h.amp.gain.cancelScheduledValues(ac.currentTime); h.amp.gain.setTargetAtTime(.0001, ac.currentTime, .01); } catch (e) {} }); hold = []; },
+    done() { if (!ok(40)) return; const q = play(osc("triangle", 120), .4, .3, 0); q.src.frequency.exponentialRampToValueAtTime(60, q.t + .2); for (let i = 0; i < 6; i++) play(hiss(), .16, .02, 0, i * .05, ["bandpass", 1500 + i * 260, 4]); }
   };
 })();
 
-/* ---------- Words and buttons ---------- */
+/* ---------- Upgrades, as pictures ---------- */
 const fmt = n => { n = Math.floor(n + 1e-6); return n < 1e6 ? n.toLocaleString("en-US") : (n / 1e6).toFixed(2) + "M"; };
-let msgT = 0;
-function say(t, d, small) { const m = $("msg"); m.textContent = t; m.className = "on" + (small ? " hint" : ""); msgT = now + d; }
-const later = [], told = new Set();       // teaching lines wait their turn, and each is said once a visit
-function tell(t, go) { if (told.has(t) && !go) return; told.add(t); later.push([t, go]); }
-function stepWords() { if (!msgT && later.length && !S.free) { const [t, go] = later.shift(); say(t, 3.6, true); go && go(); } }
-function hint(t) { if (t) say(t, 1e9, true); else if (msgT > now + 1e6) { msgT = 0; $("msg").classList.remove("on"); } }
-const PCOL = { chance: "var(--c0)", song: "var(--c3)", rain: "var(--c2)" };
+const dot = (x, y, r, o) => `<circle cx="${x}" cy="${y}" r="${r}" ${o || 'fill="currentColor"'}/>`, ln = 'fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"';
+const bar = (n, t) => Array.from({ length: n }, (_, i) => { const w = 28 / n; return `<rect x="${(3 + i * w + .8).toFixed(1)}" y="7" width="${(w - 1.6).toFixed(1)}" height="20" rx="${(w / 2 - .8).toFixed(1)}" ${i === n - 1 ? 'fill="currentColor"' : `fill="none" stroke="currentColor" stroke-width="1.800"`}/>`; }).join("");
+const ICON = {
+  prism: '<path d="M6 25a11 11 0 0 1 22 0" fill="none" stroke="currentColor" stroke-width="3.400"/><path d="M9.500 25a7.500 7.500 0 0 1 15 0" fill="none" stroke="#ffab2e" stroke-width="3.400"/><path d="M13 25a4 4 0 0 1 8 0" fill="none" stroke="#38bbff" stroke-width="3.400"/>',
+  again: `<path d="M27 17a10 10 0 1 1-3-7.100" ${ln}/><path d="M25 4.500v6h-6" ${ln}/>` + dot(17, 17, 3.6),
+  four: bar(4), five: bar(5), auto: `<path d="M8 22a11 11 0 0 1 18 0M8 12a11 11 0 0 0 18 0" ${ln}/><path d="M26 27v-5h-5M8 7v5h5" ${ln}/>`,
+  more: dot(17, 9, 4.6) + dot(10.500, 20.500, 4.6) + dot(23.500, 20.500, 4.6), gold: '<circle cx="17" cy="17" r="10" fill="#ffc93c"/><path d="M11.500 14.500a7 7 0 0 1 5-4" fill="none" stroke="#fff6d8" stroke-width="2.600" stroke-linecap="round"/>',
+  split: `<path d="M17 3l6 7-6 7-6-7z" fill="currentColor"/><path d="M14 19l-5 6M20 19l5 6" ${ln}/>` + dot(7.500, 28, 3) + dot(26.500, 28, 3),
+  sparks: dot(17, 17, 4.500) + `<path d="M17 4v5M17 25v5M4 17h5M25 17h5M8 8l3.400 3.400M22.600 22.600L26 26M26 8l-3.400 3.400M11.400 22.600L8 26" ${ln}/>`,
+  double: [[10, 9], [24, 9], [10, 25], [24, 25], [17, 17], [31, 17], [3, 17]].map(([x, y]) => dot(x, y, 3.300)).join(""),
+  tulips: `<path d="M12 27L6 9M22 27l6-18M12 27h10" ${ln}/>` + dot(17, 15, 4.500), bumpers: dot(17, 17, 5.500) + `<circle cx="17" cy="17" r="11" ${ln}/>`,
+  wheel: `<path d="M17 4v26M4 17h26" ${ln} stroke-width="3.400"/>` + dot(17, 17, 4), wide: `<path d="M8 9v17h18V9" ${ln}/><path d="M12 5H3M6 2L3 5l3 3M22 5h9M28 2l3 3-3 3" ${ln} stroke-width="2"/>`,
+  fountain: `<path d="M17 28V11M11 16l6-6 6 6" ${ln}/><path d="M6 28q5.500-5 11 0t11 0" ${ln}/>` + dot(17, 5, 2.800),
+  last: '<path d="M4 22a13 13 0 0 1 26 0" fill="none" stroke="#ff4f64" stroke-width="3.200"/><path d="M8 22a9 9 0 0 1 18 0" fill="none" stroke="#ffab2e" stroke-width="3.200"/><path d="M12 22a5 5 0 0 1 10 0" fill="none" stroke="#38bbff" stroke-width="3.200"/>' + dot(8, 29, 2.200) + dot(17, 28, 2.200) + dot(26, 29, 2.200)
+};
+const PCOL = { reels: "#ff4f64", balls: "#ffc04a", board: "#38bbff", last: "#fff4ea" };
 let ups = {}, barKey = "";
 function drawBar() {
-  const bar = $("bar"), key = JSON.stringify(S.lv) + S.free; if (key === barKey) return; barKey = key; ups = {}; bar.textContent = "";
-  if (S.free) { bar.classList.add("off"); return; }
-  const mk = (p, u) => {
-    const b = document.createElement("button"); b.className = "up"; b.dataset.p = p;
-    const add = (tag, tx) => { const e = document.createElement(tag); e.textContent = tx; b.append(e); return e; };
-    const fill = add("i", ""); add("b", u ? u[0] : "Full"); add("span", u ? u[1] : { chance: "Every reel is turning", song: "Every voice is singing", rain: "It can't rain harder" }[p]);
-    if (u) { const c = add("em", fmt(u[2])); ups[p] = { b, fill, cost: u[2], c }; b.onclick = () => purchase(p); } else { b.classList.add("done"); b.disabled = true; }
-    if (PCOL[p]) b.style.setProperty("--c", PCOL[p]); bar.append(b); return b;
+  const box = $("bar"), key = JSON.stringify(S.lv) + S.free; if (key === barKey) return; barKey = key; ups = {}; box.textContent = "";
+  $("dots").innerHTML = Array.from({ length: Core.PICKS }, () => "<i></i>").join(""); let q = 0;
+  for (const p in Core.PATHS) for (let i = 0; i < S.lv[p] && q < Core.PICKS; i++) $("dots").children[q++].style.background = PCOL[p];
+  if (S.free) { box.classList.add("off"); return; }
+  const mk = (p, id) => {
+    const b = document.createElement("button"); b.className = "up"; b.dataset.p = p; b.style.setProperty("--c", PCOL[p]);
+    if (id) { b.innerHTML = `<svg viewBox="0 0 34 34" aria-hidden="true">${ICON[id]}</svg>`; b.setAttribute("aria-label", Core.NAMES[id] + ", costs " + fmt(Core.goal(S))); b.onclick = () => purchase(p); ups[p] = { b }; } else { b.classList.add("full"); b.disabled = true; b.setAttribute("aria-label", "All picked"); b.innerHTML = '<svg viewBox="0 0 34 34" aria-hidden="true"><path d="M9 18l6 6 11-13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>'; }
+    box.append(b);
   };
-  if (Core.allDone(S)) mk("last", Core.LAST).id = "last"; else for (const p in Core.PATHS) mk(p, Core.next(S, p));
+  if (Core.allDone(S)) mk("last", "last"); else for (const p in Core.PATHS) mk(p, Core.next(S, p));
 }
-let ready = 0;
-function paintBar() {
-  let any = false;
-  for (const p in ups) { const u = ups[p], f = clamp(S.light / u.cost, 0, 1), ok = f >= 1; any = any || ok; u.fill.style.height = f * 100 + "%"; if (u.ok !== ok) { u.ok = ok; u.b.classList.toggle("ok", ok); u.b.setAttribute("aria-disabled", !ok); if (ok && S.st.spins) Snd.run([7, 9, 12], .06, .05); } }
-  if (any && !Core.owned(S) && S.st.spins && !ready) { ready = 1; tell("Pick one. You get " + Core.PICKS + " in all"); }
-}
+function paintBar() { const f = clamp(S.light / Core.goal(S), 0, 1); for (const p in ups) { const u = ups[p]; u.b.style.setProperty("--f", f.toFixed(3)); if (u.ok !== f >= 1) { u.ok = f >= 1; u.b.classList.toggle("ok", u.ok); u.b.setAttribute("aria-disabled", !u.ok); if (u.ok && p === Object.keys(ups)[0] && S.st.spins) Snd.click(cx); } } }
 function purchase(p) {
-  lastTouch = now;   const was = S.lead, u = Core.buy(S, p), el = ups[p] && ups[p].b;
-  if (!el) return;
-  if (!u) { el.classList.remove("no"); void el.offsetWidth; el.classList.add("no"); Snd.bell(-5, .12, .3, 0, 0); return; }
-  const r = el.getBoundingClientRect(), x = r.left + r.width / 2, c = { chance: 0, song: 3, rain: 2, last: 5 }[p], lv = S.lv[p];
-  for (let i = 0; i < 30; i++) sparks.push({ x: x + (Math.random() - .5) * r.width, y: r.top, vx: (Math.random() - .5) * 120, vy: -260 - Math.random() * 420, h: c === 5 ? i % 5 : c, r: 1.5 + Math.random() * 2.5, t: 0, T: .6 + Math.random() * .8 });
-  poke(x, -240, 5); flash = Math.max(flash, .35);
-  Snd.run([0, 2, 4, 5, 7, 9, 10, 12].map(q => q + (lv || 5) % 3), .055, .1);
-  if (p === "last") letGo();
+  lastTouch = now; const el = ups[p] && ups[p].b; if (!el) return; const id = Core.buy(S, p);
+  if (!id) { el.classList.remove("no"); void el.offsetWidth; el.classList.add("no"); Snd.thunk(4); return; }
+  const r = el.getBoundingClientRect(), x = r.left + r.width / 2, hue = { reels: 0, balls: 1, board: 3, last: 5 }[p];
+  for (let i = 0; i < 26; i++) sparks.push({ x: x + (Math.random() - .5) * r.width, y: r.top, vx: (Math.random() - .5) * 160 + (cx - x) * .5, vy: -300 - Math.random() * 480, h: hue === 5 ? i % 5 : hue, r: 1.5 + Math.random() * 2.5, t: 0, T: .6 + Math.random() * .8 });
+  poke(x, -200, 5); flash = Math.max(flash, .3); Snd.done();
+  if (id === "last") letGo();
   else {
-    const left = Core.PICKS - Core.owned(S), turned = S.lead && S.lead !== was;
-    say(turned ? { chance: "The wind picks up", song: "The sky begins to sing", rain: "The downpour begins" }[S.lead] : u[0], turned ? 2.6 : 1.7);
-    const sm = document.createElement("small"); sm.textContent = left > 1 ? left + " picks left" : left ? "One pick left" : "That was your last pick"; $("msg").append(sm);
-    if (Core.owned(S) === 4) nextBub = now + 2;
-    if (p === "chance") { while (R.length < Core.reels(S)) { const q = newReel(R.length); q.mode = "rest"; q.p = Math.round(q.p); R.push(q); } fitReels(); setTimeout(() => layout(true), 900); }
-    if (p === "song" && lv === 1) S.song.forEach((_, i) => { birth[i] = now; });
+    while (R.length < Core.reels(S)) { const q = newReel(R.length); q.mode = "rest"; q.p = Math.round(q.p); R.push(q); }
+    if (id === "prism") R.forEach(q => { const j = Math.floor(q.p + .5); q.syms.set(j + 1, 5); q.syms.set(j - 1, 5); q.glow = 1; });
+    fitReels(); layBoard(); setTimeout(() => layout(true), 900); showNew(id);
   }
   drawBar(); save();
 }
-function letGo() {
-  melt = 0; phase = "idle"; rainQ.length = 0; $("bar").classList.add("off"); $("meter").style.opacity = 0; $("pull").hidden = true; flash = 1; storm = 3; kick(4);
-  S.song = S.song.map(n => n || { d: Math.floor(Math.random() * 5), o: 0, k: 1 });
-  Snd.run([0, 2, 4, 5, 7, 9, 10, 12, 14], .09, .12);
-  setTimeout(() => say("It plays without you now", 6), 3800);
+/* the new thing introduces itself: rings where it sits, or a handful of balls that show what it does */
+function showNew(id) {
+  const ring = (x, y, h) => { rings.push({ x, y, dy: 0, h, t: 0, r: 60, round: 1 }); puff(x, y, h, 14, 1.2); };
+  B.tulips.concat(B.bumpers, B.wheel || []).forEach(q => { if ({ tulips: B.tulips, bumpers: B.bumpers, wheel: [B.wheel] }[id]?.includes(q)) ring(q.x, q.y, 3); });
+  if (id === "split") B.pins.filter(q => q.gem).forEach(q => ring(q.x, q.y, 5));
+  if (id === "wide" || id === "fountain") B.cups.forEach(c => { if (id === "wide" ? c.v === 50 : c.v === 1) ring((c.x0 + c.x1) / 2, B.cupY, 6); });
+  if (["more", "gold", "split", "sparks", "double"].includes(id)) for (let q = 0; q < 12; q++) pourQ.push({ t: now + .3 + q * .07, i: q % R.length, h: q % 5 });
+}
+function letGo() {                       // the floor opens: the reels melt into steel, and the whole screen is pins
+  melt = 0; phase = "idle"; $("bar").classList.add("off"); $("meter").style.opacity = 0; $("cups").style.opacity = 0; $("pull").hidden = true; flash = 1; storm = 3; kick(3); B.segs = [];
+  for (let q = 0; q < 130; q++) pourQ.push({ t: now + .4 + q * .035, i: q % R.length, h: q % 5 });
 }
 function openSheet() {
-  const st = S.st, od = Core.odds(S), n = Core.reels(S), sp = st.spins, tot = Math.max(1, sp);
-  $("lead").textContent = sp ? "You've spun " + fmt(sp) + (sp === 1 ? " time. " : " times. ") + (st.big ? fmt(st.big) + " of those matched three or more, and your longest wait for one was " + st.maxDry + (st.maxDry === 1 ? " spin." : " spins.") : "None has matched three yet.") : "This borrows the tricks that make slot machines and clicker games hard to put down, and shows you each one.";
-  const strip = $("strip"); strip.textContent = ""; strip.hidden = !sp; $("stripcap").hidden = !sp; $("stripcap").textContent = "Your last " + st.last.length + " spins. Taller bars paid more.";
-  st.last.forEach(k => { const u = document.createElement("u"); u.style.height = [0, 9, 20, 52, 78, 100][k] + "%"; if (k >= 3) u.style.background = CSS[[0, 0, 0, 1, 2, 3][k]]; strip.append(u); });
-  const box = $("odds"); box.textContent = ""; const cell = t => { const d = document.createElement("div"); d.textContent = t; box.append(d); };
-  ["Alike", "Chance per spin", "Light"].forEach(cell);
-  const pct = p => p >= .1 ? Math.round(p * 100) + "%" : "1 in " + fmt(Math.round(1 / p));
-  for (let k = 1; k <= n; k++) { cell(k === 1 ? "None" : String(k)); cell(pct(od[k])); cell(fmt(Core.spinPay(S, k, true))); }
-  $("near").textContent = (sp ? "You came one color short " + (st.near === 1 ? "once" : st.near + " times") + " in " + fmt(sp) + (sp === 1 ? " spin. " : " spins. ") : "") + "This machine leaves near misses to chance. Research on real slot machines has found some that show them far more often than chance would.";
+  const box = $("hist"), max = Math.max(1, ...S.st.cups); box.textContent = "";
+  Board.CUPS.forEach((v, i) => { const d = document.createElement("div"), u = document.createElement("u"), t = document.createElement("span"); u.style.height = S.st.cups[i] / max * 90 + "%"; u.style.background = CSS[CUPHUE[v]]; t.textContent = v; d.append(u, t); box.append(d); });
+  const od = Core.odds(S), o = $("odds"); o.textContent = "";
+  for (let k = 2; k <= Core.reels(S); k++) { const d = document.createElement("div"), s = document.createElement("span"); for (let q = 0; q < k; q++) s.append(document.createElement("i")); d.append(s, od[k] >= .1 ? Math.round(od[k] * 100) + "%" : (od[k] * 100).toFixed(1) + "%"); o.append(d); }
   $("sheet").hidden = false; $("sheet").scrollTop = 0; $("x").focus({ preventScroll: true }); hand.on = false; drag = null;
 }
 const closeSheet = () => { $("sheet").hidden = true; lastTouch = now; };
@@ -687,53 +613,32 @@ $("info").onclick = openSheet; $("x").onclick = $("back").onclick = closeSheet;
 addEventListener("keydown", e => { if (e.key === "Escape" && !$("sheet").hidden) closeSheet(); });
 let sure = 0;
 $("reset").onclick = () => {
-  if (Date.now() - sure > 4000) { sure = Date.now(); $("reset").textContent = "Tap again to erase your song"; setTimeout(() => { $("reset").textContent = "Start over"; }, 4000); return; }
-  S = Core.fresh(); save(); R = Array.from({ length: 3 }, (_, i) => newReel(i)); phase = "idle"; melt = -1; ready = 0; later.length = 0; told.clear(); key = keyNext = 0; demo = holdDemo = 0; Object.assign(hand, { n: 0, sum: 0 }); drops.length = rainQ.length = fly.length = echo.length = bubbles.length = 0; birth.length = beat.length = 0; shown = 0;
-  $("reset").textContent = "Start over"; sure = 0; $("pull").hidden = false; $("meter").style.opacity = 1; $("bar").classList.add("off"); drawBar(); layout(); closeSheet(); hint("Tap to spin");
+  if (Date.now() - sure > 4000) { sure = Date.now(); $("reset").textContent = "Tap again to erase this game"; setTimeout(() => { $("reset").textContent = "Start over"; }, 4000); return; }
+  S = Core.fresh(); save(); R = Array.from({ length: 3 }, (_, i) => newReel(i)); phase = "idle"; melt = -1; pourQ.length = sinks.length = 0; Object.assign(B, Board.make()); shown = 0; tint.fill(0);
+  $("reset").textContent = "Start over"; sure = 0; $("pull").hidden = false; $("meter").style.opacity = $("cups").style.opacity = 1; $("bar").classList.add("off"); drawBar(); layout(); closeSheet();
 };
 $("snd").onclick = () => Snd.toggle();
 
 /* ---------- Touch ---------- */
-const hand = { on: false, x: 0, y: 0, lit: 0, px: 0, py: 0, vx: 0, vy: 0 };
-const handR = () => S.lv.rain >= 2 ? 64 : 42;
-Object.assign(hand, { n: 0, sum: 0, last: 0, pop: 0 });
-let tap = null;
-function beadAt(x, y) { if (Math.abs(y - songY) > songH / 2 + 20) return -1; let b = -1, d = 26; for (let i = 0; i < S.song.length; i++) if (S.song[i]) { const q = Math.hypot(x - beadX(i), (y - beadY(S.song[i])) * .6); if (q < d) { d = q; b = i; } } return b; }
-function toggleHold(i) {
-  const on = Core.hold(S, i), n = S.song[i]; if (on === null) return; beat[i] = 1; const id = n.o * 5 + n.d;
-  if (on) { Snd.run([id, id + 5], .07, .15); puff(beadX(i), beadY(n), n.d, 10, .7); rings.push({ x: beadX(i), y: beadY(n), dy: 0, h: 5, t: 0, r: 30, round: 1 }); if (Core.held(S) === 1) tell("Kept. It ripens while you hold it"); if (Core.held(S) === S.song.length) tell("The whole song is yours"); }
-  else Snd.run([id + 5, id], .06, .09);
-  save();
-}
-const inReels = y => !S.free && y < cy + reelH * .52;
+const handR = () => hand.r, inReels = y => !S.free && y < cy + reelH * .5;
 function down(e) {
-  if (!$("sheet").hidden || (e.target.closest && e.target.closest("#top button,#bar button"))) return;
-  if (e.button) return; Snd.unlock(); lastTouch = now;
-  const x = e.clientX, y = e.clientY;
-  const bead = beadAt(x, y), bub = bubbles.some(b => Math.hypot(b.x - x, b.y - y) < b.r + 14);
-  if (bead >= 0 && !bub) { tap = { i: bead, x, y, id: e.pointerId, t: now }; Object.assign(hand, { on: true, x, y, px: x, py: y, id: e.pointerId, vx: 0, vy: 0 }); }
-  else if (inReels(y) && !bub) { drag = { y, id: e.pointerId, d: 0, n: 0, spun: phase === "idle" }; if (phase !== "idle") press(x); else R.forEach(r => { r.bv += 60; }); }
-  else {
-    Object.assign(hand, { on: true, x, y, px: x, py: y, id: e.pointerId, vx: 0, vy: 0, lit: 1 });
-    const sy = surf(x), i = noteAt(x);
-    Snd.bell(i, .13, .8, (x / W - .5) * 1.2, 0); gain(2 * Core.mult(S));
-    if (y > sy - 6) { poke(x, 170, 3); splat(x, Math.max(y, sy + 4), i % 5, 2.2); rings.push({ x, dy: Math.max(6, y - sy), h: i % 5, t: 0, r: 60 }); puff(x, sy, i % 5, 8, 1.2); }
-    else puff(x, y, i % 5, 8);
+  if (!$("sheet").hidden || (e.target.closest && e.target.closest("#top button,#bar button")) || e.button) return;
+  Snd.unlock(); lastTouch = now; const x = e.clientX, y = e.clientY;
+  if (inReels(y)) { drag = { y, id: e.pointerId, d: 0, n: 0, spun: phase === "idle" }; if (phase !== "idle") press(x); else R.forEach(r => { r.bv += 60; }); }
+  else {                                 // a finger on the board is solid: balls bounce off it and can be steered
+    Object.assign(hand, { on: true, x, y, px: x, py: y, hx: x, hy: y, id: e.pointerId, vx: 0, vy: 0, vX: 0, vY: 0, r: 24 * clamp(B.k, .8, 1.3) });
+    if (y > poolY - 4) { poke(x, 170, 3); splat(x, Math.max(y, poolY + 4), Math.floor(clamp(x / W, 0, .99) * 5), 2.2); rings.push({ x, dy: Math.max(6, y - poolY), h: Math.floor(clamp(x / W, 0, .99) * 5), t: 0, r: 60 }); Snd.splash(x); }
   }
 }
 function move(e) {
   if (drag && e.pointerId === drag.id && !drag.spun && phase !== "idle") slam(reelAt(e.clientX));
-  if (drag && e.pointerId === drag.id && drag.spun) {
-    drag.d = Math.max(0, e.clientY - drag.y); const n = Math.floor(drag.d / 17);
-    if (n > drag.n && n < 13) Snd.bell(n, .07, .35, 0, 0); drag.n = n; lastTouch = now;
-  }
+  if (drag && e.pointerId === drag.id && drag.spun) { drag.d = Math.max(0, e.clientY - drag.y); const n = Math.floor(drag.d / 17); if (n > drag.n && n < 13) Snd.click(cx); drag.n = n; lastTouch = now; }
   if (hand.on && e.pointerId === hand.id) { hand.x = e.clientX; hand.y = e.clientY; lastTouch = now; }
 }
 function up(e) {
   Snd.unlock();
   if (drag && e.pointerId === drag.id) { const d = drag; drag = null; if (d.spun && e.type !== "pointercancel" && phase === "idle") startSpin(clamp(.7 + d.d / 160, .7, 1.7)); }
   if (hand.on && e.pointerId === hand.id) hand.on = false;
-  if (tap && e.pointerId === tap.id) { if (e.type === "pointerup" && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 12 && now < tap.t + .6) toggleHold(tap.i); tap = null; }
 }
 addEventListener("pointerdown", down); addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);
 for (const t of ["touchend", "click", "keydown"]) addEventListener(t, () => Snd.unlock(), { passive: true });
@@ -867,6 +772,13 @@ void main(){float k=vc.y,al=vc.z;vec3 c=vd;
    o=vec4((c*(e*y*y*cap*.85)+mix(c,vec3(1),.22)*hd*.95)*al,0);}
  else if(k<1.5){float r=length(q);float w=vc.w;float e=smoothstep(w,0.,abs(r-(1.-w)));o=vec4(c*e*al,0);}
  else if(k<2.5){float r=dot(q,q);o=vec4(c*(exp(-r*5.)-.0067)*al,0);}
+ else if(k>6.5){float d=abs(q.x)+abs(q.y);float e=smoothstep(1.,.9,d);vec3 f=q.y<0.?(q.x<0.?vec3(1.1):vec3(.8)):(q.x<0.?vec3(.45):vec3(.65));f*=.7+.5*step(.45,d);o=vec4((mix(c,vec3(1),.35)*f+vec3(1)*exp(-dot(q+vec2(.25,.3),q+vec2(.25,.3))*22.)*.8+c*vc.w)*e*al,.8*e*al);}
+ else if(k>5.5){float x=abs(q.x),e=smoothstep(1.,.55,x);float cap=smoothstep(1.,1.-vc.x*.8,abs(q.y));vec3 g=c*(.35+.65*exp(-(q.x+.3)*(q.x+.3)*6.))+vec3(vc.w);o=vec4(g*e*cap*al,.75*e*cap*al);}
+ else if(k>4.5){float r=dot(q,q);if(r>1.)discard;float z=sqrt(1.-r),ry=2.*z*q.y,rx=2.*z*q.x;                    // polished steel: a bright sky above, dark ground below, a sharp horizon
+   vec3 up=mix(vec3(.96,.97,1.),vec3(.20,.22,.32),smoothstep(0.,.85,-ry)),dn=mix(vec3(.03,.03,.06),mix(vec3(.62,.58,.62),c,.55),smoothstep(.15,.95,ry));
+   vec3 g=mix(up,dn,smoothstep(-.10,.06,ry+.10*sin(rx*2.4)));g=mix(g,c*(.45+.8*g),.26);g+=c*pow(1.-z,2.5)*.7;
+   if(vc.w>.5)g=g*vec3(1.35,.95,.36)+vec3(.16,.09,0.);
+   g+=vec3(1)*exp(-dot(q-vec2(-.36,-.42),q-vec2(-.36,-.42))*30.);float a1=smoothstep(1.,.80,r);o=vec4(g*a1*al,a1*al);}
  else if(k>3.5){float r=length(q),e=smoothstep(1.,.95,r);float rim=pow(clamp(r,0.,1.),7.);float a=atan(q.y,q.x);   // a soap bubble: rim, sheen, clear middle
    vec3 s=mix(c,.6+.4*cos(a*2.+vec3(0.,2.1,4.2)+r*5.+vc.w),.38);float hi=exp(-dot(q-vec2(-.42,-.5),q-vec2(-.42,-.5))*38.)+.5*exp(-dot(q-vec2(.45,.52),q-vec2(.45,.52))*60.);
    o=vec4((s*(rim*1.15+.16)+vec3(hi*.95))*e*al,.16*e*al);}
@@ -878,7 +790,7 @@ const COMP = HEAD + `uniform sampler2D uI,uB;uniform float uT,uAmt;uniform vec2 
  vec2 v=uv-.5;c*=1.-dot(v,v)*.42;float mx=max(c.r,max(c.g,c.b));if(mx>.8){float to=.8+.2*(1.-exp(-(mx-.8)*1.6));c=mix(c*(to/mx),min(c,1.),.35);}c+=(hash(uv*uRes+fract(uT)*61.)-.5)/180.;o=vec4(c,1);}`;
 
 let prog = {}, quad, tex = {}, fb = {}, scale = 0, cw = 0, ch = 0, F16 = null, inst, instBuf, vao, ivao;
-const MAXP = 1500, PD = new Float32Array(MAXP * 11); let np = 0;
+const MAXP = 1800, PD = new Float32Array(MAXP * 11); let np = 0;
 const IW = 176, IH = 112, inkQ = [];
 function splat(x, y, h, r) { if (inkQ.length < 90) inkQ.push([x, y, h, r]); }
 function initGL() {
@@ -912,37 +824,40 @@ function sizeGL() {
 }
 function P(x, y, hw, hl, ang, kind, al, ex, c) { if (np >= MAXP) return; const o = np++ * 11; PD[o] = x; PD[o + 1] = y; PD[o + 2] = hw; PD[o + 3] = hl; PD[o + 4] = ang; PD[o + 5] = kind; PD[o + 6] = al; PD[o + 7] = ex; PD[o + 8] = c[0]; PD[o + 9] = c[1]; PD[o + 10] = c[2]; }
 function gather() {
-  np = 0; const seen = Math.min(1, now * .8), L = S.song.length, br = clamp(Math.min(U, 600) / L * .33, 5, 12);
-  for (let i = 0; i < L; i++) {
-    beat[i] = (beat[i] || 0) * .92; const n = S.song[i], x = beadX(i), b = beat[i];
-    if (!n || (birth[i] && now < birth[i])) { P(x, songY, 2.4, 2.4, 0, 2, .5 * seen, 0, RGB[5]); P(x, songY, 6, 6, 0, 2, .16 + (i === head ? .5 : 0), 0, RGB[5]); continue; }
-    const sway = Math.sin(now * 2.2 + i * .7) * gust * 2.4, y = beadY(n) + sway, c = RGB[n.d], ripe = n.r || 0, r = br * (.8 + .06 * n.k + b * .5) * (1 + ripe * .16);
-    if (n.h) P(x, y, r * 1.62, r * 1.62, 0, 1, .95, .15, RGB[5]); else if (holdDemo > now) { const q = (now * .9 + i * .13) % 1; P(x, y, r * (1.2 + q * 1.6), r * (1.2 + q * 1.6), 0, 1, (1 - q) * .6, .14, RGB[5]); }
-    P(x, y, r * 4, r * 4, 0, 2, (.16 + ripe * .3) + b * .75, 0, c); P(x, y, r, r, 0, 3, 1, b, c);
+  np = 0; const k = B.k, full = !S.free;
+  if (wx.reels > .02) for (let i = 0; i < 26; i++) {        // the wind: bright flecks blown sideways
+    const z = .45 + (i * .618 % 1) * .55, sp = (.35 + gust) * z, u = ((blow * z / W + i * .2931) % 1 + 1) % 1, y = (i * .7549 % 1) * (S.free ? poolY : cy + reelH / 2) + Math.sin(now * .9 + i * 2 + u * 7) * 16;
+    P(u * (W + 80) - 40, y, 1.5 * z, 5 + Math.abs(sp) * 26, sp < 0 ? Math.PI / 2 : -Math.PI / 2, 0, .6 * z * wx.reels, 0, RGB[i % 5]);
   }
-  for (const f of fly) { const t = clamp((now - f.t0) / (f.t1 - f.t0), 0, 1); if (now < f.t0) continue; const e = t * t * (3 - 2 * t), x = mix(f.x0, beadX(f.b), e), y = mix(f.y0, beadY(S.song[f.b]), t * t); P(x, y, 26, 26, 0, 2, .8, 0, RGB[f.d]); P(x, y, 9, 9, 0, 3, 1, 1, RGB[f.d]); }
-  if (wx.rain > .02) {                    // the downpour: fine rain behind everything, with no state to keep
-    const N = Math.floor(130 * wx.rain), slant = Math.atan2(-gust * 60, 760);
-    for (let i = 0; i < N; i++) { const z = .5 + (i * .618 % 1) * .5, u = (now * (.9 + z * .7) + i * .3717) % 1, k = Math.floor(now * (.9 + z * .7) + i * .3717), x = (Math.sin(i * 91.7 + k * 47.3) * .5 + .5) * W + slant * -u * 200; P(x, u * (surfBase() + 20) - 10, 1.5 * z, 24 * z, slant, 0, .55 * z * Math.min(1, wx.rain * 1.5), 0, SKYLIT[(i + k) % 3]); }
+  // before the first spin, a ring on the reels breathes where to touch
+  if (!S.st.spins && phase === "idle") for (let q = 0; q < 2; q++) { const u = (now * .55 + q * .5) % 1, r = pitch * (.32 + u * .5); P(cx, cy, r, r, 0, 1, (1 - u) * .9, .05, RGB[5]); }
+  if (full) B.cups.forEach(c => { const w = c.x1 - c.x0, c3 = RGB[CUPHUE[c.v]], g = { 1: .10, 2: .16, 5: .26, 10: .42, 50: .85 }[c.v]; P((c.x0 + c.x1) / 2, B.cupY + B.cupH * .7, w * .95, B.cupH * 1.25, 0, 2, g + c.hit * 1.1, 0, c3); });
+  for (const s of B.segs) { P(s.ax, (s.ay + s.by) / 2, s.r * 1.25, (s.by - s.ay) / 2 + s.r, 0, 6, .9, .06, RGB[5]); }
+  for (const p of B.pins) {
+    const age = p.born === undefined ? 1 : clamp((now - p.born) / .35, 0, 1); if (age <= 0) continue; const e = 1 - (1 - age) ** 3, c = RGB[p.h];
+    if (p.gem) { P(p.x, p.y, p.r * 4.5, p.r * 4.5, 0, 2, .35 + p.lit, 0, RGB[3]); P(p.x, p.y, p.r * 1.45, p.r * 1.45, 0, 7, 1, p.lit * .8, [.72, .9, 1]); continue; }
+    if (p.lit > .03) P(p.x, p.y, 21 * k, 21 * k, 0, 2, p.lit * .95, 0, c);
+    P(p.x, p.y, p.r * 1.12 * e, p.r * 1.12 * e, 0, 3, 1, .10 + p.lit * .9, p.lit > .03 ? [mix(.80, c[0], p.lit), mix(.70, c[1], p.lit), mix(.56, c[2], p.lit)] : RGB[7]);
   }
-  if (wx.chance > .02) for (let i = 0; i < 34; i++) {        // the wind: bright flecks blown sideways
-    const z = .45 + (i * .618 % 1) * .55, sp = (.35 + gust) * z, u = ((blow * z / W + i * .2931) % 1 + 1) % 1, y = (i * .7549 % 1) * surfBase() + Math.sin(now * .9 + i * 2 + u * 7) * 16;
-    P(u * (W + 80) - 40, y, 1.5 * z, 5 + Math.abs(sp) * 26, sp < 0 ? Math.PI / 2 : -Math.PI / 2, 0, .75 * z * wx.chance, 0, RGB[i % 5]);
-  }
-  for (const d of drops) { const sp = Math.hypot(d.vx, d.vy), l = clamp(sp * .04, d.w * 1.6, 30) + d.w * 1.5, w = d.w * 2.3; P(d.x - d.vx / (sp || 1) * l * .7, d.y - d.vy / (sp || 1) * l * .7, w, l, Math.atan2(d.vy, d.vx) - Math.PI / 2, 0, 1, 0, RGB[d.h]); if (d.w > 3.9) { P(d.x, d.y, d.w * 6, d.w * 6, 0, 2, .5, 0, RGB[d.h]); P(d.x, d.y, d.w * 1.5, d.w * 1.5, 0, 3, 1, .25, RGB[d.h]); } }
-  for (const b of bubbles) { const r = b.r * Math.min(1, b.t); P(b.x, b.y, r * 2.3, r * 2.3, 0, 2, .32, 0, RGB[b.h]); P(b.x, b.y, r * (1 + .03 * Math.sin(now * 5 + b.s)), r * (1 - .03 * Math.sin(now * 5 + b.s)), 0, 4, 1, now * .8 + b.s, RGB[b.h]); }
-  for (const p of sparks) { const k = 1 - p.t / p.T; P(p.x, p.y, p.r * 3.2, p.r * 3.2, 0, 2, k * 1.1, 0, RGB[p.h]); }
-  for (const r of rings) { const t = r.t / .9, e = 1 - (1 - t) ** 2.2, w = 4 + r.r * e; P(r.x, r.round ? r.y : surfBase() + r.dy, w, r.round ? w : w * .30, 0, 1, (1 - t) * .75, clamp(5 / w, .06, .6), RGB[r.h]); }
+  for (const q of B.bumpers) { P(q.x, q.y, q.r * 3.2, q.r * 3.2, 0, 2, .32 + q.hit * .9, 0, RGB[0]); const r = q.r * (1 + q.hit * .16); P(q.x, q.y, r, r, 0, 3, 1, q.hit * .7, RGB[0]); P(q.x, q.y, r * .58, r * .58, 0, 1, .9, .22, RGB[5]); }
+  if (B.wheel) { const w = B.wheel; P(w.x, w.y, w.l * 1.9, w.l * 1.9, 0, 2, .22 + Math.min(.6, Math.abs(w.w) * .05), 0, RGB[6]); for (let q = 0; q < 2; q++) P(w.x, w.y, 2.9 * k, w.l + 2 * k, w.a + q * Math.PI / 2 + Math.PI / 2, 6, 1, .05, RGB[6]); P(w.x, w.y, 5 * k, 5 * k, 0, 3, 1, .3, RGB[6]); }
+  for (const t of B.tulips) { P(t.x, t.y - 8 * k, 26 * k, 26 * k, 0, 2, .25 + (t.open ? .4 : 0), 0, RGB[4]); for (const s of [-1, 1]) { const g = Board.petal(t, s, k), a = Math.atan2(g.by - g.ay, g.bx - g.ax) - Math.PI / 2, l = Math.hypot(g.bx - g.ax, g.by - g.ay); P((g.ax + g.bx) / 2, (g.ay + g.by) / 2, 3.4 * k, l / 2 + 2 * k, a, 6, 1, .1, RGB[4]); } P(t.x, t.y + 1 * k, 8.5 * k, 3 * k, 0, 3, 1, .1, RGB[4]); }
+  for (const j of jets) { const u = j.t / .6; P(j.x, poolY - 70 * k * (1 - (1 - u) ** 2), 5 * k, 74 * k * Math.sin(u * Math.PI), Math.PI, 0, (1 - u) * .9, 0, RGB[3]); }
+  const steel = (b, al, dim) => { const r = b.r || Board.R * k, sp = Math.hypot(b.vx, b.vy); if (sp > 260 && !dim) { const l = Math.min(26, sp * .03); P(b.x - b.vx / sp * l * .8, b.y - b.vy / sp * l * .8, r * 1.1, l + r, Math.atan2(b.vy, b.vx) - Math.PI / 2, 0, .22, 0, RGB[b.gold ? 6 : b.h]); } P(b.x, b.y, r * 1.12, r * 1.12, 0, 5, al, b.gold ? 1 : 0, RGB[b.h]); if (b.gold) P(b.x, b.y, r * 3, r * 3, 0, 2, .4 * al, 0, RGB[6]); };
+  for (const s of sinks) steel(s, s.wet ? clamp(1 - s.wet / .8, 0, 1) * .7 : 1, 1);
+  for (const b of B.balls) steel(b, 1);
+  for (const p of sparks) { const q = 1 - p.t / p.T; P(p.x, p.y, p.r * 3.2, p.r * 3.2, 0, 2, q * 1.1, 0, RGB[p.h]); }
+  for (const r of rings) { const t = r.t / .9, e = 1 - (1 - t) ** 2.2, w = 4 + r.r * e; P(r.x, r.round ? r.y : poolY + r.dy, w, r.round ? w : w * .30, 0, 1, (1 - t) * .75, clamp(5 / w, .04, .6), RGB[r.h]); }
 }
-const SKYLIT = [[.55, .8, 1], [.7, .7, 1], [.6, 1, .9]];
-const ctx3 = () => { const t = [0, 0, 0, 0, 0]; S.song.forEach((n, i) => { if (n) t[n.d] += .6 + (beat[i] || 0); }); return t.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]); };
+
 const SKY = [[.95, .12, .34], [1, .30, .40], [.04, .68, .56], [.10, .42, 1], [.50, .20, 1]];   // amber turns coral here: dim orange reads as brown
+const ctx3 = () => tint.map((v, i) => [v, i]).sort((a, b) => b[0] - a[0]);
 const mood = [[.5, .1, .3], [.2, .1, .5], [.1, .2, .4]]; const uf = {};
 ["uPos", "uVel", "uB", "uGlow", "uW"].forEach(k => uf[k] = new Float32Array(5)); uf.uSym = new Float32Array(25); uf.uMood = new Float32Array(9);
 function draw(dt) {
   const tri = (p, t, w, h) => { gl.useProgram(p.p); gl.bindFramebuffer(gl.FRAMEBUFFER, t); gl.viewport(0, 0, w, h); gl.bindVertexArray(vao); };
   const bind = (u, unit, t) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(u, unit); };
-  const top3 = ctx3(); for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { const to = top3[i][0] ? SKY[top3[i][1]][j] : [[.55, .12, .30], [.30, .12, .55], [.12, .25, .5]][i][j]; mood[i][j] += (to - mood[i][j]) * Math.min(1, dt * .9); uf.uMood[i * 3 + j] = mood[i][j]; }
+  const top3 = ctx3(); for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { const to = top3[i][0] > .2 ? SKY[top3[i][1]][j] : [[.55, .12, .30], [.30, .12, .55], [.12, .25, .5]][i][j]; mood[i][j] += (to - mood[i][j]) * Math.min(1, dt * .9); uf.uMood[i * 3 + j] = mood[i][j]; }
   const inkTop = Math.min(poolHi, poolLo) - 30; let p, u;
   // colour in the water
   gl.disable(gl.BLEND); p = prog.ink; tri(p, fb.i1, IW, IH); u = p.u; bind(u.uI, 0, tex.i0); gl.uniform2f(u.uPx, 1 / IW, 1 / IH); gl.uniform1f(u.uT, now); gl.uniform1f(u.uDt, dt);
@@ -958,29 +873,26 @@ function draw(dt) {
   for (let i = 0; i < NS; i++) hTex[i] = hgt[i]; gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, tex.h); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, NS, 1, gl.RED, gl.FLOAT, hTex); gl.uniform1i(u.uH, 1); bind(u.uInk, 0, tex.i0);
   const pull = drag && drag.spun ? 1 : 0, dd = pull ? 1 - Math.exp(-drag.d / 130) : 0;
   R.forEach((r, i) => { const f = Math.floor(r.p); uf.uPos[i] = r.p - f; uf.uVel[i] = r.v + dd * 7; uf.uB[i] = r.b + dd * pitch * .62 * (1 - .08 * Math.abs(i - (R.length - 1) / 2)) + Math.sin(now * 1.1 + i) * 1.6; uf.uGlow[i] = r.glow + dd * .5; uf.uW[i] = 1 - (1 - r.w) ** 3; for (let k = -2; k <= 2; k++) uf.uSym[i * 5 + k + 2] = symAt(r, f + k); });
-  for (const k of ["uPos", "uVel", "uB", "uGlow", "uW", "uSym"]) gl.uniform1fv(u[k], uf[k]); gl.uniform3fv(u.uMood, uf.uMood); gl.uniform3f(u.uWx, wx.chance, wx.song, wx.rain); gl.uniform1i(u.uN, R.length); gl.uniform2f(u.uRes, W, H);
-  const stage = S.free ? 1.25 : Core.owned(S) / Core.PICKS; rb += ((S.lv.rain >= 5 ? 1 : 0) * (S.free ? 1.5 : 1) - rb) * Math.min(1, dt); stg += (stage - stg) * Math.min(1, dt);
-  const one = { uT: now, uCx: cx, uCy: cy, uRow: pitch, uReelH: reelH, uSurf: surfBase(), uStage: stg, uRainbow: rb, uFlash: calm ? flash * .4 : flash, uStorm: storm, uMelt: melt, uSky: skyT, uFill: hand.n / FULL, uPop: hand.pop, uBeat: Math.exp(-((now % beatLen()) / .16)), uInkTop: inkTop, uLevel: level }; for (const k in one) if (u[k]) gl.uniform1f(u[k], one[k]);
-  hand.lit = mix(hand.lit, hand.on || demo > now ? .85 : 0, Math.min(1, dt * 9)); gl.uniform4f(u.uHand, hand.x, hand.y, handR(), hand.lit); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  for (const k of ["uPos", "uVel", "uB", "uGlow", "uW", "uSym"]) gl.uniform1fv(u[k], uf[k]); gl.uniform3fv(u.uMood, uf.uMood); gl.uniform3f(u.uWx, wx.reels, wx.board, 0); gl.uniform1i(u.uN, R.length); gl.uniform2f(u.uRes, W, H);
+  const stage = S.free ? 1.25 : Core.owned(S) / Core.PICKS; rb += (clamp((S.lv.balls - 1) / 4, 0, 1) * (S.free ? 1.5 : .8) - rb) * Math.min(1, dt); stg += (stage - stg) * Math.min(1, dt);
+  const one = { uT: now, uCx: cx, uCy: cy, uRow: pitch, uReelH: reelH, uSurf: surfBase(), uStage: stg, uRainbow: rb, uFlash: calm ? flash * .4 : flash, uStorm: storm, uMelt: melt, uSky: skyT, uFill: 0, uPop: 0, uBeat: glowUp, uInkTop: inkTop, uLevel: 0 }; for (const k in one) if (u[k]) gl.uniform1f(u[k], one[k]);
+  hand.lit = mix(hand.lit, hand.on ? .85 : 0, Math.min(1, dt * 9)); gl.uniform4f(u.uHand, hand.x, hand.y, handR(), hand.lit); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   gl.enable(gl.BLEND); gather(); p = prog.part; blit(W, H); gl.disable(gl.BLEND);
   // glow
   p = prog.blur; const bw = fb.bw, bh = fb.bh, pass = (t, from, x, y, cut) => { tri(p, fb[t], bw, bh); bind(p.u.uI, 0, tex[from]); gl.uniform2f(p.u.uD, x / bw, y / bh); gl.uniform1f(p.u.uCut, cut); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); };
   pass("b0", "s", .7, 0, .42); pass("b1", "b0", 0, 1, 0); pass("b0", "b1", 1.9, 0, 0); pass("b1", "b0", 0, 1.9, 0);
   p = prog.comp; tri(p, null, cw, ch); bind(p.u.uI, 0, tex.s); bind(p.u.uB, 1, tex.b1); gl.uniform1f(p.u.uT, now); gl.uniform1f(p.u.uAmt, .85); gl.uniform2f(p.u.uRes, cw, ch); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 }
-let inkEase = 1, rb = S.lv.rain >= 5 ? 1 : 0, stg = 0;
+let inkEase = 1, rb = 0, stg = 0;
 
 /* ---------- Loop ---------- */
-let last = 0, slow = 0, frames = 0, uiT = 0, saveT = 0, rateT = 0;
+let last = 0, slow = 0, frames = 0, uiT = 0, saveT = 0, wide = 0;
 function tick(dt) {
   now += dt; if (melt >= 0 && melt < 9) melt += dt * .8;
-  stepWeather(dt); stepWords(); stepReels(dt); stepSong(); stepRain(dt); stepBubbles(dt);
-  if (demo > now) { if (hand.on) demo = 0; else { hand.x = demoX(now); hand.y = mix(songY + songH / 2, surfBase(), .55) + Math.sin(now * 3) * 8; } }
-  if (hand.n && now > hand.last + 1.3) { hand.n--; hand.sum *= .9; hand.last = now - 1.1; } hand.pop *= Math.exp(-dt * 4);
-  if (msgT && now > msgT) { msgT = 0; $("msg").classList.remove("on"); }
-  shown += (S.light - shown) * (1 - Math.exp(-dt * 12)); if (Math.abs(shown - S.light) < .6) shown = S.light;
-  if ((uiT += dt) > .06) { uiT = 0; $("count").textContent = fmt(shown); $("count").style.transform = "scale(" + (1 + glowUp * .07).toFixed(3) + ")"; paintBar(); if (S.st.spins && !S.free) $("bar").classList.remove("off"); }
-  if ((rateT += dt) > 1) { income += (earned / rateT - income) * .3; calmRate += ((earned - extra) / rateT - calmRate) * .1; extra = 0; earned = 0; rateT = 0; $("rate").textContent = income >= 1 ? fmt(income) + " light a second" : S.st.spins ? "light" : ""; }
+  if (S.free && melt > 1.2 && !wide) { wide = 1; layBoard(); B.pins.forEach(p => { p.born = now + p.row * .07 + Math.random() * .1; }); } else if (!S.free) wide = 0;
+  stepWeather(dt); stepReels(dt); stepBalls(dt); stepWater(dt); Snd.music();
+  shown += (S.light - shown) * (1 - Math.exp(-dt * 14)); if (Math.abs(shown - S.light) < .6) shown = S.light;
+  if ((uiT += dt) > .05) { uiT = 0; $("count").textContent = fmt(shown); $("count").style.transform = "scale(" + (1 + glowUp * .1).toFixed(3) + ")"; paintBar(); if (S.st.balls && !S.free) $("bar").classList.remove("off"); }
   if ((saveT += dt) > 5) { saveT = 0; if (S.st.spins) save(); }
 }
 function frame(t) {
@@ -991,16 +903,16 @@ function frame(t) {
 function start() {
   Snd.label(); drawBar(); layout();
   if (!gl) { const d = document.createElement("div"); d.id = "fail"; d.textContent = "This needs a newer browser. On iPhone, update iOS and try again."; document.body.append(d); return; }
-  if (S.free) { $("meter").style.opacity = 0; $("pull").hidden = true; } else if (!S.st.spins) hint("Tap to spin"); else R.forEach(r => { r.mode = "rest"; r.p = Math.round(r.p); });
+  if (S.free) { $("meter").style.opacity = $("cups").style.opacity = 0; $("pull").hidden = true; } else if (S.st.spins) R.forEach(r => { r.mode = "rest"; r.p = Math.round(r.p); });
   if (!window.__still) requestAnimationFrame(frame);
 }
-R.length && gl && initGL();
+gl && initGL();
 window.ResizeObserver && new ResizeObserver(() => layout(true)).observe($("bar"));
 addEventListener("resize", () => layout()); addEventListener("orientationchange", () => setTimeout(() => layout(), 250)); window.visualViewport && visualViewport.addEventListener("resize", () => layout());
 cv.addEventListener("webglcontextlost", e => e.preventDefault()); cv.addEventListener("webglcontextrestored", () => { tex = {}; fb = {}; cw = 0; initGL(); sizeGL(); });
 document.fonts && document.fonts.ready.then(() => layout());
 start();
-window.__cloudburst = { get S() { return S; }, set S(v) { S = v; }, tick, draw, layout, startSpin, purchase, Snd, get R() { return R; }, get phase() { return phase; }, get now() { return now; }, drops, sparks, setQ(q) { qual = q; sizeGL(); }, set force(r) { res = r; }, get res() { return res; }, get melt() { return melt; }, get W() { return W; }, get water() { return surfBase(); }, hand, bubbles, toggleHold, beadAt, showCatch, showHold, wx, get key() { return key; }, get songY() { return songY; } };
+window.__cloudburst = { get S() { return S; }, tick, draw, layout, startSpin, purchase, press, Snd, B, pourQ, hand, sinks, get R() { return R; }, get phase() { return phase; }, get now() { return now; }, setQ(q) { qual = q; sizeGL(); }, get res() { return res; }, set res(v) { res = v; }, get W() { return W; }, get poolY() { return poolY; }, get reelBottom() { return cy + reelH / 2; } };
 })();
 </script>
 </body>
