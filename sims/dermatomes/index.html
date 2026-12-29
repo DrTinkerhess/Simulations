@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <title>Dermatomes | Martin Tinkerhess, MD</title>
-<meta name="description" content="A body of lights, colored by the nerve that feels each patch of skin. Touch a patch to put it out, and touch it again to bring it back.">
+<meta name="description" content="A body of lights, colored by the nerve that feels each patch of skin. Tap the skin to light up its band and see its name.">
 <meta property="og:title" content="Dermatomes | Martin Tinkerhess, MD">
-<meta property="og:description" content="A body of lights, colored by the nerve that feels each patch of skin. Touch a patch to put it out, and touch it again to bring it back.">
+<meta property="og:description" content="A body of lights, colored by the nerve that feels each patch of skin. Tap the skin to light up its band and see its name.">
 <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <style>
@@ -17,15 +17,15 @@ body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webki
 canvas{position:absolute;left:0;top:0;width:100%;height:100%;display:block;outline:none}
 canvas:focus-visible{box-shadow:inset 0 0 0 3px #fff}
 #say{position:absolute;z-index:1;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);height:66px;margin:0 auto;padding:0 18px;max-width:460px;box-sizing:border-box;color:#e9d3dc;font:400 15px/1.3 -apple-system,"Segoe UI",sans-serif;pointer-events:none;text-align:center;transition:opacity .35s;text-wrap:balance}
-#say b{display:block;font-weight:400;font-size:17px;line-height:1.2;margin-bottom:3px;color:#fff}
-#say b strong{font-weight:650;font-size:20px;margin-right:.35em}
+#say b{display:block;font-weight:500;font-size:min(19px,4.8vw);line-height:34px;margin-bottom:3px;color:#fff;white-space:nowrap}
+#say b strong{font-weight:700;font-size:min(28px,7.1vw);margin-right:.35em}
 #say span{display:block}
 #live{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%)}
 </style>
 </head>
 <body>
 <div id="app">
-  <canvas id="c" tabindex="0" role="application" aria-label="A standing body of lights, colored by the nerve that feels each patch of skin. Touch a patch to put its nerve out, and touch it again to bring it back. From behind, press the spine to put out everything below. Drag beside the body to turn it. With a keyboard, up and down choose a dermatome, space puts it out or brings it back, left and right turn the body."></canvas>
+  <canvas id="c" tabindex="0" role="application" aria-label="A standing body of lights, colored by the nerve that feels each patch of skin. Touch the skin to light up its dermatome and read its name. Drag beside the body to turn it. With a keyboard, up and down choose a dermatome, left and right turn the body."></canvas>
   <p id="live" aria-live="polite"></p>
   <p id="say" aria-hidden="true"><b id="name"></b><span id="loss">Touch the skin.</span></p>
 </div>
@@ -36,10 +36,6 @@ canvas:focus-visible{box-shadow:inset 0 0 0 3px #fff}
 const LEVELS = ['C2', 'C3', 'C4', 'C5', 'C6', 'C7', 'C8', 'T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9', 'T10', 'T11', 'T12', 'L1', 'L2', 'L3', 'L4', 'L5', 'S1', 'S2', 'S3', 'S4–5', 'V1', 'V2', 'V3'];
 const PLACE = ['back of the head', 'neck', 'top of the shoulders', 'outer arm', 'thumb', 'middle finger', 'little finger', 'inner forearm', 'armpit', 'upper chest', 'nipple line', 'below the nipples', 'tip of the breastbone', 'top of the belly', 'upper belly', 'above the navel', 'navel', 'below the navel', 'just above the groin', 'groin', 'front of the thigh', 'inner knee', 'inner ankle', 'top of the foot', 'outer foot', 'back of the knee', 'sitting bones', 'perianal skin', 'forehead, eye, tip of nose', 'cheek and upper lip', 'jaw and lower lip'];
 const NL = 28, NA = 31;                                                // spinal levels, then all of them
-const lost = [new Uint8Array(NA), new Uint8Array(NA)];                 // put out one by one: [left, right]
-let cut = NL;                                                          // the spine is out from this level down. The face doesn't run through it
-const dead = (side, l) => (l < NL && l >= cut) || !!lost[side][l];
-const isWhole = () => cut === NL && !lost[0].some(x => x) && !lost[1].some(x => x);
 const REC = 14;
 function unpack(bytes) {
   const n = bytes.length / REC | 0, d = new DataView(bytes.buffer, bytes.byteOffset), F = k => new Float32Array(n * k), B = { n, pos: F(3), nrm: F(3), lv: new Uint8Array(n), lo: F(1), hi: F(1), q: F(1), size: F(1), from: new Array(256), to: new Array(256), far: new Float32Array(256) };
@@ -89,9 +85,11 @@ const gl = cv.getContext('webgl', { antialias: true, alpha: false, powerPreferen
 if (!gl) $('loss').textContent = 'This phone can’t draw the body here.';
 const VIEW = `uniform mat3 R; uniform vec4 V; uniform vec2 S; const float CY=.88;
 vec4 place(vec3 p, out float s){ vec3 q=R*(p-vec3(0.,CY,-.01)); s=4.6/(4.6-q.z); vec2 a=(V.xy+vec2(q.x,-q.y)*V.z*s)/S*2.-1.; return vec4(a.x,-a.y,-q.z*.5,1.); }`;
-const LIT = `uniform vec4 L[62]; uniform vec3 C[7];
+const LIT = `uniform vec4 L[62]; uniform float O; uniform vec3 C[7];
 vec4 lv(float l,float side){ return L[int(l+side*31.+.5)]; }
 vec3 hue(float l){ return C[int((l>27.5?l-28.:mod(l+(l>23.5?5.:4.),7.))+.5)]; }
+float held(vec4 s,float q){ return fract(s.w)/.99*smoothstep(0.,.05,floor(s.w)*.01-q); }
+float wave(vec4 s,float q){ float d=(floor(s.w)*.01-q)/.05; return fract(s.w)/.99*exp(-d*d); }
 float lit(vec4 s,float q){ return smoothstep(0.,.05,s.x-q); }
 float rim(vec4 s,float q){ float d=(s.x-q)/.045; return s.y*exp(-d*d); }`;
 const SKINV = `precision highp float; attribute vec4 P; attribute vec4 M; attribute vec4 G; ${VIEW} uniform float U; varying vec3 vn; varying float vl,vf;
@@ -103,8 +101,9 @@ void main(){ vec3 p=P.xyz,n=M.xyz; float s,l=G.x,q=G.w,side=M.w; vec3 m=R*n; gl_
  vec4 a=lv(l,side); float w=lit(a,q),t=1.+G.y+G.z,b=w; vec3 c=hue(l)*w;
  if(G.y>0.&&l>.5){ float x=lit(lv(l-1.,side),q)*G.y; c+=hue(l-1.)*x; b+=x; } if(G.z>0.&&l<29.5){ float x=lit(lv(l+1.,side),q)*G.z; c+=hue(l+1.)*x; b+=x; }
  c/=max(b,.001); b/=t; float num=1.-smoothstep(.02,.22,b), fl=a.z+rim(a,q); b=pow(b,.62);
- vec3 own=hue(l); c=mix(c,mix(own,vec3(1.),.35),clamp(fl,0.,1.)); b=max(b,min(1.,fl));
- float k=.62+.38*b+.55*min(fl,1.2); vk=num; vc=vec4(mix(c,vec3(.80,.72,.76),num),mix(b*tw,.42,num)*f); gl_PointSize=mix(P.w*2.5*k,P.w*.62,num)*V.z*s*U; if(m.z<.0) gl_Position=vec4(2.,2.,2.,1.); }`;
+ float h=held(a,q), e=min(1.,wave(a,q)); vec3 own=hue(l); c=mix(c,mix(own,vec3(1.),.35),clamp(fl,0.,1.)); c=mix(c,mix(own,vec3(1.),.22),h); c=mix(c,vec3(1.),e*.7); b=max(b,min(1.,fl));
+ b=mix(b*(1.-O*.46),1.,clamp(h+e,0.,1.));
+ float k=.62+.38*b+.55*min(fl,1.2)+.5*e+.24*h; vk=num; vc=vec4(mix(c,vec3(.80,.72,.76),num),mix(b*mix(tw,1.,h),.42,num)*f); gl_PointSize=mix(P.w*2.5*k,P.w*.62,num)*V.z*s*U; if(m.z<.0) gl_Position=vec4(2.,2.,2.,1.); }`;
 const DOTF = `precision mediump float; varying vec4 vc; varying float vk; void main(){ float r=length(gl_PointCoord-.5)*2.; if(r>1.) discard; float core=1.-smoothstep(.36,.50,r), halo=.30*(1.-r)*(1.-r); float a=mix(core+halo*(1.-core),1.-smoothstep(.75,1.,r),vk)*vc.a; vec3 c=mix(vc.rgb,vec3(1.),.22*(1.-smoothstep(0.,.45,r))*(1.-vk)); gl_FragColor=vec4(c*a,a*.6); }`;
 const FREEV = `precision highp float; attribute vec4 P; attribute vec4 M; ${VIEW} uniform float U; varying vec4 vc; void main(){ float s; gl_Position=place(P.xyz,s); gl_Position.z=0.; vc=M; gl_PointSize=P.w*V.z*s*U; }`;
 const FREEF = `precision mediump float; varying vec4 vc; void main(){ float r=length(gl_PointCoord-.5)*2.; if(r>1.) discard; float a=(1.-smoothstep(.28,.46,r))+.32*(1.-r)*(1.-r); vec3 c=mix(vc.rgb,vec3(1.),.45*(1.-smoothstep(0.,.35,r))); gl_FragColor=vec4(c*a*vc.a,a*vc.a*.6); }`;
@@ -128,20 +127,21 @@ function draw() {
   gl.bindBuffer(gl.ARRAY_BUFFER, buf.body); for (let i = 0; i < 3; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 48, i * 16); }
   gl.disable(gl.BLEND); common(prog.skin); gl.drawArrays(gl.POINTS, 0, N * 2);
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
-  for (let s = 0; s < 2; s++) for (let l = 0; l < NA; l++) { const a = st[s][l]; LS.set([a.reach, a.edge, a.flash, 0], (s * NA + l) * 4); }
-  common(prog.dot); gl.uniform4fv(prog.dot.u.L, LS); gl.uniform3fv(prog.dot.u.C, CC); gl.uniform1f(prog.dot.u.T, calm ? 0 : T); gl.drawArrays(gl.POINTS, 0, N * 2);
+  for (let s = 0; s < 2; s++) for (let l = 0; l < NA; l++) { const a = st[s][l]; LS.set([a.reach, a.edge, a.flash, Math.floor(a.front * 100) + a.glow * .99], (s * NA + l) * 4); }
+  common(prog.dot); gl.uniform4fv(prog.dot.u.L, LS); gl.uniform3fv(prog.dot.u.C, CC); gl.uniform1f(prog.dot.u.T, calm ? 0 : T); gl.uniform1f(prog.dot.u.O, focus); gl.drawArrays(gl.POINTS, 0, N * 2);
   inside(); gl.disable(gl.DEPTH_TEST); gl.bindBuffer(gl.ARRAY_BUFFER, buf.free); gl.bufferData(gl.ARRAY_BUFFER, FREE.subarray(0, nf * 8), gl.DYNAMIC_DRAW); gl.disableVertexAttribArray(2); for (let i = 0; i < 2; i++) gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 32, i * 16); common(prog.free); gl.drawArrays(gl.POINTS, 0, nf);
 }
 
 /* ---------- Light moving ---------- */
-const FULL = 1.75, st = [0, 1].map(() => LEVELS.map(() => ({ reach: 0, edge: 0, flash: 0, wait: 0 })));
-const motes = []; let cordAt = 0;                                       // cordAt: how far down the spine the light has come, in levels
+const FULL = 1.75, st = [0, 1].map(() => LEVELS.map(() => ({ reach: 0, edge: 0, flash: 0, front: 0, glow: 0 })));
+const motes = []; let cordAt = 0, focus = 0, chosen = null, hurry = false;  // cordAt: how far down the spine the first light has come. chosen: { side, l } or nothing
 function flow(dt) {
-  cordAt += clamp(cut - cordAt, -90 * dt, (intro ? 11 : 22) * dt); if (Math.abs(cut - cordAt) < .001) cordAt = cut;
-  for (let s = 0; s < 2; s++) for (let l = 0; l < NA; l++) { const a = st[s][l], face = l >= NL, on = !dead(s, l) && (face || l < cordAt), far = B.far[l] + .10; let mv = 0;
-    if (on) { if (a.reach < FULL) { if (calm) a.reach = FULL; else { a.reach += (face ? .16 : 1.25) * dt; mv = a.reach < far ? 1 : 0; if (!mv) a.reach = FULL; } } }
-    else if (a.reach > 0) { if (calm) a.reach = 0; else { a.reach = Math.min(a.reach, far); a.reach -= (face ? .45 : 3.4) * dt; mv = 1; if (a.reach <= 0) { a.reach = 0; mv = 0; } } }
-    a.edge += (mv - a.edge) * (1 - Math.exp(-dt * 16)); a.flash *= Math.exp(-dt * 3.1); if (a.flash < .004) a.flash = 0; if (a.wait > 0 && (a.wait -= dt) <= 0) a.flash = Math.max(a.flash, .8); }
+  cordAt = Math.min(NL, cordAt + 11 * dt); focus += ((chosen ? 1 : 0) - focus) * (calm ? 1 : 1 - Math.exp(-dt * 5));
+  for (let s = 0; s < 2; s++) for (let l = 0; l < NA; l++) { const a = st[s][l], far = B.far[l] + .10; let mv = 0;
+    if ((l < NL ? l : 0) < cordAt && a.reach < FULL) { if (calm) a.reach = FULL; else { a.reach += (l < NL ? 1.25 : .16) * dt; mv = a.reach < far ? 1 : 0; if (!mv) a.reach = FULL; } }
+    a.edge += (mv - a.edge) * (1 - Math.exp(-dt * 16)); a.flash *= Math.exp(-dt * 3.1); if (a.flash < .004) a.flash = 0;
+    if (chosen && chosen.side === s && chosen.l === l) { a.glow = calm ? 1 : Math.min(1, a.glow + dt * 7); a.front = calm ? far : Math.min(far + .1, a.front + (l < NL ? hurry ? 2.8 : 1.25 : .20) * dt); }   // the light runs from the root out along the band
+    else if (a.glow) { a.glow *= calm ? 0 : Math.exp(-dt * 6); if (a.glow < .02) a.glow = a.front = 0; } }
 }
 /* a mote is one thing felt: it runs from the skin to the spine, then up to the head */
 function wayHome(i, side) {
@@ -153,16 +153,16 @@ function wayHome(i, side) {
 }
 function spawn(i, side, big) { const m = wayHome(i, side); if (m) { m.big = big ? 1 : 0; if (big) m.v = 1.5 + .7 * rnd(); motes.push(m); } }
 function run(dt) {
-  if (!calm && motes.length < 150 && !intro) for (let k = 0; k < 3; k++) { const i = Math.floor(rnd() * N), s = rnd() < .5 ? 0 : 1, l = B.lv[i]; if (!dead(s, l) && st[s][l].reach >= FULL) spawn(i, s); }
-  for (let k = motes.length - 1; k >= 0; k--) { const m = motes[k]; m.s += m.v * dt; const L = m.D[m.D.length - 1]; if (m.s >= L || (!m.big && dead(m.side, m.l))) { if (m.s >= L) head = Math.min(1, head + (m.big ? .10 : .02)); motes[k] = motes[motes.length - 1]; motes.pop(); continue; } while (m.D[m.j + 1] < m.s) m.j++; }
+  if (!calm && motes.length < 150 && !intro) for (let k = 0; k < 3; k++) { const i = Math.floor(rnd() * N), s = rnd() < .5 ? 0 : 1, l = B.lv[i]; if (st[s][l].reach >= FULL) spawn(i, s); }
+  for (let k = motes.length - 1; k >= 0; k--) { const m = motes[k]; m.s += m.v * dt; const L = m.D[m.D.length - 1]; if (m.s >= L || false) { if (m.s >= L) head = Math.min(1, head + (m.big ? .10 : .02)); motes[k] = motes[motes.length - 1]; motes.pop(); continue; } while (m.D[m.j + 1] < m.s) m.j++; }
 }
 let head = 0;
 function inside() {
   nf = 0; const back = sm(-.25, .75, -Math.cos(yaw)), thru = lerp(.13, .62, back);
-  for (const [x, y, z, l] of CORD) { const on = l < cordAt; if (on) free(x, y, z, .020, [255, 236, 226], thru * (.55 + .2 * head)); else free(x, y, z, .0055, [178, 140, 156], lerp(.12, .5, back)); }
-  for (let s = 0; s < 2; s++) for (const [x, y, z, l, d] of STR) { const a = st[s][l]; if (a.reach <= d) continue; const e = a.edge * Math.exp(-(((a.reach - d) / .05) ** 2)); free(s ? -x : x, y, z, (.0095 + .012 * e) * (l < NL ? 1 : .55), hue(l), (l < NL ? thru * (.55 + .5 * a.flash) : 0) + e * .7); }
+  for (const [x, y, z, l] of CORD) { const on = l < cordAt; if (on) free(x, y, z, .020, [255, 236, 226], thru * (.55 + .2 * head) * (1 - .45 * focus)); else free(x, y, z, .0055, [178, 140, 156], lerp(.12, .5, back)); }
+  for (let s = 0; s < 2; s++) for (const [x, y, z, l, d] of STR) { const a = st[s][l]; if (a.reach <= d) continue; const e = a.edge * Math.exp(-(((a.reach - d) / .05) ** 2)), h = a.front > d ? a.glow : 0, g = a.glow * Math.exp(-(((a.front - d) / .04) ** 2)), v = l < NL ? 1 : .55; free(s ? -x : x, y, z, (.0095 + .012 * e + .006 * h + .020 * g) * v, h > .05 ? hue(l).map(c => c + (255 - c) * .4) : hue(l), (l < NL ? thru * (.55 + .5 * a.flash) * (1 - .6 * focus) : 0) + e * .7 + h * .55 + g * .8); }
   if (head > .01) free(0, 1.675, -.004, .20, [255, 226, 214], head * .16);
-  for (const m of motes) { const a = m.P[m.j], b = m.P[m.j + 1] || a, d0 = m.D[m.j], d1 = m.D[m.j + 1] || d0 + 1, p = mixv(a, b, (m.s - d0) / (d1 - d0)), f = sm(0, .06, m.s); free(p[0], p[1], p[2], m.big ? .034 : .015, m.big ? [255, 250, 244] : hue(m.l), f * (m.big ? .9 : .55) * (m.l < NL ? 1 : .6)); }
+  for (const m of motes) { const a = m.P[m.j], b = m.P[m.j + 1] || a, d0 = m.D[m.j], d1 = m.D[m.j + 1] || d0 + 1, p = mixv(a, b, (m.s - d0) / (d1 - d0)), f = sm(0, .06, m.s); free(p[0], p[1], p[2], m.big ? .034 : .015, m.big ? [255, 250, 244] : hue(m.l), f * (m.big ? .9 : .55) * (1 - .75 * focus) * (m.l < NL ? 1 : .6)); }
 }
 
 /* ---------- Sound: one note a level, high at the face, low at the seat ---------- */
@@ -176,46 +176,34 @@ function note(l, side, back, when = 0, vol = 1) {
 }
 
 /* ---------- Touch ---------- */
-let intro = true, hintAt = 0, hint = '', mended = false, turned = false, pinched = false, spined = false, wasOut = 0; const told = {};
-const spineSeen = () => Math.cos(yaw) < -.35;
-function pickSpine(x, y) { if (!spineSeen()) return -1; const r = Math.max(13, 8 * zoom), a = proj(0, 1.61, spineZ(1.61)), b = proj(0, .905, spineZ(.905)); if (y < a[1] || y > b[1]) return -1; let best = -1, bd = 1e9; for (let h = .91; h <= 1.605; h += .005) { const p = proj(0, h, spineZ(h)), d = Math.hypot(p[0] - x, p[1] - y); if (d < bd) { bd = d; best = levelAt(h); } } return bd < r ? best : -1; }
+let intro = true, hintAt = 0, hint = '', turned = false, pinched = false; const told = {};
 /* the light nearest the finger that faces the eye, taking the front one where two parts overlap */
 function pickSkin(x, y) {
   RM = mat(); let best = null, bs = 1e9; const lim = 24;
   for (let s = 0; s < 2; s++) { const m = s ? -1 : 1; for (let i = 0; i < N; i++) { const o = i * 3, nz = RM[2] * B.nrm[o] * m + RM[5] * B.nrm[o + 1] + RM[8] * B.nrm[o + 2]; if (nz < .08) continue; const p = proj(B.pos[o] * m, B.pos[o + 1], B.pos[o + 2]), d = Math.hypot(p[0] - x, p[1] - y); if (d > lim) continue; const k = Math.max(0, d - 5) - (d < 9 ? p[2] * 60 : p[2] * 18) + d * .2; if (k < bs) { bs = k; best = { i, side: s, l: B.lv[i], d }; } } } return best;
 }
-function put(name, place, text) { $('name').innerHTML = ''; if (name) { const b = document.createElement('strong'); b.textContent = name; $('name').append(b, place || ''); } $('loss').textContent = text; $('live').textContent = [name, place, text].filter(Boolean).join('. '); say.style.opacity = 1; hint = ''; last = [name, place, text]; }
-let last = ['', '', 'Touch the skin.'], said0 = null;                     // what the caption says, so a pinch can put it back
-const name = l => put(LEVELS[l], PLACE[l], '');                         // few words, at Martin's ask: the band and the place
-function quench(side, l, i) {
-  lost[side][l] = 1; st[side][l].flash = 1; wasOut++; if (!calm) { if (i !== undefined) spawn(i, side, true); for (let k = 0; k < 6; k++) spawn(B.from[l] + Math.floor(rnd() * (B.to[l] - B.from[l])), side, true); }
-  note(l, side, false); name(l); if (!mended) soon('Touch it again to bring it back.', 2.6); else if (l >= NL && !pinched && zoom < 1.05) soon('Spread two fingers to look closer.', 2.6);
+function put(name, place, text) { $('name').innerHTML = ''; if (name) { const b = document.createElement('strong'); b.textContent = name; $('name').append(b, place || ''); } $('loss').textContent = text; $('live').textContent = [name, place, text].filter(Boolean).join('. '); say.style.opacity = 1; hint = ''; last = [name, place]; }
+let last = ['', ''];
+/* one band at a time, on the side touched. It moves with the finger and stays until another is touched */
+const NEAR = .465, label = (l, i) => { const a = i === undefined ? 0 : B.lo[i], b = i === undefined ? 0 : B.hi[i]; return LEVELS[l] + (Math.max(a, b) < NEAR ? '' : ' or ' + LEVELS[a > b ? l - 1 : l + 1]); };   // right at a border it names both, the lit one first
+function choose(side, l, i, slide) {
+  if (!chosen || chosen.side !== side || chosen.l !== l) { chosen = { side, l }; hurry = !!slide; st[side][l].front = 0; st[side][l].glow = .03; note(l, side, true, 0, slide ? .55 : .8); }
+  put(label(l, i), PLACE[l], '');                                      // few words, at Martin's ask: the band and the place
+  if (l >= NL && !pinched && zoom < 1.05) soon('Spread two fingers to look closer.', 4); else if (!turned) soon('Drag beside the body to turn it.', 5);
 }
-function mend(side, l) {
-  const fromCord = l < NL && l >= cut; if (fromCord) { const c = cut; cut = NL; cordAt = Math.min(cordAt, c); for (let k = 0; c + k < NL; k++) note(c + k, 2, true, k * .045, .5); } lost[side][l] = 0; st[side][l].flash = .5; if (!fromCord) note(l, side, true);
-  mended = true; name(l); if (isWhole()) { if (wasOut > 3) bloom(); wasOut = 0; } if (!turned) soon('Drag beside the body to turn it.', 2.6); else if (!spined && spineSeen()) soon('The spine can be touched too.', 2.6);
-}
-function bloom() { for (let s = 0; s < 2; s++) st[s].forEach((a, l) => { a.wait = .35 + l * .035; }); for (let k = 0; k < 28; k += 3) note(27 - k, 2, true, .35 + k * .05, .42); }
-function severe(l) { if (l === cut) return; const was = cut; cut = l; spined = true; wasOut += 4; if (was === NL) for (let s = 0; s < 2; s++) for (let k = l; k < NL; k++) st[s][k].flash = .7; note(l, 2, false, 0, .8); put('Spine at ' + LEVELS[l], '', ''); if (!mended) soon('Touch it again to bring it back.', 3); }
 function soon(t, s) { if ((told[t] || 0) > 1) return; hint = t; hintAt = T + s; }   // each hint is shown twice at most
 const fingers = new Map(), spot = ev => { const b = cv.getBoundingClientRect(); return [ev.clientX - b.left, ev.clientY - b.top]; };
-function act(f, x, y, first) {
-  if (f.kind === 'spine') { const l = pickSpine(lerp(x, proj(0, 1.2, spineZ(1.2))[0], .9), y); if (l >= 0) severe(l); return; }
-  const h = pickSkin(x, y); if (!h) return;
-  const out = dead(h.side, h.l), key = h.side * NA + h.l; if (first) f.kind = out ? 'mend' : 'quench'; if (f.at === key) return; f.at = key; const was = lost[h.side][h.l], wc = cut;
-  if (f.kind === 'quench' && !out) { quench(h.side, h.l, h.i); f.undo.push(() => { lost[h.side][h.l] = was; }); } else if (f.kind === 'mend' && out) { mend(h.side, h.l); f.undo.push(() => { lost[h.side][h.l] = was; cut = wc; }); }
-}
+function act(f, x, y, first) { const h = pickSkin(x, y); if (!h) return; const key = h.side + label(h.l, h.i); if (!first && f.at === key) return; f.at = key; f.kind = 'skin'; choose(h.side, h.l, h.i, !first); }
 cv.addEventListener('pointerdown', ev => {
-  ev.preventDefault(); wake(); try { cv.setPointerCapture(ev.pointerId); } catch { } idle = 0; spin = 0; const [x, y] = spot(ev), f = { x, y, x0: x, y0: y, t: T, kind: '', at: -1, undo: [] }; if (!fingers.size) said0 = last;
-  if (fingers.size === 1) { const g = [...fingers.values()][0]; if (T - g.t < .35) { g.undo.reverse().forEach(u => u()); g.undo = []; if (said0) put(...said0); } g.kind = f.kind = 'pinch'; pinched = true; fingers.set(ev.pointerId, f); return; } if (fingers.size > 1) return;
-  fingers.set(ev.pointerId, f); const l = pickSpine(x, y);
-  if (l >= 0) { const wc = cut; f.undo.push(() => { cut = wc; }); if (l >= cut) { f.kind = 'done'; mend(0, l); } else { f.kind = 'spine'; severe(l); } } else if (pickSkin(x, y)) act(f, x, y, true); else f.kind = 'turn';
+  ev.preventDefault(); wake(); try { cv.setPointerCapture(ev.pointerId); } catch { } idle = 0; spin = 0; const [x, y] = spot(ev), f = { x, y, x0: x, y0: y, t: T, kind: 'turn', at: -1, was: chosen, said: last };
+  if (fingers.size === 1) { const g = [...fingers.values()][0]; if (T - g.t < .35 && g.kind === 'skin') { chosen = g.was; put(...g.said, chosen ? '' : 'Touch the skin.'); } g.kind = f.kind = 'pinch'; pinched = true; fingers.set(ev.pointerId, f); return; } if (fingers.size > 1) return;
+  fingers.set(ev.pointerId, f); act(f, x, y, true);
 });
 cv.addEventListener('pointermove', ev => {
   const f = fingers.get(ev.pointerId); if (!f) return; idle = 0; const [x, y] = spot(ev), dx = x - f.x, dy = y - f.y;
   if (f.kind === 'pinch') { const o = [...fingers.values()].find(g => g !== f); if (o) { const d0 = Math.hypot(f.x - o.x, f.y - o.y) || 1, d1 = Math.hypot(x - o.x, y - o.y) || 1, mx = (x + o.x) / 2, my = (y + o.y) / 2, z = clamp(zoom * d1 / d0, 1, 5), k = z / zoom; panX = (panX + cx - mx) * k + mx - cx + dx / 2; panY = (panY + cy - my) * k + my - cy + dy / 2; zoom = z; bound(); } }
   else if (f.kind === 'turn') { yaw += dx * .0105; pitch = clamp(pitch + dy * .006, -.9, .9); spin = lerp(spin, dx * .0105 * 60, .4); if (Math.abs(x - f.x0) > 60) { turned = true; if (hint.startsWith('Drag')) hint = ''; } }
-  else if (f.kind !== 'done') { const n = Math.ceil(Math.hypot(dx, dy) / 7); for (let k = 1; k <= n; k++) act(f, f.x + dx * k / n, f.y + dy * k / n, false); }
+  else if (f.kind === 'skin') { const n = Math.ceil(Math.hypot(dx, dy) / 7); for (let k = 1; k <= n; k++) act(f, f.x + dx * k / n, f.y + dy * k / n, false); }
   f.x = x; f.y = y;
 });
 const lift = ev => { wake(); const f = fingers.get(ev.pointerId); fingers.delete(ev.pointerId); if (f && f.kind === 'pinch') for (const g of fingers.values()) g.kind = 'done'; };
@@ -224,7 +212,7 @@ cv.addEventListener('wheel', ev => { ev.preventDefault(); const [mx, my] = spot(
 const bound = () => { const mx = Math.max(0, Z * .47 * zoom - W * .30), my = Math.max(0, Z * .89 * (zoom - 1)); panX = zoom < 1.02 ? 0 : clamp(panX, -mx, mx); panY = zoom < 1.02 ? 0 : clamp(panY, -my, my); };
 for (const n of ['contextmenu', 'selectstart']) app.addEventListener(n, e => e.preventDefault());
 app.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
-const ORDER = [28, 29, 30, ...Array(NL).keys()]; let key = -1; cv.addEventListener('keydown', ev => { const k = ev.key; if (!/^Arrow|^ $|^Enter$/.test(k)) return; ev.preventDefault(); wake(); idle = 0; if (k === 'ArrowLeft' || k === 'ArrowRight') { yaw += k === 'ArrowLeft' ? -.35 : .35; turned = true; } else if (k === 'ArrowUp' || k === 'ArrowDown') { key = clamp(key + (k === 'ArrowDown' ? 1 : -1), 0, NA - 1); const l = ORDER[key]; st[0][l].flash = 1; name(l); } else if (key >= 0) { const l = ORDER[key]; dead(0, l) ? mend(0, l) : quench(0, l); } });
+const ORDER = [28, 29, 30, ...Array(NL).keys()]; let key = -1; cv.addEventListener('keydown', ev => { const k = ev.key; if (!/^Arrow/.test(k)) return; ev.preventDefault(); wake(); idle = 0; if (k === 'ArrowLeft' || k === 'ArrowRight') { yaw += k === 'ArrowLeft' ? -.35 : .35; turned = true; } else { key = clamp(key + (k === 'ArrowDown' ? 1 : -1), 0, NA - 1); choose(0, ORDER[key]); } });
 
 /* ---------- Every frame ---------- */
 function size() {
@@ -233,13 +221,13 @@ function size() {
 }
 function step(dt) {
   T += dt; flow(dt); if (intro && cordAt >= NL) intro = false; run(dt); head *= Math.exp(-dt * 2.2); idle += dt;
-  if (!fingers.size) { if (Math.abs(spin) > .02) { yaw += spin * dt; spin *= Math.exp(-dt * 2.6); } if (!calm && idle > 12 && zoom < 1.05) { yaw += .22 * sm(12, 15, idle) * dt; pitch *= Math.exp(-dt * .4); } }
+  if (!fingers.size) { if (Math.abs(spin) > .02) { yaw += spin * dt; spin *= Math.exp(-dt * 2.6); } if (!calm && !chosen && idle > 12 && zoom < 1.05) { yaw += .22 * sm(12, 15, idle) * dt; pitch *= Math.exp(-dt * .4); } }
   if (hint && T > hintAt) { $('loss').textContent = hint; told[hint] = (told[hint] || 0) + 1; hint = ''; }
 }
 let prev = 0; function frame(t) { const dt = clamp((t - prev) / 1000, 0, .05); prev = t; if (cv.clientWidth !== Math.round(W) || cv.clientHeight !== Math.round(H)) size(); if (!(window.__dm && __dm.hold)) { step(dt); draw(); } requestAnimationFrame(frame); }
 if (gl) { cv.addEventListener('webglcontextlost', e => { e.preventDefault(); lost3d = true; }); cv.addEventListener('webglcontextrestored', () => { build(); lost3d = false; }); build(); }
 if (calm) { cordAt = NL; intro = false; } new ResizeObserver(size).observe(cv); size(); requestAnimationFrame(frame);
-window.__dm = { lost, pickSpine, quench, mend, severe, get cut() { return cut; }, set cut(v) { cut = v; }, hold: false, B, st, motes, step, draw, proj, pickSkin, size, note, freq, KNOT, spineZ, wake, get ac() { return ac; }, look(y, p = 0, z = 1, px = 0, py = 0) { yaw = y; pitch = p; zoom = z; panX = px; panY = py; RM = mat(); }, get yaw() { return yaw; }, get zoom() { return zoom; }, run(s) { for (let i = 0; i < s * 60; i++) step(1 / 60); draw(); },reset() { lost[0].fill(0); lost[1].fill(0); cut = NL; }, get Z() { return Z; }, get said() { return $('name').textContent + ' | ' + $('loss').textContent; } };
+window.__dm = { choose, get chosen() { return chosen; }, hold: false, B, st, motes, step, draw, proj, pickSkin, size, note, freq, KNOT, spineZ, wake, get ac() { return ac; }, look(y, p = 0, z = 1, px = 0, py = 0) { yaw = y; pitch = p; zoom = z; panX = px; panY = py; RM = mat(); }, get yaw() { return yaw; }, get zoom() { return zoom; }, run(s) { for (let i = 0; i < s * 60; i++) step(1 / 60); draw(); },reset() { chosen = null; for (const a of st.flat()) a.front = a.glow = 0; focus = 0; }, get Z() { return Z; }, get said() { return $('name').textContent + ' | ' + $('loss').textContent; } };
 }
 
 </script>
