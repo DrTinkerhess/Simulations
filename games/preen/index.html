@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Preen | Martin Tinkerhess, MD</title>
+<meta name="description" content="A sleeping bird in colored pencil, ruffled and gray. Smooth its feathers and the color comes in, until it wakes and flies off.">
+<meta property="og:title" content="Preen">
+<meta property="og:description" content="A sleeping bird in colored pencil, ruffled and gray. Smooth its feathers and the color comes in, until it wakes and flies off.">
+<link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#f9f6ef">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#f9f6ef;color:#35304a;color-scheme:light;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;font-family:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#open{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top) + 30vh);text-align:center;pointer-events:none;padding:44px 28px 54px;box-sizing:border-box;transition:opacity 1.4s;background:radial-gradient(closest-side,#f9f6eff2 30%,#f9f6efb0 62%,#f9f6ef00)}
+h1{margin:0;font-weight:400;font-size:64px;line-height:1;letter-spacing:-.01em}
+#open p{margin:14px 0 0;font-size:20px;line-height:1.35}
+.off{opacity:0}
+</style>
+</head>
+<body>
+<canvas id="c" role="img" aria-label="A bird drawn in colored pencil. Smoothing its ruffled feathers brings out their color."></canvas>
+<div id="open"><h1>Preen</h1><p>Smooth the ruffled feathers.</p></div>
+<a href="../" style="position:fixed;top:calc(env(safe-area-inset-top,0px) + 6px);right:calc(env(safe-area-inset-right,0px) + 6px);z-index:5;color:#35304a;opacity:.75;font:500 13px/1.2 system-ui,-apple-system,sans-serif;text-decoration:none;padding:14px">All games</a>
+<script>
+{
+// ---------- The bird: a body, a head and two wings, all of them only a list of feathers. No drawing here. ----------
+const TAU = Math.PI * 2, clamp = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x, mix = (a, b, t) => a + (b - a) * t, smooth = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
+const rng = s => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+const V = (x, y, z) => [x, y, z], add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], len = a => Math.hypot(a[0], a[1], a[2]), unit = a => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; }, vmix = (a, b, t) => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
+// turn vector v around unit axis k by angle a
+const spin = (v, k, a) => { const c = Math.cos(a), s = Math.sin(a), d = dot(k, v) * (1 - c), x = cross(k, v); return [v[0] * c + x[0] * s + k[0] * d, v[1] * c + x[1] * s + k[1] * d, v[2] * c + x[2] * s + k[2] * d]; };
+const spline = (P, t) => { const n = P.length - 1, x = clamp(t) * n, i = Math.min(n - 1, Math.floor(x)), f = x - i, a = P[Math.max(0, i - 1)], b = P[i], c = P[i + 1], d = P[Math.min(n, i + 2)]; return b.map((_, k) => .5 * (2 * b[k] + (c[k] - a[k]) * f + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * f * f + (3 * b[k] - a[k] - 3 * c[k] + d[k]) * f * f * f)); };
+
+const TEX = 8, MAXF = 1400; // texels per feather in the data picture
+class Bird {
+  constructor(seed, look, form = {}) { this.form = { tail: 1, crest: 0, plump: 1, ...form };
+    this.r = rng(seed); this.look = look; this.f = []; this.t = 0; this.data = new Float32Array(MAXF * TEX * 4);
+    // how it holds itself; every one of these moves
+    this.pose = { tuck: 1, yaw: 0, pitch: 0, roll: 0, fluff: 1, open: [0, 0], flap: [0, 0], flex: [0, 0], lean: 0, crouch: 0, turn: -.62, tail: 0, eye: 0, at: [0, 0, 0], size: 1, legs: 1 };
+    this.breath = 0; this.wind = 0;
+    const r = this.r; this.branch = { pts: [[-1.05, -.60, -.15, .034], [-.62, -.50, -.12, .044], [-.18, -.515, -.10, .050], [.22, -.47, -.12, .056], [.62, -.36, -.16, .062], [1.1, -.30, -.2, .070]], twigs: [[[-.46, -.50, -.10], [-.60, -.24, -.05]], [[.50, -.40, -.12], [.55, -.08, -.12]], [[-.80, -.545, -.08], [-1.0, -.75, .0]]] };
+    this.grow();
+  }
+  // ---- the body as a surface: s runs from neck (0) to tail (1), a goes round from the back (0) to the belly (pi)
+  frame() {
+    const p = this.pose, T = p.tuck, br = Math.sin(this.breath) * .5 + .5;
+    // spine points: x, y, half height, half width
+    const nx = mix(-.20, -.05, T) + Math.sin(p.yaw) * .01, ny = mix(.625, .56, T);
+    const pl = this.form.plump; this.spine = [[nx, ny, .172, .160], [mix(-.165, -.09, T), .455, .252, .240], [-.10, .24, .315 * pl + br * .012, .295 * pl + br * .010], [-.01, .00, .325 * pl + br * .010, .300 * pl + br * .008], [.11, -.23, .265, .245], [.215, -.42, .165, .155], [.27, -.54, .080, .085]];
+    const c = 65; this.sp = []; for (let i = 0; i < c; i++) this.sp.push(spline(this.spine, i / (c - 1)));
+  }
+  surf(s, a, h = 0) {
+    const x = clamp(s, 0, 1) * 64, i = Math.min(63, Math.floor(x)), f = x - i, A = this.sp[i], B = this.sp[i + 1], cx = mix(A[0], B[0], f), cy = mix(A[1], B[1], f), ra = mix(A[2], B[2], f), rb = mix(A[3], B[3], f), tx = B[0] - A[0], ty = B[1] - A[1], l = Math.hypot(tx, ty) || 1;
+    const nx = -ty / l, ny = tx / l, ca = Math.cos(a), sa = Math.sin(a), k = 1 + h; // back normal points up and behind
+    const ext = Math.max(0, s - 1) * 1.6;
+    return [cx + nx * ra * ca * k + tx / l * ext, cy + ny * ra * ca * k + ty / l * ext, rb * sa * k];
+  }
+  skin(s, a, h = 0) { const e = .012, P = this.surf(s, a, h), s0 = Math.min(s, .985), D = unit(sub(this.surf(s0 + e, a, h), this.surf(s0 - e, a, h))), Q = sub(this.surf(s, a + .02, h), this.surf(s, a - .02, h)); let N = unit(cross(Q, D)); const C = this.surf(s, a, -1); if (dot(N, sub(P, C)) < 0) N = mul(N, -1); return { P, D, N }; }
+  put(o) { o.i = this.f.length; o.seed = this.r(); o.j = this.r(); o.zip = o.zip || 0; o.ruff = 1; o.ink = 0; o.push = 0; o.kick = 0; this.f.push(o); return o; }
+  grow() {
+    const r = this.r, sm = this;
+    this.frame();
+    // tail: ten long feathers, the middle pair on top
+    for (let i = 0; i < 10; i++) { const k = i >> 1, side = i & 1 ? 1 : -1; this.put({ part: 'tail', k: (5 - k) * side, L: mix(.60, .52 - .10 * (this.form.fork || 0), k / 4) * this.form.tail, W: .062, type: 1, side, big: 1 }); }
+    // body, from the tail up to the neck so each row lies over the one behind it
+    const rows = 25; for (let i = 0; i < rows; i++) {
+      const s = 1.0 - Math.pow(i / (rows - 1), .97) * .985, sp = spline(this.spine, s), round = TAU * (sp[2] + sp[3]) / 2, L = mix(.135, .235, smooth(0, .75, s)) * mix(1, .8, smooth(.86, 1, s)), W = mix(.040, .060, smooth(0, .6, s)), n = Math.max(7, Math.round(round / (W * 1.30)));
+      for (let j = 0; j < n; j++) { const a = (j + (i & 1 ? .5 : 0) + (r() - .5) * .45) / n * TAU - Math.PI; this.put({ part: 'body', s: s + (r() - .5) * .022, a, L: L * mix(.88, 1.14, r()), W: W * mix(.9, 1.12, r()), type: 0 }); }
+    }
+    // wings: far one first. p runs shoulder to tip, q from the lower edge to the back
+    for (const w of [1, 0]) {
+      const fly = (o) => this.put({ part: 'wing', w, big: 1, ...o });
+      for (let i = 9; i >= 0; i--) { const k = i / 9; fly({ row: 'prim', k, L: mix(.54, .80, Math.sin(k * 2.3 + .35)), W: .055, type: 2, p: .40, q: mix(.24, .02, k), out: mix(.44, .645, k), back: mix(.02, .03, k), ang: mix(1.38, .16, Math.pow(k, .85)) }); }
+      for (let i = 0; i < 10; i++) { const k = i / 9; fly({ row: 'sec', k, L: mix(.56, .43, k), W: .064, type: 2, p: .33, q: mix(.16, .97, k), out: mix(.42, .05, k), back: .02, ang: mix(1.42, 1.72, k) }); }
+      for (const [row, n, p, L, W, bk, a, b] of [['great', 12, .235, .235, .050, -.005, .62, .03], ['med', 12, .155, .165, .046, -.03, .60, .02], ['less', 11, .095, .130, .042, -.05, .58, .02], ['less', 10, .045, .115, .040, -.068, .54, .03], ['less', 9, .0, .10, .038, -.083, .48, .05]]) for (let i = 0; i < n; i++) { const k = i / (n - 1); this.put({ part: 'wing', w, row, k, L: L * mix(.92, 1.1, r()), W, type: 0, p: p + (r() - .5) * .012, q: mix(.06, .98, k), out: mix(a, b, k), back: bk, ang: mix(1.1, 1.65, k), big: row === 'great' }); }
+    }
+    // shoulder feathers lie over the top of each wing
+    for (const w of [1, 0]) for (let i = 5; i >= 0; i--) for (let j = 0; j < 6; j++) { const g = w ? -1 : 1; this.put({ part: 'scap', s: .10 + i * .058 + (r() - .5) * .02, a: g * mix(.12, .98 - i * .05, (j + (i & 1) * .5) / 5.5), L: mix(.15, .24, i / 5), W: .056, type: 0 }); }
+    // head: from the nape forward to the beak
+    const hr = 17; for (let i = 0; i < hr; i++) {
+      const th = mix(2.75, .30, i / (hr - 1)), n = Math.max(6, Math.round(Math.sin(th) * TAU * .20 / mix(.028, .046, smooth(.4, 2, th)))), L = mix(.050, .125, smooth(.3, 2.2, th)), W = mix(.018, .044, smooth(.3, 1.6, th));
+      for (let j = 0; j < n; j++) { const a = (j + (i & 1) * .5 + (r() - .5) * .35) / n * TAU, cr = this.form.crest * smooth(.86, .99, Math.cos(a)) * smooth(.75, 1.2, th) * (1 - smooth(1.7, 2.2, th)); this.put({ part: 'head', crest: cr, th: th + (r() - .5) * .10, a, L: L * mix(.88, 1.12, r()) * (1 + cr * 1.1), W, type: 0, small: 1 }); }
+    }
+    for (let i = 0; i < 15; i++) { const k = i / 14; this.put({ part: 'leaf', k, L: mix(.17, .25, r()), W: mix(.050, .068, r()), type: 0, big: 1, zip: 1 }); }
+    this.colour(); this.settle();
+  }
+  colour() { for (const f of this.f) this.look(f, this); }
+  settle() { this.update(0); }
+  // ---- head: its own ball, joined at the neck
+  headFrame() {
+    const p = this.pose, T = smooth(0, 1, p.tuck);
+    // awake it sits above the neck; asleep it is turned right round and laid on the back
+    const C = vmix([-.245, .725, 0], [.03, .585, .075], T); C[1] += Math.sin(this.breath) * .006 - .085 * (p.neck || 0); C[0] += .055 * (p.neck || 0); let f = unit(vmix([-1, .02, 0], [-1, .02, 0], 0)), u = [0, 1, 0];
+    const yaw = mix(p.yaw, 3.30, T), pitch = mix(p.pitch, -.55, T); f = spin(f, [0, 1, 0], yaw); const side = unit(cross(f, u)); f = spin(f, side, pitch); u = unit(cross(side, f)); u = spin(u, f, p.roll); return { C, f, u, s: unit(cross(f, u)), yaw };
+  }
+  headSurf(th, a, H, h = 0) { const c = Math.cos(th), s = Math.sin(th), k = 1 + h, up = Math.cos(a), sd = Math.sin(a), rx = c > 0 ? .205 : .225, ru = .188 + .012 * up, rs = .172; let P = add(H.C, H.f, c * rx * k); P = add(P, H.u, s * up * ru * k + (c > 0 ? -.016 * c : .0)); return add(P, H.s, s * sd * rs * k); }
+  // ---- where every feather is right now
+  update(dt) {
+    this.t += dt; const p = this.pose; this.frame(); const H = this.headFrame(); this.H = H; const F = p.fluff;
+    const c0 = Math.cos(p.turn), s0 = Math.sin(p.turn), cl = Math.cos(p.lean), sl = Math.sin(p.lean), hip = [.05, -.38, 0], z = p.size;
+    const world = (v, dir) => { let x = v[0], y = v[1]; const w = v[2]; if (!dir) { x -= hip[0]; y -= hip[1]; } const X = x * cl - y * sl, Y = x * sl + y * cl; x = X; y = Y; if (!dir) { x += hip[0]; y += hip[1] - p.crouch; } const a = x * c0 + w * s0, b = -x * s0 + w * c0; return dir ? [a, y, b] : [a * z + p.at[0], y * z + p.at[1], b * z + p.at[2]]; };
+    this.world = world; const wings = [this.wing(0), this.wing(1)], D8 = this.data;
+    for (const f of this.f) {
+      let P, D, N, curl = 0, L = f.L, W = f.W; const raw = f.ruff;
+      if (f.part === 'body' || f.part === 'scap') { const g = this.skin(f.s, f.a, f.part === 'scap' ? .10 : 0); P = g.P; D = g.D; N = g.N; const fl = mix(.05, .22, F) * (f.part === 'scap' ? .4 : 1); D = unit(add(D, N, fl)); curl = -.16 - F * .12; P = add(P, N, F * .012); if (f.s < .2 && f.part === 'body') { const k = 1 - f.s / .2; D = unit(add(D, sub(P, H.C), k * .5 * (1 - p.tuck))); } }
+      else if (f.part === 'head') { const e = .03; P = this.headSurf(f.th, f.a, H); const Q = this.headSurf(f.th + e, f.a, H); D = unit(sub(Q, P)); N = unit(sub(P, H.C)); D = unit(add(D, N, mix(.10, .30, F))); D = unit(add(D, H.u, -.10 + (f.crest || 0) * .32)); curl = f.crest > .2 ? .02 : -.18; }
+      else if (f.part === 'tail') { const g = this.skin(.96, 0); const k = f.k / 5, sp = this.sp[63], sq = this.sp[60], T = unit([sp[0] - sq[0], sp[1] - sq[1], 0]); D = unit(spin(add(T, [0, 0, 1], k * mix(.10, .75, p.tail)), [0, 0, 1], mix(.10, .02, p.tail))); N = g.N; N = unit(add(N, [0, 0, 1], k * .5)); N = unit(sub(N, mul(D, dot(N, D)))); P = [sp[0] - T[0] * .05, sp[1] - T[1] * .05, k * .05]; curl = -.03; }
+      else if (f.part === 'drop') { P = f.at; D = [Math.cos(f.a), Math.sin(f.a), 0]; P = add(P, D, -L * .5); N = unit([-Math.sin(f.a) * (f.tilt || 0), Math.cos(f.a) * (f.tilt || 0), 1]); curl = -.12; }
+      else if (f.part === 'leaf') { const b = this.branch, tw = b.twigs[f.i % b.twigs.length], u = f.j, sw = Math.sin(this.t * .7 + f.seed * 9) * .05 + this.wind * (.25 + .2 * Math.sin(this.t * 3.1 + f.seed * 20)); P = vmix(tw[0], tw[1], .35 + .65 * u); const d = unit(sub(tw[1], tw[0])), g = f.i & 1 ? 1 : -1; D = unit(add(add(d, [-d[1], d[0], 0], g * (.55 + f.seed * .7) + sw), [0, -1, 0], .25)); N = unit(add([.1, .25, 1], [g, 0, 0], .5)); N = unit(sub(N, mul(D, dot(N, D)))); curl = -.10 - f.seed * .2; }
+      else { const w = wings[f.w], g = f.w ? -1 : 1, o = w.o; // blend of the folded place on the body and the open place on the arm
+        const pp = f.p, qq = f.q, s = .155 + pp * 1.02, a = g * mix(2.02, .84, qq) * 1, A = this.skin(s, a, .15); let D1;
+        if (f.row === 'prim') { const tip = this.surf(1.18 + f.k * .16, g * 1.18, .30); D1 = unit(sub(tip, A.P)); } else if (f.row === 'sec') { const tip = this.surf(.93 + (1 - f.k) * .10, g * mix(1.36, .72, f.k), .24); D1 = unit(sub(tip, A.P)); } else { const tip = this.surf(s + .25, g * mix(1.66, .80, qq), .17); D1 = unit(sub(tip, A.P)); }
+        let N1 = unit(sub(A.N, mul(D1, dot(A.N, D1))));
+        if (o < .001) { P = A.P; D = D1; N = N1; } else { const x = f.out, y = f.back, P2 = w.at(x, y), D2 = w.dir(Math.cos(f.ang), Math.sin(f.ang), x), N2 = w.up(x); P = vmix(A.P, P2, o); D = unit(vmix(D1, D2, o)); N = unit(vmix(N1, N2, o)); N = unit(sub(N, mul(D, dot(N, D)))); }
+        curl = f.type === 2 ? mix(-.05, -.07 + w.bend * .22, o) : -.10; if (f.type !== 2) D = unit(add(D, N, .05 + F * .05)); }
+      // a ruffled feather sits crooked and lifted
+      const mess = f.part === 'leaf' || f.part === 'drop' ? 0 : raw * (1 - f.zip * f.zip * (3 - 2 * f.zip)) * (f.type ? .45 : 1), S = cross(N, D); D = unit(add(add(D, S, (f.j - .5) * 1.5 * mess + f.push), N, (.06 + f.seed * .26) * mess + f.kick)); N = unit(sub(N, mul(D, dot(N, D))));
+      const own = f.part === 'leaf' || f.part === 'drop', Pw = own ? P : world(P), Dw = own ? D : world(D, 1), Nw = own ? N : world(N, 1), i = f.i * TEX * 4;
+      D8[i] = Pw[0]; D8[i + 1] = Pw[1]; D8[i + 2] = Pw[2]; const gr = f.show === undefined ? 1 : f.show; L *= gr; W *= Math.sqrt(gr); D8[i + 3] = L * (own ? 1 : z); D8[i + 4] = Dw[0]; D8[i + 5] = Dw[1]; D8[i + 6] = Dw[2]; D8[i + 7] = W * (own ? 1 : z) * (f.part === 'wing' ? mix(1, f.type === 2 ? 1.75 : 1.45, wings[f.w].o) : 1); D8[i + 8] = Nw[0]; D8[i + 9] = Nw[1]; D8[i + 10] = Nw[2]; D8[i + 11] = curl;
+      D8[i + 12] = f.zip; D8[i + 13] = f.seed; D8[i + 14] = raw; D8[i + 15] = f.part === 'wing' && f.w ? -f.type - 1 : f.type + 1; f.P = Pw; f.D = Dw; f.N = Nw;
+      const c = f.c; D8[i + 16] = c[0][0]; D8[i + 17] = c[0][1]; D8[i + 18] = c[0][2]; D8[i + 19] = f.ink; D8[i + 20] = c[1][0]; D8[i + 21] = c[1][1]; D8[i + 22] = c[1][2]; D8[i + 23] = f.dark || 0; D8[i + 24] = c[2][0]; D8[i + 25] = c[2][1]; D8[i + 26] = c[2][2]; D8[i + 27] = f.mark || 0; D8[i + 28] = f.press === undefined ? 1 : f.press; D8[i + 29] = own ? 0 : f.part === 'head' ? 0 : .42 * (1 - smooth(.20, .36, len(sub(P, H.C)))) + (f.part === 'body' && Math.abs(f.a) > 1.5 && f.s > .25 ? .10 : 0); D8[i + 30] = 0; D8[i + 31] = f.part === 'head' ? 1 : 0;
+    }
+  }
+  // an opened wing: out along the arm, back along the chord. The hand bends on its own at the wrist.
+  wing(w) {
+    const p = this.pose, o = smooth(0, 1, p.open[w]), g = w ? -1 : 1, S = this.surf(.16, g * 1.15, .02), fl = p.flap[w], fx = p.flex[w]; let out = [-.18, 0, g], back = [.55, -.83, 0];
+    const sp = this.sp, T = unit([sp[44][0] - sp[14][0], sp[44][1] - sp[14][1], 0]); back = T; out = [0, 0, g]; let up = unit(cross(back, out)); if (up[1] + up[0] < 0) up = mul(up, -1);
+    out = unit(spin(out, back, -g * fl)); up = unit(cross(back, out)); if (w === 0) up = mul(up, 1); if (dot(up, [T[1] * -1, T[0], 0]) < 0) up = mul(up, -1); const wr = .43, hand = fl * .35 - .0; const o2 = unit(spin(out, back, -g * hand)), u2 = unit(spin(up, back, -g * hand)), fold = fx * 1.1; const q = 1.18;
+    return { o, bend: Math.sin(fl), at: (x, y) => { x *= q; const a = Math.min(x, wr * q), b = Math.max(0, x - wr * q); let P = add(add(S, out, a * Math.cos(fold * .8)), back, y * q + a * Math.sin(fold * .5) * .6 - a * .10); return add(add(P, o2, b * Math.cos(fold)), back, b * Math.sin(fold) + b * .08); }, dir: (c, s, x) => { const O = x > wr ? o2 : out, k = x > wr ? fold : fold * .3, cc = c * Math.cos(k) - s * 0, ss = s + c * Math.sin(k); return unit(add(mul(O, cc), back, ss)); }, up: x => x > wr ? u2 : up };
+  }
+  // draw order: what lies underneath goes first
+  order(eye) {
+    const p = this.pose, leaf = [], far = [], body = [], near = [], tail = [], head = [], scap = []; const fw = p.open[0] > .02, bw = p.open[1] > .02;
+    const side = this.world([0, 0, 1], 1)[2] >= 0 ? 0 : 1; // which wing is nearer
+    for (const f of this.f) { if (f.show !== undefined && f.show < .02) continue; const face = dot(f.N, sub(eye, f.P)) / 3; f.face = face;
+      if (f.part === 'leaf' || f.part === 'drop') { leaf.push(f); continue; } if (f.part === 'wing') { const op = p.open[f.w] > .04; if (!op && face < -.75) continue; (f.w === side ? near : far).push(f); }
+      else if (f.part === 'tail') tail.push(f); else { if (face < -.42) continue; if (f.part === 'head') { head.push(f); continue; } if (f.part === 'scap') { if (face > -.05) scap.push(f); continue; } if (!(f.a > 0 ? fw : bw) && f.s > .26 && f.s < .56 && Math.abs(f.a) > 1.2 && Math.abs(f.a) < 1.55) continue; body.push(f); } }
+    return { leaf, tail, far, body, near, scap, head };
+  }
+}
+
+// ---------- The drawing: every mark is pigment laid on the raised grain of one sheet of paper. ----------
+// Marks add up as light absorbed, the way real layers of pencil do: blue over yellow turns green, and white is only bare paper.
+const PAPER = [.955, .935, .895];
+const lin = v => v <= .04045 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4);
+const pencil = hex => [1, 3, 5].map(i => -Math.log(Math.max(.018, lin(parseInt(hex.slice(i, i + 2), 16) / 255)))); // how much of each light a full layer drinks
+const COMMON = `#version 300 es
+precision highp float; precision highp int; precision highp sampler2D;
+`;
+const GRAIN = `
+uniform sampler2D uTooth; uniform float uDot; // device pixels per css pixel
+// how much pigment a pencil leaves here, pressed p hard: light pressure only catches the tops of the grain
+vec4 tooth(){ return texture(uTooth, gl_FragCoord.xy/uDot/uGrain); }
+float lay(float p,float h){ float a=.74-p*1.05; return p*(.16*p+(1.-.16*p)*smoothstep(a,a+.62,h)); }
+`;
+const FEATHER_VS = COMMON + `
+layout(location=0) in vec4 aA; // place along the shaft, side, place along the barb, across the mark
+layout(location=1) in vec2 aB; // kind, chance
+uniform sampler2D uF; uniform sampler2D uOrder; uniform int uOff; uniform mat4 uVP; uniform vec2 uRes; uniform float uPen,uTime; uniform vec3 uSun,uEye;
+flat out vec3 vC0,vC1,vC2; out vec4 vU; out vec4 vS; flat out vec4 vK; out float vForm;
+float h1(float n){ return fract(sin(n*127.1+3.7)*43758.5453); }
+vec3 R,D,N,S; float L,W,curl,zip,seed,ruff,typ,flip;
+float loose(float u){ return ruff*(1.-smoothstep(u-.10,u+.10,zip*1.24-.12)); }
+vec3 shaft(float u){ float e=typ>1.5?.93:.80; float x=u*e*L; return R+D*x+N*(curl*L*u*u)+S*flip*(typ>1.5?.10*L*u*u:.0)*(typ>2.5?1.:.4); }
+vec3 barb(float u,float side,float t,float ch){
+  float r=loose(u), len, th;
+  if(typ<1.5){ len=W*1.28*(.42+.58*smoothstep(0.,.30,u))*(1.-.22*u); th=mix(.98,.10,pow(u,1.7)); }
+  else if(typ<2.5){ len=W*1.15*(.5+.5*smoothstep(0.,.15,u)); th=mix(.72,.20,pow(u,5.)); }
+  else { float lead=side*flip>0.?0.:1.; len=W*mix(1.38,.62,lead)*(.5+.5*smoothstep(0.,.12,u))*(1.-.35*lead*u); th=mix(mix(.80,.42,lead),.16,pow(u,6.)); }
+  float k=typ>1.5?9.:6., c=floor(u*k+seed*3.), cu=(c+.5-seed*3.)/k; float hc=h1(c+side*7.+seed*91.);
+  u=mix(u,clamp(cu,0.,1.),r*.72*t); len*=1.+r*(ch-.4)*.35;
+  th+=r*((hc-.42)*.95+(ch-.5)*.40); 
+  float a=th*(1.-.42*t); vec3 d=D*cos(a)+S*side*sin(a)+N*(r*(h1(c*3.+seed*17.+side)-.25)*.75*t-.16*t);
+  return shaft(u)+d*len*t;
+}
+void main(){
+  int id=int(texelFetch(uOrder,ivec2((uOff+gl_InstanceID)&1023,(uOff+gl_InstanceID)>>10),0).r);
+  #define T(k) texelFetch(uF,ivec2(k,id),0)
+  vec4 a=T(0),b=T(1),c=T(2),s=T(3),c0=T(4),c1=T(5),c2=T(6),m=T(7);
+  R=a.xyz; L=a.w; D=b.xyz; W=b.w; N=c.xyz; curl=c.w; zip=s.x; seed=s.y; ruff=s.z; typ=abs(s.w); flip=sign(s.w); S=cross(N,D);
+  float u=aA.x, side=aA.y, t=aA.z, ac=aA.w, kind=aB.x, ch=fract(aB.y+seed*7.13);
+  vec3 P=kind<1.5?barb(u,side,t,ch):shaft(t);
+  vec3 n=normalize(N+S*side*t*.55*(typ>1.5?.35:1.)+D*(u-.35)*.35);
+  vec4 q=uVP*vec4(P,1.); float w=0.;
+  if(kind>.5){
+    float e=.04; vec3 P2=kind<1.5?barb(u,side,t+e,ch):shaft(t+e); vec4 q2=uVP*vec4(P2,1.);
+    vec2 d=(q2.xy/q2.w-q.xy/q.w)*uRes; float l=length(d); d=l>1e-4?d/l:vec2(1.,0.); 
+    float r=loose(u);
+    w=kind<1.5?uPen*(.62+.75*ch)*(1.-.45*t)*(m.w>.5?.8:1.):uPen*(typ>1.5?1.25:.75)*(1.-.55*t);
+    w=max(w,.75); q.xy+=vec2(-d.y,d.x)*ac*w/uRes*q.w*2.*.5;
+  }
+  gl_Position=q; vC0=c0.xyz; vC1=c1.xyz; vC2=c2.xyz; vU=vec4(u,side,t,ac); vS=vec4(loose(u),c0.w,c1.w,c2.w); vK=vec4(kind,ch,seed,m.x+m.y*0.);
+  vec3 v=normalize(uEye-P); float up=dot(n,uSun)*.5+.5; vForm=up-.18*pow(1.-max(0.,dot(n,v)),3.)+0.*uTime;
+  vK.w=typ; vS.z=c1.w; vForm=vForm*m.x-m.y;
+}`;
+const FEATHER_FS = COMMON + `
+flat in vec3 vC0,vC1,vC2; in vec4 vU; in vec4 vS; flat in vec4 vK; in float vForm; out vec4 o; uniform float uGrain; uniform sampler2D uStreak; uniform vec3 uShade,uDeep;
+` + GRAIN + `
+void main(){
+  vec4 g=tooth(); float h=g.r, kind=vK.x, ch=vK.y, seed=vK.z, u=vU.x, t=vU.z, r=vS.x, ink=vS.y, dark=vS.z, mark=vS.w; bool fl=vK.w>1.5;
+  float lit=clamp(vForm,0.,1.), sh=1.-smoothstep(.22,.80,lit); // 0 in the light, 1 in the shade
+  float root=1.-smoothstep(fl?.02:.22,fl?.30:.66,u+t*.26), tip=smoothstep(.62,1.,u*.55+t*.55);
+  vec3 a=vec3(0.); float cover=0.;
+  if(kind<.5){ // the flat of the feather: soft first layers, all drawn along the barbs
+    vec2 q=vec2(u*(fl?3.2:1.35)+seed*5.3+vU.y*.21, t*.16+seed*3.1);
+    float s1=texture(uStreak,q).r, s2=texture(uStreak,q*vec2(.37,.6)+.31).g, s3=texture(uStreak,q*vec2(1.9,.9)+.73).b;
+    float body=1.-smoothstep(.30,.95,lit)*.55; // less pigment where the light falls
+    float p0=.66+.30*s2+.12*sh-.10*smoothstep(.70,.95,lit), p1=(.46+.42*(s1-.4))*body+.28*sh+.22*root, p2=(.22+.75*(s3-.5))*body+.46*root+.34*sh-.30*tip;
+    a+=vC0*lay(clamp(p0,0.,1.),mix(h,.60,.20))*.86;
+    a+=vC1*lay(clamp(p1,0.,1.),mix(mix(h,g.g,.45),.58,.15))*.86;
+    a+=vC2*lay(clamp(p2,0.,.95),mix(h,g.b,.5))*.72*(1.-tip*.6);
+    a+=uShade*lay(clamp(root*.92+sh*.62+(s1-.5)*.35-.20,0.,1.),mix(h,g.g,.3))*.80;
+    a+=uDeep*lay(clamp(root*.74*(.4+s3)+sh*.55-.30+dark*.6,0.,1.),mix(h,g.b,.3))*.80;
+    float gray=lay(clamp(.26+.42*(s1-.2)+.42*root+.42*sh+dark*.3-.12*tip,0.,1.),h)+.5*lay(clamp(root*.5+sh*.45+(s3-.5)*.5-.1,0.,1.),g.g); 
+    a=mix(vec3(.60,.66,.74)*gray*.80+a*.17,a,ink);
+    a*=mix(1.,.72,smoothstep(.74,.96,t)*(1.-sh*.7)); // the rim is left paler, nearly bare paper
+    cover=1.;
+  } else {
+    float edge=sqrt(max(0.,1.-vU.w*vU.w)); float along=kind<1.5?t:t; float s=texture(uStreak,vec2(ch*3.+vU.w*.02,along*.23+seed)).r;
+    float fade=smoothstep(0.,.12,along)*(1.-smoothstep(.72,1.,along)*.75);
+    float p=(.34+.50*s+.22*sh)*edge*fade; 
+    if(kind<1.5){ vec3 c=ch<.34?vC1:ch<.72?vC2:mix(vC0,uShade,.35); p*=mix(.92,1.1,ink)*(1.-.30*tip*(1.-sh)); a=c*lay(p,mix(mix(h,g.g,.35),.6,.12))*.92; a=mix(vec3(.60,.66,.72)*lay(p*.95,h)*.9+a*.10,a,ink); a+=uDeep*lay(p*(sh*.55+root*.35+r*.18-.15),h); }
+    else { a=mix(uShade,uDeep,.5)*lay(clamp(p*(fl?1.35:.62),0.,1.),h)*(fl?1.:.7); }
+  }
+  o=vec4(a,cover);
+}`;
+// one picture for the grain (four independent layers) and one for the direction of the marks
+function grainPicture(n, seed) {
+  const r = rng(seed), blur = (a, s, t) => { // wraps around, so the paper has no seams
+    const k = []; let sum = 0; for (let i = -Math.ceil(s * 3); i <= Math.ceil(s * 3); i++) { const w = Math.exp(-i * i / (2 * s * s)); k.push([i, w]); sum += w; } const b = new Float32Array(n * n), c = new Float32Array(n * n);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { let v = 0; for (const [i, w] of k) v += a[y * n + ((x + i) & (n - 1))] * w; b[y * n + x] = v / sum; } const k2 = []; let s2 = 0; for (let i = -Math.ceil(t * 3); i <= Math.ceil(t * 3); i++) { const w = Math.exp(-i * i / (2 * t * t)); k2.push([i, w]); s2 += w; }
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { let v = 0; for (const [i, w] of k2) v += b[((y + i) & (n - 1)) * n + x] * w; c[y * n + x] = v / s2; } return c; };
+  const white = () => Float32Array.from({ length: n * n }, () => r() - .5), norm = a => { let s = 0; for (const v of a) s += v * v; s = Math.sqrt(s / a.length); return a.map(v => v / s); };
+  const even = a => { const id = Array.from(a.keys()).sort((p, q) => a[p] - a[q]), o = new Uint8Array(a.length); id.forEach((p, i) => o[p] = i / a.length * 255); return o; };
+  return { blur, white, norm, even };
+}
+function makeTooth(n = 512) {
+  const G = grainPicture(n, 11), ch = []; for (let k = 0; k < 4; k++) { const a = G.norm(G.blur(G.white(), 1.25, 1.25)), b = G.norm(G.blur(G.white(), 2.8, 2.4)), c = G.norm(G.blur(G.white(), 9, 9)); ch.push(G.even(a.map((v, i) => v * .72 + b[i] * .62 + c[i] * .22))); }
+  const o = new Uint8Array(n * n * 4); for (let i = 0; i < n * n; i++) for (let k = 0; k < 4; k++) o[i * 4 + k] = ch[k][i]; return o;
+}
+function makeStreak(n = 512) {
+  const G = grainPicture(n, 23), o = new Uint8Array(n * n * 4); for (let k = 0; k < 3; k++) { const a = G.norm(G.blur(G.white(), [1.1, 3.2, 1.0][k], 34)), b = G.norm(G.blur(G.white(), [4, 11, 2.2][k], 50)), e = G.even(a.map((v, i) => v + b[i] * .7)); for (let i = 0; i < n * n; i++) o[i * 4 + k] = e[i]; } return o;
+}
+const SOLID_VS = COMMON + `
+layout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in vec2 aT; layout(location=3) in vec4 aC;
+uniform mat4 uVP; uniform vec3 uSun,uEye; out vec2 vT; out vec4 vC; out float vForm; out float vRim;
+void main(){ gl_Position=uVP*vec4(aP,1.); vT=aT; vC=aC; vec3 v=normalize(uEye-aP); vForm=dot(aN,uSun)*.5+.5; vRim=dot(aN,v); }`;
+const SOLID_FS = COMMON + `
+in vec2 vT; in vec4 vC; in float vForm,vRim; out vec4 o; uniform float uGrain; uniform sampler2D uStreak; uniform vec3 uShade,uDeep,uLight; uniform float uInkOn,uShow,uHull;
+` + GRAIN + `
+void main(){ vec4 g=tooth(); float s1=texture(uStreak,vT).r,s2=texture(uStreak,vT*vec2(.4,.6)+.4).g,s3=texture(uStreak,vT*vec2(2.1,1.)+.2).b;
+  float sh=1.-smoothstep(.18,.86,vForm), rim=1.-smoothstep(.0,.45,vRim); vec3 a=vC.rgb*lay(clamp(.72+.25*s2+.2*sh,0.,1.),mix(g.r,.6,.3))*.80;
+  a+=uLight*lay(clamp(.30+.5*(s1-.4),0.,1.),mix(g.r,g.g,.5))*.55*s2;
+  a+=uShade*lay(clamp(sh*.85+rim*.35+(s1-.5)*.8,0.,1.),mix(g.r,g.g,.35))*.9; a+=uDeep*lay(clamp(sh*.70+rim*.35+(s3-.5)*1.0-.22,0.,1.),mix(g.r,g.b,.4));
+  float cov=smoothstep(.01,.17,vRim+(s1-.5)*.14); cov=vC.a>1.?vC.a-1.:max(cov*vC.a,0.); a+=(uShade*lay(.95,g.g)+uDeep*lay(.8,g.r))*uHull; if(uHull==0.){ float s4=texture(uStreak,vT*vec2(5.,2.3)+.6).b, s5=texture(uStreak,vT*vec2(3.1,1.4)+.1).r; a+=uShade*lay(clamp(.95*(s4-.42)+.25*sh,0.,1.),mix(g.r,g.a,.5))*.8; a+=uLight*lay(clamp(.9*(s5-.45),0.,1.),g.g)*.7; a*=mix(1.,.62,smoothstep(.62,.95,vForm)*(.5+.5*s2)); } a=mix(vec3(.60,.65,.72)*lay(clamp(.30+.35*s1+.4*sh+.3*rim,0.,1.),g.r)*.9+a*.08,a,uInkOn); a*=uShow*cov; o=vec4(a,uShow*cov); }`;
+const FULL_VS = COMMON + `out vec2 vP; void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2); vP=p; gl_Position=vec4(p*2.-1.,0.,1.); }`;
+const LAST_FS = COMMON + `
+in vec2 vP; out vec4 o; uniform sampler2D uInk; uniform vec2 uRes; uniform float uGrain; uniform vec3 uPaper;
+` + GRAIN + `
+void main(){ vec2 e=.36/uRes; vec3 a=.25*(texture(uInk,vP+e).rgb+texture(uInk,vP-e).rgb+texture(uInk,vP+e*vec2(1.,-1.)).rgb+texture(uInk,vP-e*vec2(1.,-1.)).rgb); // the edges softened by half a dot
+  vec2 d=1./uDot/uGrain/vec2(1.); float h=texture(uTooth,gl_FragCoord.xy/uDot/uGrain).r, hx=texture(uTooth,(gl_FragCoord.xy+vec2(-1.1,1.1)*uDot*.5)/uDot/uGrain).r;
+  vec3 c=uPaper*exp(-a); float full=1.-exp(-dot(a,vec3(.33)));
+  c*=1.+(h-hx)*.055*(1.-full*.5); c+=vec3(.012,.011,.014)*full; // the light across the grain, and the faint bloom of wax
+  c=mix(c*12.92,1.055*pow(max(c,vec3(1e-4)),vec3(1./2.4))-.055,step(.0031308,c)); o=vec4(c,1.); }`;
+// ---- the sky: long soft strokes laid on the bare paper, each with its own curve
+const SKYN = 1600;
+const SKY_VS = COMMON + `layout(location=0) in vec4 aP; layout(location=1) in vec4 aQ; layout(location=2) in vec4 aC; uniform vec3 uCam; uniform vec4 uSkyT; uniform vec2 uRes; uniform float uDot; out vec4 vU; flat out vec3 vC; flat out float vR; flat out float vW;
+void main(){ float t=float(gl_VertexID>>1)/12., a=float(gl_VertexID&1)*2.-1., age=uSkyT.x-aC.w; float grow=clamp(age/aQ.w,0.,1.); t*=grow; // a stroke is drawn from one end to the other
+  float th=aP.z+aQ.x*(t-.5)+.05*sin(uSkyT.x*.13+aP.x*3.+aP.y*2.); vec2 d=vec2(cos(th),sin(th)), p=aP.xy+vec2(cos(aP.z),sin(aP.z))*(t-.5)*aP.w+vec2(-sin(aP.z),cos(aP.z))*aQ.x*(t-.5)*(t-.5)*aP.w*.5; p+=vec2(sin(uSkyT.x*.11+aP.y*4.),cos(uSkyT.x*.09+aP.x*3.))*.012;
+  p=(p-uCam.xy)*uCam.z; vec2 q=vec2(p.x/(uSkyT.z*1.10),p.y/1.10); q+=vec2(-d.y,d.x)*a*aQ.y*uDot/uRes; gl_Position=vec4(q,0.,1.); vU=vec4(t,a,aQ.z*clamp(age*3.,0.,1.),fract(aP.x*7.3+aP.y*3.1)); vC=aC.xyz; vR=grow; vW=aQ.y*.0075; }`;
+const SKY_FS = COMMON + `in vec4 vU; flat in vec3 vC; flat in float vR; flat in float vW; out vec4 o; uniform float uGrain; uniform sampler2D uStreak;` + GRAIN + `
+void main(){ vec4 g=tooth(); float s=texture(uStreak,vec2(vU.w+vU.y*vW,vU.x*.7+vU.w*3.)).r; float e=sqrt(max(0.,1.-vU.y*vU.y)), f=smoothstep(0.,.16,vU.x)*(1.-smoothstep(vR*.7,vR,vU.x)); o=vec4(vC*lay(vU.z*(.6+.8*s)*e*f,mix(g.r,g.a,.35)),0.); }`;
+class Paint {
+  constructor(cv) { this.cv = cv; const g = this.g = cv.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'high-performance' }); if (!g) return; this.cam = { at: [0, 0, 0], dist: 4.2, zoom: 1 }; this.build(); }
+  prog(v, f) { const g = this.g, p = g.createProgram(); for (const [t, s] of [[g.VERTEX_SHADER, v], [g.FRAGMENT_SHADER, f]]) { const h = g.createShader(t); g.shaderSource(h, s); g.compileShader(h); if (!g.getShaderParameter(h, g.COMPILE_STATUS)) console.log(g.getShaderInfoLog(h)); g.attachShader(p, h); } g.linkProgram(p); if (!g.getProgramParameter(p, g.LINK_STATUS)) console.log(g.getProgramInfoLog(p)); const u = {}; for (let i = 0, n = g.getProgramParameter(p, g.ACTIVE_UNIFORMS); i < n; i++) { const a = g.getActiveUniform(p, i); u[a.name] = g.getUniformLocation(p, a.name); } return { p, u }; }
+  tex(w, h, data, inF, fmt, type, near) { const g = this.g, t = g.createTexture(); g.bindTexture(g.TEXTURE_2D, t); g.texImage2D(g.TEXTURE_2D, 0, inF, w, h, 0, fmt, type, data); const m = near ? g.NEAREST : g.LINEAR; g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, m); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, near ? m : g.LINEAR_MIPMAP_LINEAR); if (near) { g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE); g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE); } else g.generateMipmap(g.TEXTURE_2D); return t; }
+  build() {
+    const g = this.g; this.half = g.getExtension('EXT_color_buffer_half_float') || g.getExtension('EXT_color_buffer_float'); g.getExtension('EXT_color_buffer_float');
+    this.pF = this.prog(FEATHER_VS, FEATHER_FS); this.pS = this.prog(SOLID_VS, SOLID_FS); this.pL = this.prog(FULL_VS, LAST_FS); this.pE = this.prog(EYE_VS, EYE_FS); this.pK = this.prog(SKY_VS, SKY_FS); this.skyB = g.createBuffer(); this.skyA = g.createVertexArray(); g.bindVertexArray(this.skyA); g.bindBuffer(g.ARRAY_BUFFER, this.skyB); g.bufferData(g.ARRAY_BUFFER, SKYN * 48, g.DYNAMIC_DRAW); for (let i = 0; i < 3; i++) { g.enableVertexAttribArray(i); g.vertexAttribPointer(i, 4, g.FLOAT, false, 48, i * 16); g.vertexAttribDivisor(i, 1); }
+    this.tooth = this.tex(512, 512, makeTooth(), g.RGBA8, g.RGBA, g.UNSIGNED_BYTE); this.streak = this.tex(512, 512, makeStreak(), g.RGBA8, g.RGBA, g.UNSIGNED_BYTE);
+    this.tF = this.tex(TEX, MAXF, null, g.RGBA32F, g.RGBA, g.FLOAT, 1); this.tO = this.tex(1024, 2, null, g.R32F, g.RED, g.FLOAT, 1); this.oData = new Float32Array(2048);
+    this.kinds = { small: this.template(15, 3, 6), mid: this.template(24, 4, 8), big: this.template(44, 4, 14) };
+    this.solidB = g.createBuffer(); this.solidA = g.createVertexArray(); g.bindVertexArray(this.solidA); g.bindBuffer(g.ARRAY_BUFFER, this.solidB); [[3, 0], [3, 12], [2, 24], [4, 32]].forEach(([n, o], i) => { g.enableVertexAttribArray(i); g.vertexAttribPointer(i, n, g.FLOAT, false, 48, o); }); g.bindVertexArray(null); this.empty = g.createVertexArray();
+  }
+  // the marks of one feather, shared by all of them
+  template(n, seg, base) {
+    const g = this.g, v = [], ix = [], r = rng(n), push = (u, s, t, a, k, c) => (v.push(u, s, t, a, k, c), v.length / 6 - 1);
+    for (const side of [-1, 1]) { const T = [0, .3, .62, .94], m = T.length; for (let i = 0; i <= base; i++) for (const t of T) push(i / base, side, t, 0, 0, .4); const o = v.length / 6 - (base + 1) * m; for (let i = 0; i < base; i++) for (let j = 0; j < m - 1; j++) { const a = o + i * m + j; ix.push(a, a + 1, a + m, a + 1, a + m + 1, a + m); } }
+    const strip = (u, s, k, c, sg) => { const o = v.length / 6; for (let i = 0; i <= sg; i++) for (const a of [-1, 1]) push(u, s, i / sg, a, k, c); for (let i = 0; i < sg; i++) { const a = o + i * 2; ix.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } };
+    const all = []; for (let i = 0; i < n; i++) for (const s of [-1, 1]) all.push([(i + r() * .8) / n, s, r()]); for (const [u, s, c] of all) strip(u, s, 1, c, seg); strip(0, 1, 2, .5, 8);
+    const A = g.createVertexArray(); g.bindVertexArray(A); const B = g.createBuffer(); g.bindBuffer(g.ARRAY_BUFFER, B); g.bufferData(g.ARRAY_BUFFER, new Float32Array(v), g.STATIC_DRAW); g.enableVertexAttribArray(0); g.vertexAttribPointer(0, 4, g.FLOAT, false, 24, 0); g.enableVertexAttribArray(1); g.vertexAttribPointer(1, 2, g.FLOAT, false, 24, 16); const I = g.createBuffer(); g.bindBuffer(g.ELEMENT_ARRAY_BUFFER, I); g.bufferData(g.ELEMENT_ARRAY_BUFFER, new Uint16Array(ix), g.STATIC_DRAW); g.bindVertexArray(null); return { A, n: ix.length };
+  }
+  size(w, h, q) { const g = this.g; this.w = w; this.h = h; this.q = q; const W = Math.round(w * q), H = Math.round(h * q); if (this.cv.width === W && this.cv.height === H && this.fb) return; this.cv.width = W; this.cv.height = H; if (this.ink) { g.deleteTexture(this.ink); g.deleteFramebuffer(this.fb); } this.ink = this.half ? this.tex(W, H, null, g.RGBA16F, g.RGBA, g.HALF_FLOAT, 1) : this.tex(W, H, null, g.RGBA8, g.RGBA, g.UNSIGNED_BYTE, 1); for (const k of [g.TEXTURE_MAG_FILTER, g.TEXTURE_MIN_FILTER]) g.texParameteri(g.TEXTURE_2D, k, g.LINEAR); this.fb = g.createFramebuffer(); g.bindFramebuffer(g.FRAMEBUFFER, this.fb); g.framebufferTexture2D(g.FRAMEBUFFER, g.COLOR_ATTACHMENT0, g.TEXTURE_2D, this.ink, 0); }
+  // looking straight at the paper, with a little depth
+  view() { const c = this.cam, asp = this.w / this.h, d = c.dist, s = c.zoom * 2 / 1.9 * Math.min(1, asp / .47) , n = .1, f = 20; this.eye = [c.at[0], c.at[1], c.at[2] + d]; const fy = s * d, fx = fy / asp, A = (f + n) / (n - f), B = 2 * f * n / (n - f), e = this.eye; this.vp = new Float32Array([fx, 0, 0, 0, 0, fy, 0, 0, 0, 0, A, -1, -fx * e[0], -fy * e[1], -A * e[2] + B, e[2]]); }
+  toScreen(P) { const m = this.vp, w = -P[2] + this.eye[2], x = m[0] * P[0] + m[12], y = m[5] * P[1] + m[13]; return [(x / w * .5 + .5) * this.w, (.5 - y / w * .5) * this.h, w]; }
+  common(p) { const g = this.g, u = p.u; g.useProgram(p.p); const set = (n, f, ...a) => { if (u[n] !== undefined) g[f](u[n], ...a); }; set('uVP', 'uniformMatrix4fv', false, this.vp); set('uRes', 'uniform2f', this.cv.width, this.cv.height); set('uDot', 'uniform1f', this.q); set('uGrain', 'uniform1f', this.grain || 150); set('uSun', 'uniform3fv', unit([-.42, .80, .45])); set('uEye', 'uniform3fv', this.eye); set('uShade', 'uniform3fv', this.shade); set('uDeep', 'uniform3fv', this.deep); set('uPaper', 'uniform3fv', PAPER.map(lin)); ['uTooth', 'uStreak', 'uF', 'uOrder', 'uInk'].forEach((n, i) => { if (u[n] !== undefined) { g.activeTexture(g.TEXTURE0 + i); g.bindTexture(g.TEXTURE_2D, [this.tooth, this.streak, this.tF, this.tO, this.ink][i]); g.uniform1i(u[n], i); } }); return set; }
+  feathers(lists) { // each list is one part, already in order
+    const g = this.g, o = this.oData; let n = 0; const runs = []; for (const l of lists) { let k = null, s = n; for (const f of l) { const kind = f.small ? 'small' : f.big ? 'big' : 'mid'; if (kind !== k && n > s) { runs.push([k, s, n - s]); s = n; } k = kind; o[n++] = f.i; } if (n > s) runs.push([k, s, n - s]); }
+    return { runs, n };
+  }
+  draw(bird, scene) { this.thin = bird.pose.size;
+    const g = this.g; this.view(); this.shade = this.shade || pencil('#5a4a78'); this.deep = this.deep || pencil('#2b2440');
+    const od = bird.order(this.eye), { runs, n } = this.feathers([od.leaf, od.tail, od.far, od.body, od.near, od.scap, od.head]); this.count = n;
+    g.activeTexture(g.TEXTURE5); g.bindTexture(g.TEXTURE_2D, this.tF); g.texSubImage2D(g.TEXTURE_2D, 0, 0, 0, TEX, bird.f.length, g.RGBA, g.FLOAT, bird.data, 0); g.bindTexture(g.TEXTURE_2D, this.tO); g.texSubImage2D(g.TEXTURE_2D, 0, 0, 0, 1024, 2, g.RED, g.FLOAT, this.oData);
+    g.bindFramebuffer(g.FRAMEBUFFER, this.fb); g.viewport(0, 0, this.cv.width, this.cv.height); g.clearColor(0, 0, 0, 0); g.clear(g.COLOR_BUFFER_BIT); g.enable(g.BLEND); g.blendFunc(g.ONE, g.ONE_MINUS_SRC_ALPHA); g.disable(g.DEPTH_TEST);
+    const cut = [od.leaf.length + od.tail.length + od.far.length]; if (scene) this.sky(scene); this.solids(bird.pose.legs ? bough(bird) : []);
+    const set = this.common(this.pF); set('uPen', 'uniform1f', this.q * this.pen()); 
+    const go = r => { for (const [k, s, m] of r) { const K = this.kinds[k]; g.bindVertexArray(K.A); g.uniform1i(this.pF.u.uOff, s); g.drawElementsInstanced(g.TRIANGLES, K.n, g.UNSIGNED_SHORT, 0, m); } };
+    go(runs.filter(r => r[1] < cut[0])); const ik = bird.ink === undefined ? 1 : bird.ink, sw = bird.shown === undefined ? 1 : bird.shown; if (sw > .02) this.solids(hull(bird, this.eye), pencil(bird.face.under), ik, sw, .45); this.common(this.pF); set('uPen', 'uniform1f', this.q * this.pen()); const headAt = n - od.head.length; go(runs.filter(r => r[1] >= cut[0] && r[1] < headAt)); 
+    if (sw > .02) this.solids(skull(bird, this.eye), pencil(bird.face.under), ik, sw, .35); const F = face(bird, this); if (!F.front && sw > .02) this.solids(F.beak, 0, ik, sw); this.common(this.pF); set('uPen', 'uniform1f', this.q * this.pen()); go(runs.filter(r => r[1] >= headAt)); if (F.front && sw > .02) this.solids(F.beak, 0, ik, sw); if (sw > .02) this.eyes(F.eyes, bird, sw);
+    g.bindFramebuffer(g.FRAMEBUFFER, null); g.disable(g.BLEND); this.common(this.pL); g.bindVertexArray(this.empty); g.drawArrays(g.TRIANGLES, 0, 3);
+  }
+  eyes(l, b, sw) { const g = this.g, set = this.common(this.pE), p = this.pE.u; g.bindVertexArray(this.empty); for (const e of l) { set('uAt', 'uniform3fv', e.at); set('uX', 'uniform3fv', e.x); set('uY', 'uniform3fv', e.y); set('uSize', 'uniform1f', e.size); set('uFace', 'uniform1f', e.face * sw); set('uShut', 'uniform1f', 1 - b.pose.eye); set('uIris', 'uniform3fv', b.face.iris); set('uLid', 'uniform3fv', mul(pencil(b.face.under), .5 + .5 * (b.ink === undefined ? 1 : b.ink))); set('uGaze', 'uniform3fv', b.gaze || [0, 0, 0]); g.drawArrays(g.TRIANGLE_STRIP, 0, 4); } }
+  sky(s) { const g = this.g; if (!s.n) return; const set = this.common(this.pK); g.bindVertexArray(this.skyA); g.bindBuffer(g.ARRAY_BUFFER, this.skyB); if (s.fresh) { g.bufferSubData(g.ARRAY_BUFFER, 0, s.data); s.fresh = 0; } const z = Math.pow(this.cam.zoom / .86, .6); set('uCam', 'uniform3f', this.cam.at[0] * .6, this.cam.at[1] * .6, z); set('uSkyT', 'uniform4f', s.t, s.wind, this.w / this.h, 0); g.drawArraysInstanced(g.TRIANGLE_STRIP, 0, 26, s.n); }
+  pen() { return mix(1.30, 2.9, smooth(1, 3.2, this.cam.zoom)) * mix(.45, 1, smooth(.1, .8, this.thin === undefined ? 1 : this.thin)); }
+  solids(v, light, ink = 1, show = 1, hull = 0) { if (!v.length) return; const g = this.g; this.common(this.pS); g.uniform1f(this.pS.u.uInkOn, ink); g.uniform1f(this.pS.u.uShow, show); g.uniform1f(this.pS.u.uHull, hull); g.uniform3fv(this.pS.u.uLight, light || pencil('#d9a05a')); g.bindVertexArray(this.solidA); g.bindBuffer(g.ARRAY_BUFFER, this.solidB); g.bufferData(g.ARRAY_BUFFER, new Float32Array(v), g.DYNAMIC_DRAW); g.drawArrays(g.TRIANGLES, 0, v.length / 12); }
+}
+// ---- things that are not feathers: the shadow under the plumage, the beak, the eyes
+const quad = (o, a, b, c, d) => { o.push(...a, ...b, ...c, ...b, ...d, ...c); };
+const facing = (o, e, a, b, c, d) => { if (a[3] * (e[0] - a[0]) + a[4] * (e[1] - a[1]) + a[5] * (e[2] - a[2]) > -.15) quad(o, a, b, c, d); };
+function hull(b, e) { const o = [], c = pencil(b.face.under), n = 18, m = 26, P = []; for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) { const s = mix(.02, .99, i / n), a = j / m * TAU, p = b.surf(s, a, -.05); P.push([...b.world(p), ...b.world(unit(sub(p, b.surf(s, a, -1))), 1), j / m * 2, s, ...c, 1]); } for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const k = i * (m + 1) + j; facing(o, e, P[k], P[k + 1], P[k + m + 1], P[k + m + 2]); } return o; }
+function skull(b, e) { const o = [], c = pencil(b.face.under), n = 10, m = 18, P = [], H = b.H; for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) { const th = i / n * Math.PI, a = j / m * TAU, p = b.headSurf(th, a, H, -.045); P.push([...b.world(p), ...b.world(unit(sub(p, H.C)), 1), j / m * 2, th, ...c, 1]); } for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const k = i * (m + 1) + j; facing(o, e, P[k], P[k + 1], P[k + m + 1], P[k + m + 2]); } return o; }
+// a bough: rings along a curve, bark drawn lengthwise
+function bough(b) { const o = [], B = b.branch, tube = (pts, c1, m, n) => { const P = [], r = rng(4), bump = Array.from({ length: n + 1 }, () => r()); for (let i = 0; i <= n; i++) { const q = spline(pts, i / n), q2 = spline(pts, Math.min(1, i / n + .02)), q1 = spline(pts, Math.max(0, i / n - .02)), T = unit([q2[0] - q1[0], q2[1] - q1[1], q2[2] - q1[2]]), U = unit(cross([0, 0, 1], T)), W = cross(T, U), rad = q[3] * (.86 + bump[i] * .26); for (let j = 0; j <= m; j++) { const a = j / m * Math.PI - Math.PI / 2, N = unit(add(mul(W, Math.cos(a)), U, Math.sin(a))); P.push([...add([q[0], q[1], q[2]], N, rad), ...N, j / m * .55 + pts[0][0], i / n * pts.length * .42, ...c1, 1]); } } for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const k = i * (m + 1) + j; quad(o, P[k], P[k + 1], P[k + m + 1], P[k + m + 2]); } }; const bark = pencil('#c9b09a'); for (const [p, q] of B.twigs) tube([[...p, .020], [...add(vmix(p, q, .5), [.03, .02, 0]), .013], [...q, .005]], bark, 5, 10); tube(B.pts, bark, 9, 46); return o; }
+const EYE_VS = COMMON + `uniform mat4 uVP; uniform vec3 uAt,uX,uY; uniform float uSize; out vec2 vP; void main(){ vec2 p=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.; vP=p*1.55; gl_Position=uVP*vec4(uAt+(uX*vP.x+uY*vP.y)*uSize,1.); }`;
+const EYE_FS = COMMON + `in vec2 vP; out vec4 o; uniform float uGrain,uShut,uFace; uniform vec3 uDeep,uShade,uIris,uGaze,uLid; uniform sampler2D uStreak;` + GRAIN + `
+void main(){ vec4 g=tooth(); vec2 p=vP; p.y*=1.06; float r=length(p), an=atan(p.y,p.x), px=fwidth(r)*1.2;
+  float s1=texture(uStreak,vec2(an*.9,r*.2)).r, s2=texture(uStreak,vec2(p.x*.2+p.y*.6,p.x*.15)).b, wob=(s1-.5)*.07; float ball=1.-smoothstep(1.-px,1.+px,r+wob);
+  float line=mix(1.25,-.52+p.x*p.x*.42,uShut), lid=smoothstep(line-px*1.5,line+px*1.5,p.y);
+  vec3 a=vec3(0.); // the ball: iris, pupil, and two lights left as bare paper
+  a+=uIris*lay(.85,g.r)*1.05; a+=uShade*lay(clamp(.55+.35*s1-.5*smoothstep(-.1,-.9,p.y),0.,1.),g.g)*.8; float pu=1.-smoothstep(.55,.72,length(p-uGaze.xy*.18)); a+=uDeep*(lay(.95,g.g)*pu*1.5+lay(.8,g.b)*smoothstep(.62,1.,r)*1.1+lay(.55,g.r)*smoothstep(-.3,.7,p.y)*.9);
+  vec2 hp=(p-vec2(-.34,.40)); float hi=1.-smoothstep(.17,.27+wob,length(hp*vec2(1.,1.2))), lo=(1.-smoothstep(.0,.42,abs(length(p-vec2(0.,.12))-.80)))*smoothstep(.1,-.6,p.y)*smoothstep(.9,.1,abs(p.x-.15)); a*=1.-hi*.97; a*=1.-lo*.42;
+  vec3 skin=uLid*lay(.62+.3*s2,g.r)*.8+uShade*lay(.10+.30*s2+.45*smoothstep(.35,1.,r),g.g)*.7; float lash=(1.-smoothstep(.05,.13+.05*s2,abs(p.y-line)))*uShut; skin+=uDeep*lay(lash*1.1,g.g)*1.7; a=mix(a,skin,lid); a+=uDeep*(1.-smoothstep(.04,.15,abs(p.y-line)))*lay(.8,g.r)*(1.-uShut)*step(line,1.1);
+  float ring=smoothstep(.93,1.,r+wob)*(1.-smoothstep(1.03,1.16,r+wob)); float halo=smoothstep(1.,1.1,r)*(1.-smoothstep(1.20,1.5,r+wob*3.));
+  vec3 rim=uDeep*lay(ring*.95*(1.-uShut*.85),g.g)*1.3; ball*=mix(1.,1.-smoothstep(.70,.98,r+wob*2.),uShut); float c=max(ball,max(ring*(1.-uShut),halo*.55*(1.-uShut))); o=vec4((a*ball+rim)*uFace,c*uFace); }`;
+function face(b, paint) {
+  const H = b.H, look = b.face, beak = [], eyes = [], eye = paint.eye, Z = b.pose.size, W = p => b.world(p), Wd = d => b.world(d, 1); const sideOf = (p, n) => dot(Wd(n), unit(sub(eye, W(p))));
+  const base = add(add(H.C, H.f, .176), H.u, -.024), L = look.beak * (1 - .92 * smooth(.2, .9, b.pose.tuck)), n = 9, m = 12; // two halves, the upper one lying over the lower
+  for (const [up, c] of [[-1, look.b2], [1, look.b1]]) { const P = []; for (let i = 0; i <= n; i++) { const t = i / n, wd = look.wide * (.3 + .7 * L / look.beak) * Math.pow(1 - t, .85) * (1 - .15 * t), hh = (.3 + .7 * L / look.beak) * (up > 0 ? .036 : .024) * Math.pow(1 - t, .78), drop = up > 0 ? -.020 * t * t : -.004 - .004 * t; for (let j = 0; j <= m; j++) { const a = j / m * Math.PI, x = Math.cos(a), y = Math.sin(a) * up; let p = add(base, H.f, t * L * (up > 0 ? 1 : .93)); p = add(p, H.u, y * hh + drop); p = add(p, H.s, x * wd); const N = unit(add(mul(H.s, x * .8), H.u, y)); P.push([...W(p), ...Wd(N), j / m * .16 + (up > 0 ? .3 : 0), t * .16, ...mul(c, 1 - .35 * t), 1 + smooth(0, .16, t + .02)]); } } for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const k = i * (m + 1) + j; quad(beak, P[k], P[k + 1], P[k + m + 1], P[k + m + 2]); } }
+  for (const g of [-1, 1]) { const th = 1.02, a = g * 1.36, P = b.headSurf(th, a, H, .035), N = unit(sub(P, H.C)), X0 = unit(sub(H.f, mul(N, dot(H.f, N)))), Y = unit(sub(H.u, mul(N, dot(H.u, N)))), X = unit(sub(X0, mul(Y, dot(X0, Y)))), fc = sideOf(P, N); if (fc > .12) eyes.push({ at: W(P), x: mul(Wd(X), Wd(X)[0] < 0 ? -1 : 1), y: Wd(Y), size: .034 * Z, face: smooth(.12, .3, fc) }); }
+  return { beak, eyes, front: dot(Wd(H.f), [0, 0, 1]) > -.25 };
+}
+
+// ---------- Which pencils each bird is drawn with ----------
+const P3 = (a, b, c) => [pencil(a), pencil(b), pencil(c)], blend3 = (A, B, t) => A.map((a, i) => vmix(a, B[i], t));
+const LEAF = [P3('#d5e08e', '#9dbb58', '#5f8f52'), P3('#f0dd92', '#c4b04e', '#7f8f48')];
+const SKYHUES = ['#f6cfa8', '#f3b9ae', '#cfc0e0', '#a9cbe8', '#bfe0de'];
+// where each color sits on the body is the same for every bird; the pencils are not
+const paintBy = c0 => f => { let c; const { back, rump, breast, belly, crown, cheek, wing, quill } = c0;
+  if (f.part === 'body' || f.part === 'scap') { const v = Math.abs(f.a) / Math.PI, e = v + (f.j - .5) * .10; c = blend3(back, rump, smooth(.55, .95, f.s)); const under = blend3(breast, belly, smooth(.30, .75, f.s + (f.seed - .5) * .1)); c = blend3(c, under, smooth(.44, .62, e - smooth(.2, .0, f.s) * .12 - smooth(.45, .75, f.s) * .13)); if (f.part === 'scap') c = blend3(back, wing, .35 + f.j * .3); }
+  else if (f.part === 'head') { const down = -Math.cos(f.a), fr = 1 - smooth(.5, 1.5, f.th); c = blend3(crown, cheek, smooth(.12, .55, down + (f.j - .5) * .25 + fr * .1) * (1 - smooth(1.35, 1.95, f.th + (f.seed - .5) * .3))); if (f.th > 1.7) c = blend3(c, back, smooth(1.7, 2.5, f.th)); }
+  else if (f.part === 'tail') c = quill; else if (f.part === 'leaf') c = blend3(LEAF[0], LEAF[1], f.seed); else c = f.type === 2 ? blend3(quill, wing, f.row === 'sec' ? .45 : .1) : f.row === 'great' ? blend3(wing, quill, .25) : blend3(wing, back, f.row === 'less' ? .55 : .25);
+  f.c = c.map((a, i) => mul(a, 1 + (f.seed - .5) * .30)); f.dark = f.part === 'tail' || f.type === 2 ? .10 : 0; };
+const LOOKS = [
+  { name: 'river', form: {}, beak: .165, wide: .034, b1: pencil('#7c7480'), b2: pencil('#a08a86'), iris: pencil('#7a4a2c'), under: '#5f7fae', shade: '#5b4a86', deep: '#26204a',
+    set: paintBy({ back: P3('#9fd6dc', '#4fa3cf', '#3a6fc0'), crown: P3('#8fd0e6', '#3f8fd0', '#3d59b8'), wing: P3('#a5c6ea', '#5583d0', '#4a4fb0'), quill: P3('#9db4dd', '#5868b4', '#39386f'), rump: P3('#a6e3d6', '#4fb8bd', '#2f86b0'), breast: P3('#fbd3a0', '#f0a261', '#cf6a3c'), belly: P3('#fdeed6', '#f6dcb8', '#e2b48c'), cheek: P3('#fbe3bd', '#f3b277', '#cc7a4c') }) },
+  { name: 'rose', form: { tail: .82, plump: 1.07 }, beak: .130, wide: .044, b1: pencil('#a3806e'), b2: pencil('#c9a58c'), iris: pencil('#6a3a30'), under: '#a87f8e', shade: '#7a4668', deep: '#3a1f3c',
+    set: paintBy({ back: P3('#f2c6bd', '#d08d96', '#8f5f86'), crown: P3('#f9b9a8', '#e8697a', '#b93a62'), wing: P3('#e0c4c0', '#a5798c', '#6b4c78'), quill: P3('#cbb0b8', '#82627e', '#4a3558'), rump: P3('#fbc0b2', '#ea7f80', '#c04a68'), breast: P3('#fcc9b4', '#f28b82', '#d2486a'), belly: P3('#fdeee4', '#f8d6cc', '#e6a9ac'), cheek: P3('#fbc4ae', '#ee7a78', '#c23c5e') }) },
+  { name: 'moss', form: { tail: 1.0, plump: .95, fork: -.6 }, beak: .150, wide: .034, b1: pencil('#5c5a58'), b2: pencil('#8c8478'), iris: pencil('#8a3a2a'), under: '#7f9a63', shade: '#3f5f74', deep: '#1d2f3f',
+    set: paintBy({ back: P3('#dbe58c', '#9fc25a', '#5c9455'), crown: P3('#f3dc84', '#d3b548', '#8f8f3c'), wing: P3('#a9d9b4', '#4fa58c', '#2f7480'), quill: P3('#9cc0b8', '#4a7f8c', '#2c4c68'), rump: P3('#eeea94', '#c8cc50', '#83a548'), breast: P3('#fdea92', '#f7cb4c', '#e59a3a'), belly: P3('#fdf6d2', '#f6eaa4', '#d8d07c'), cheek: P3('#fbe08a', '#f0b04a', '#cf7838') }) },
+  { name: 'dusk', form: { tail: .86, crest: 1, plump: 1.02 }, beak: .145, wide: .032, b1: pencil('#59525f'), b2: pencil('#8f8490'), iris: pencil('#5f4a3a'), under: '#8f86b0', shade: '#5a4f8c', deep: '#282446',
+    set: paintBy({ back: P3('#d9cfe8', '#a697cf', '#7467ac'), crown: P3('#cfc6e6', '#8f82c4', '#5b4e98'), wing: P3('#cdd2e6', '#8c93bd', '#5a5c8e'), quill: P3('#bcc0d6', '#6f7398', '#3f3f62'), rump: P3('#e6d2ea', '#bd97cb', '#8762a4'), breast: P3('#fddcc4', '#f8b99e', '#e58c84'), belly: P3('#fbf6f0', '#efe6ea', '#cbbcd2'), cheek: P3('#fde6d0', '#fac7a4', '#ec9a7e') }) },
+];
+
+// ---------- The sky behind the bird ----------
+class Sky {
+  constructor(seed, hues) { this.r = rng(seed); this.data = new Float32Array(SKYN * 12); this.n = 0; this.at = 0; this.t = 0; this.wind = 0; this.hues = hues.map(pencil); }
+  // x, y in paper units (the page is 2.2 tall), th the direction, l the length
+  mark(x, y, th, l, press, hue, bend = 0, wide = 5, slow = .5) { const i = this.at * 12, H = this.hues, k = clamp(hue) * (H.length - 1), a = Math.min(H.length - 2, Math.floor(k)), c = vmix(H[a], H[a + 1], k - a); this.data.set([x, y, th, l, bend, wide, press, slow, ...c, this.t], i); this.at = (this.at + 1) % SKYN; this.n = Math.max(this.n, Math.min(SKYN, this.at || SKYN)); this.fresh = 1; }
+  flow(x, y) { return .42 + .55 * Math.sin(x * 1.3 + y * .9 + 1) + .35 * Math.sin(y * 2.3 - x * .7); }
+  first(n) { const r = this.r; for (let i = 0; i < n; i++) { const a = r() * TAU, d = Math.sqrt(r()), x = Math.cos(a) * d * .62, y = Math.sin(a) * d * .98 + .05, out = Math.hypot(x / .62, (y - .05) / .98); this.mark(x, y, this.flow(x, y) + (r() - .5) * .22, mix(.16, .34, r()), mix(.66, .30, out) * mix(.7, 1.1, r()), (y + 1) / 2 + (r() - .5) * .3, (r() - .5) * .7, r() < .3 ? mix(1.6, 3, r()) : mix(5, 13, r())); } }
+}
+
+// ---------- What happens: asleep, smoothed, awake, gone, and one feather left behind ----------
+const near2 = (px, py, ax, ay, bx, by) => { const dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy, t = l ? clamp(((px - ax) * dx + (py - ay) * dy) / l) : 0; return Math.hypot(px - ax - dx * t, py - ay - dy * t); };
+class Play {
+  constructor(seed, paint, on, calm) { this.r = rng(seed); this.seed = seed; this.paint = paint; this.on = on || (() => {}); this.calm = calm; this.t = 0; this.hands = new Map(); this.count = 0; this.idle = 0; this.hue = .2; this.course = [-.55, .85]; this.sky = new Sky(seed + 1, SKYHUES); this.sky.first(560); this.look = -1; this.drops = []; this.next(); this.touched = 0; }
+  next() { // a new bird is sketched on the same sheet, in other colors
+    this.look = (this.look + 1) % LOOKS.length; const L = LOOKS[this.look]; this.bird = new Bird(this.seed * 7 + this.count * 131, L.set, L.form); this.count++; this.bird.face = L; for (const o of this.drops) { this.bird.put(o); o.ruff = 0; o.ink = 1; o.zip = 1; } this.paint.shade = pencil(L.shade); this.paint.deep = pencil(L.deep); this.go('sleep'); this.g = 0; this.awake = 0; this.trust = 0; this.lastHand = this.t; this.wide = 0; this.cam = { z: 2.75, x: .02, y: .10 }; this.ghost = null; this.fly = null;
+    this.bird.pose.fluff = 1; this.bird.pose.legs = 1; this.bird.update(0); this.paint.view(); this.seen = Object.values(this.bird.order(this.paint.eye)).flat().filter(f => f.part !== 'leaf' && f.part !== 'drop' && f.part !== 'tail' && f.face > .02 && !(f.part === 'wing' && f.w));
+    for (const f of this.bird.f) { if (f.part === 'drop') continue; f.show = f.part === 'leaf' && this.count > 1 ? 1 : 0; f.born = this.t + .2 + (f.part === 'head' ? 2.2 : f.part === 'body' ? (1 - f.s) * 1.8 : f.part === 'tail' ? 0 : f.part === 'leaf' ? 1.5 + f.k * 2 : 1.0) + f.j * 1.4; f.want = f.part === 'leaf' ? 1 : 0; if (f.part === 'leaf') f.ink = this.count > 1 ? 1 : 0; }
+    for (const f of this.bird.f) f.vis = 0; for (const f of this.seen) f.vis = 1;
+  }
+  go(p) { this.phase = p; this.t0 = this.t; this.on(p); }
+  // ---- touch
+  down(id, x, y) { const h = { x, y, on: this.over(x, y), t: this.t, d: 0, vx: 0, vy: 0, a: null, bend: 0 }; this.hands.set(id, h); this.touched = 1; this.idle = 0; this.lastHand = this.t; if (h.on) this.pat(x, y, 26, .8); }
+  over(x, y) { if (this.phase === 'gone' || this.phase === 'fly') return false; for (const f of this.spots()) if (Math.hypot(f.sx - x, f.sy - y) < f.sr) return true; return false; }
+  spots() { if (this.spotT === this.t) return this.sp; this.spotT = this.t; const P = this.paint, s = this.sp = []; for (const f of this.bird.f) { if (f.part === 'leaf' || f.part === 'drop' || !(f.face > -.2) || !f.P) continue; const m = P.toScreen(add(f.P, f.D, f.L * .55)), q = P.toScreen(add(f.P, f.D, f.L)), o = P.toScreen(f.P); f.sx = m[0]; f.sy = m[1]; f.sdx = q[0] - o[0]; f.sdy = q[1] - o[1]; f.sr = Math.max(9, Math.hypot(f.sdx, f.sdy) * .5); s.push(f); } return s; }
+  move(id, x, y) {
+    const h = this.hands.get(id); if (!h) return; const dx = x - h.x, dy = y - h.y, d = Math.hypot(dx, dy); if (d < 2) return; this.lastHand = this.t; this.idle = 0; h.d += d;
+    if (h.on) this.stroke(h.x, h.y, x, y, 1); else this.pencil(h, x, y, d); h.vx = mix(h.vx, dx, .5); h.vy = mix(h.vy, dy, .5); h.x = x; h.y = y;
+  }
+  up(id) { const h = this.hands.get(id); if (h && !h.on && h.d < 8) this.dab(h.x, h.y); this.hands.delete(id); }
+  // smoothing: with the lie of the feather its barbs close up, against it they come apart again
+  stroke(ax, ay, bx, by, hard) {
+    const dx = bx - ax, dy = by - ay, d = Math.hypot(dx, dy) || 1, R = 30 * hard, sp = clamp(d / 14, .25, 1); let n = 0, against = 0;
+    for (const f of this.spots()) { const q = near2(f.sx, f.sy, ax, ay, bx, by), rr = R + f.sr * .35; if (q > rr) continue; const k = 1 - q / rr, l = Math.hypot(f.sdx, f.sdy) || 1, c = (dx * f.sdx + dy * f.sdy) / d / l, x = (dx * -f.sdy + dy * f.sdx) / d / l; // along, and across
+      f.vpush = (f.vpush || 0) - x * k * 1.6 * sp; if (c < -.35) { f.vkick = (f.vkick || 0) + k * 4.5 * sp; if (this.phase !== 'sleep' || f.want) { against++; } if (k > .25) f.want = Math.min(f.want, f.part === 'head' ? .8 : .15); } else { f.vkick = (f.vkick || 0) - k * 1.0 * sp; if (k > .12 && f.want < 1) { f.want = 1; n++; if (n < 7) this.on('zip', f); } } }
+    this.on('rub', sp); if (n) this.trust += n; if (against > 3) this.fuss = Math.min(1, (this.fuss || 0) + .12); if (this.phase === 'awake') { const H = this.paint.toScreen(this.bird.world(this.bird.H.C)); if (Math.hypot(bx - H[0], by - H[1]) < 90) this.bliss = Math.min(1, (this.bliss || 0) + .05); }
+  }
+  pat(x, y, R, k) { for (const f of this.spots()) { const q = Math.hypot(f.sx - x, f.sy - y); if (q < R + f.sr * .4) { f.vkick = (f.vkick || 0) - 1.6 * k; if (q < R * .8 && f.want < 1) { f.want = 1; this.on('zip', f); } } } }
+  // on bare paper the finger is a pencil, and what it draws stays
+  paper(x, y) { const P = this.paint, z = Math.pow(P.cam.zoom / .86, .6), a = P.w / P.h; return [((x / P.w) * 2 - 1) * a * 1.10 / z + P.cam.at[0] * .6, (1 - (y / P.h) * 2) * 1.10 / z + P.cam.at[1] * .6]; }
+  pencil(h, x, y, d) {
+    h.acc = (h.acc || 0) + d; const a = Math.atan2(-(y - h.y), x - h.x); h.a = h.a === null ? a : h.a + Math.atan2(Math.sin(a - h.a), Math.cos(a - h.a)) * .35; h.bend = mix(h.bend, Math.atan2(Math.sin(a - h.a), Math.cos(a - h.a)) * 2.2, .3); this.on('rub', clamp(d / 14, .3, 1) + 1);
+    while (h.acc > 13) { h.acc -= 13; const r = this.r, [px, py] = this.paper(x, y); this.hue = (this.hue + .006) % 2; const u = this.hue < 1 ? this.hue : 2 - this.hue; for (let i = 0; i < 2; i++) { const o = (r() - .5) * .10; this.sky.mark(px - Math.sin(h.a) * o + (r() - .5) * .04, py + Math.cos(h.a) * o, h.a + (r() - .5) * .16, mix(.16, .36, r()), mix(.48, .78, r()), u + (r() - .5) * .2, clamp(h.bend + (r() - .5) * .3, -1.2, 1.2), r() < .35 ? mix(1.8, 3.4, r()) : mix(5, 12, r()), .35); } }
+    const c = this.course, w = .04; c[0] = mix(c[0], Math.cos(h.a), w); c[1] = mix(c[1], Math.sin(h.a), w); this.sky.wind = clamp((x - h.x) * .02, -1, 1);
+  }
+  dab(x, y) { const r = this.r, [px, py] = this.paper(x, y); this.hue = (this.hue + .07) % 2; const u = this.hue < 1 ? this.hue : 2 - this.hue, a0 = this.sky.flow(px, py); for (let i = 0; i < 9; i++) this.sky.mark(px + (r() - .5) * .16, py + (r() - .5) * .12, a0 + (r() - .5) * .3, mix(.10, .24, r()), mix(.7, 1, r()), u + (r() - .5) * .16, (r() - .5) * .8, mix(3, 9, r()), .3); this.on('dab', u); }
+  // ---- time
+  step(dt) {
+    this.t += dt; const b = this.bird, p = b.pose, t = this.t, a = t - this.t0, r = this.r, ph = this.phase; this.sky.t += dt; this.sky.wind *= Math.exp(-dt); b.wind = mix(b.wind, this.sky.wind + (this.gust || 0), 1 - Math.exp(-dt * 2)); this.gust = (this.gust || 0) * Math.exp(-dt * 1.2);
+    const slow = ph === 'sleep' ? 1.55 : 2.3; b.breath += dt * slow; this.fuss = (this.fuss || 0) * Math.exp(-dt * .7); this.bliss = (this.bliss || 0) * Math.exp(-dt * .35);
+    // each feather: springs, barbs closing from root to tip, then the color going on in layers
+    let have = 0; for (const f of b.f) { if (f.part === 'drop') continue; if (f.show < 1) f.show = f.part === 'leaf' && this.count > 1 ? 1 : smooth(0, .7, t - f.born);
+      f.vpush = (f.vpush || 0) * Math.exp(-dt * 7) - f.push * dt * 60; f.push = clamp(f.push + f.vpush * dt, -.7, .7); f.vkick = (f.vkick || 0) * Math.exp(-dt * 7) - f.kick * dt * 70; f.kick = clamp(f.kick + f.vkick * dt, -.12, .7);
+      const v = f.want > f.zip ? 1.9 : 3.2; f.zip += clamp(f.want - f.zip, -v * dt, v * dt); if (f.zip > .3 || f.ink > .02) f.ink = Math.min(1, f.ink + dt * (f.ink < .5 ? .75 : .30) * (f.zip > .3 ? 1 : 0)); if (f.vis) have += f.zip; }
+    for (let i = 0; i < 2; i++) { const f = this.seen[Math.floor(r() * this.seen.length)]; if (f && f.want < 1 && ph === 'sleep' && r() < (this.g - .35) * dt * 40 && t - this.lastHand < 6) f.want = 1; } // the last few follow their neighbors
+    this.g = have / Math.max(1, this.seen.length); const g = this.g;
+    if (ph === 'sleep') { this.idle += dt; if (this.idle > (this.touched ? 7 : 5)) this.wander(dt);
+      if (a > 1 && g > .80) { this.go('wake'); } p.fluff = mix(p.fluff, mix(1, .45, g), 1 - Math.exp(-dt)); }
+    if (ph === 'wake') { for (const f of b.f) if (f.want < 1 && r() < dt * 1.6) f.want = 1; const k = smooth(.8, 3.6, a); p.tuck = 1 - k; p.eye = smooth(2.2, 3.0, a) * (.62 + .38 * smooth(3.4, 4.2, a)); p.yaw = mix(1.9, .95, smooth(1.4, 4.2, a)); p.pitch = .05 * k; p.fluff = mix(p.fluff, .22, 1 - Math.exp(-dt * .9)); if (a > 4.4) { this.go('awake'); this.look0 = t; } }
+    if (ph === 'awake' || ph === 'rouse' || ph === 'stretch') this.attend(dt);
+    if (ph === 'awake') { for (const f of b.f) if (f.want < 1 && t - this.lastHand > 1.2 && r() < dt * .9) { f.want = 1; } p.fluff = mix(p.fluff, .22 + .5 * this.fuss + .35 * this.bliss, 1 - Math.exp(-dt * 2)); if (a > 9 && t - this.lastHand > 8 && !this.hands.size) this.go('rouse'); }
+    if (ph === 'rouse') { const k = smooth(0, .7, a) * (1 - smooth(1.5, 2.2, a)); p.fluff = .22 + k * .95; const sh = k * Math.sin(a * 46) * .05; p.roll = sh * 2.2; p.lean = sh * .5; for (const f of b.f) if (k > .3 && r() < dt * 9) { f.vpush += (r() - .5) * 5; f.vkick += r() * 2.4; } p.tail = k * .8; if (a > 2.6) { p.roll = p.lean = 0; this.go('stretch'); } }
+    if (ph === 'stretch') { const k = smooth(0, 1.1, a) * (1 - smooth(2.1, 3.2, a)); p.open[0] = k * .97; p.open[1] = 0; p.flap[0] = -.95 * k; p.tail = k; p.lean = k * .16; p.crouch = k * .03; if (a > 3.6) { this.go('fly'); this.launch(); } }
+    if (ph === 'fly') this.away(dt, a);
+    if (ph === 'gone') { if (a > 9 || (a > 3 && this.asked)) this.next(); }
+    for (const o of this.drops) if (o.age < 9) { o.age += dt; o.show = smooth(.5, 1.6, o.age); const k = clamp((o.age - .6) / 7.2), sway = Math.sin(o.age * 1.9) * (1 - k); for (const h of this.hands.values()) { const q = this.paint.toScreen(o.at); if (Math.hypot(q[0] - h.x, q[1] - h.y) < 120) o.vx += clamp(h.vx * .004, -.05, .05); } o.vx *= Math.exp(-dt * 1.5); o.goal[0] = clamp(o.goal[0] + o.vx * dt * 6, -.55, .55); o.at = [mix(.08, o.goal[0], smooth(0, 1, k)) + sway * .20, mix(.10, o.goal[1], k) + Math.abs(Math.cos(o.age * 1.9)) * .06 * (1 - k), .35 * (1 - k)]; o.a = mix(o.rest, o.rest + sway * 1.1, 1 - k); o.tilt = (1 - k) * .9 * Math.cos(o.age * 1.9); }
+    // the view: close at first, stepping back as the drawing comes together
+    if (this.phase === 'sleep') { let on = 0, ok = 0; const W = this.paint.w, Hh = this.paint.h; for (const f of this.spots()) if (f.vis && f.sx > 10 && f.sx < W - 10 && f.sy > 10 && f.sy < Hh - 10) { on++; ok += f.zip; } this.wide = Math.max(this.wide, smooth(.02, .7, g) * .8, Math.min(1, g * 1.6 + .12, this.wide + dt * .10 * smooth(.45, .85, ok / Math.max(1, on)))); }
+    const c = this.cam, back = this.phase === 'sleep' ? this.wide : 1, e = 1 - Math.exp(-dt * .55); c.z = mix(c.z, mix(2.75, .86, back), e); c.x = mix(c.x, mix(.02, .0, back) + (this.calm ? 0 : Math.sin(t * .17) * .02), e); c.y = mix(c.y, mix(.12, -.07, back), e); const P = this.paint.cam; P.zoom = c.z; P.at = [c.x, c.y, 0];
+    b.update(dt); let ink = 0; for (const f of this.seen) ink += f.ink; b.ink = smooth(.05, .8, ink / Math.max(1, this.seen.length)); let sh = 0; for (const f of this.seen) sh += f.show; b.shown = smooth(.8, 1, sh / Math.max(1, this.seen.length));
+  }
+  // left alone, it is smoothed by something like a slow hand
+  wander(dt) { const w = this.w || (this.w = { n: 0 }); w.t = (w.t || 0) - dt; if (w.t <= 0) { const l = this.spots().filter(f => f.want < 1 && f.vis && f.sx > 0 && f.sx < this.paint.w && f.sy > 0 && f.sy < this.paint.h); const all = l.length ? l : this.spots().filter(f => f.want < 1 && f.vis); if (!all.length) return; const f = all[Math.floor(this.r() * all.length)], q = Math.hypot(f.sdx, f.sdy) || 1; w.x = f.sx - f.sdx / q * 30; w.y = f.sy - f.sdy / q * 30; w.f = [f.sdx / q, f.sdy / q]; w.t = 1.3; } const v = 260 * Math.sin(clamp((1.3 - w.t) / 1.0) * Math.PI); if (v > 1) { const nx = w.x + w.f[0] * v * dt, ny = w.y + w.f[1] * v * dt; this.stroke(w.x, w.y, nx, ny, 1.1); w.x = nx; w.y = ny; } }
+  // it keeps an eye on the finger, and leans into a kind one
+  attend(dt) { const b = this.bird, p = b.pose, t = this.t, H = this.paint.toScreen(b.world(b.H.C)); let yaw = .95 + .35 * Math.sin(t * .31) + .25 * Math.sin(t * .83), pit = .04 + .10 * Math.sin(t * .47); const saccade = Math.floor(t * .55); yaw += (Math.sin(saccade * 12.9) * .5) * .5; pit += Math.sin(saccade * 7.7) * .08; let ro = Math.sin(saccade * 4.1) > .55 ? .22 : 0;
+    for (const h of this.hands.values()) { const dx = (h.x - H[0]) / this.paint.w, dy = (h.y - H[1]) / this.paint.h; yaw = clamp(1.25 + dx * 2.6, .1, 2.3); pit = clamp(-dy * 1.6, -.6, .5); } if (this.bliss > .15) { pit += .18 * this.bliss; ro += .28 * this.bliss; }
+    const k = 1 - Math.exp(-dt * (this.hands.size ? 6 : 7)); p.yaw = mix(p.yaw, yaw, k); p.pitch = mix(p.pitch, pit, k); if (this.phase !== 'rouse') p.roll = mix(p.roll, ro, k * .7); b.gaze = [0, 0, 0]; this.bl = (this.bl || 3) - dt; if (this.bl < 0) this.bl = 1.6 + this.r() * 4; const bk = this.bl < .16 ? 1 - Math.abs(this.bl - .08) / .08 : 0; p.eye = mix(p.eye, clamp(1 - bk * 1.0 - this.bliss * .75 - (this.phase === 'rouse' ? .5 : 0)), 1 - Math.exp(-dt * 30)); }
+  // away, along the last line that was drawn in the sky
+  launch() { const c = this.course, l = Math.hypot(c[0], c[1]) || 1, x = clamp(c[0] / l, -.95, .95), y = Math.max(.35, c[1] / l); this.fly = { x, y, turn: mix(-1.0, -2.14, x * .5 + .5) }; this.gust = 1.2; const b = this.bird, r = this.r, q = b.f.find(f => f.part === 'wing' && f.row === 'great'), n = this.drops.length, slot = [0, -.62, .55, -.30, .30, -.80, .78][n % 7]; if (n >= 7) { const o = this.drops.shift(); b.f.splice(b.f.indexOf(o), 1); b.f.forEach((f, i) => f.i = i); }
+    const o = b.put({ part: 'drop', L: .30, W: .064, type: 0, big: 1, c: q.c, at: [.08, .05, .35], a: 2.2, goal: [slot * .72 + (r() - .5) * .06, -.93 + r() * .07], rest: mix(-.5, .5, r()) + (slot < 0 ? Math.PI : 0), age: 0, vx: 0 }); o.ruff = 0; o.zip = o.ink = 1; o.show = 0; this.drops.push(o); }
+  away(dt, a) { const p = this.bird.pose, F = this.fly, k = smooth(.25, .9, a), u = Math.max(0, a - .28); p.crouch = .10 * smooth(0, .25, a) * (1 - smooth(.25, .4, a)); p.legs = 1; p.open[0] = p.open[1] = smooth(.12, .42, a); const w = a * TAU * 2.5, d = Math.sin(w - 1.2); p.flap[0] = p.flap[1] = d * 1.05 - .15; p.flex[0] = p.flex[1] = Math.max(0, Math.cos(w - 1.2)) * .75; p.lean = mix(p.lean, -.55, 1 - Math.exp(-dt * 3)); p.turn = mix(p.turn, F.turn, 1 - Math.exp(-dt * 2.6)); p.yaw = mix(p.yaw, 0, 1 - Math.exp(-dt * 5)); p.pitch = mix(p.pitch, .15, 1 - Math.exp(-dt * 4)); p.roll *= .9; p.tail = .6; p.eye = 1; p.neck = smooth(.1, .6, a); p.fluff = 0;
+    const s = Math.exp(-u * .72), go = 1 - Math.exp(-u * .55), end = [F.x * .55, .72 + .40 * F.y]; p.size = u > 0 ? Math.max(.02, s) : 1; if (s < .09) for (const f of this.bird.f) if (f.part !== 'leaf' && f.part !== 'drop') f.show = Math.max(0, f.show - dt * 2); p.at = [end[0] * go * go + F.x * .10 * k, end[1] * go + Math.sin(w) * .03 * k * s, 0]; if (Math.floor(w / TAU) !== this.beat) { this.beat = Math.floor(w / TAU); this.on('beat', s); } if (a > 5.6) { this.asked = 0; this.go('gone'); for (const f of this.bird.f) if (f.part !== 'leaf' && f.part !== 'drop') f.born = 1e9, f.show = 0; } }
+}
+
+// ---------- Sound: a pencil on paper, soft struck wood for each feather that closes, a small voice, wings ----------
+const Sound = {
+  c: null, q: 0, last: 0, rub: 0, rubPaper: 0, chord: 0,
+  wake() { if (!this.c) { const A = window.AudioContext || window.webkitAudioContext; if (!A) return; try { this.build(new A()); } catch (e) { this.c = null; return; } } if (this.c.state !== 'running') this.c.resume().catch(() => {}); },
+  build(c) {
+    this.c = c; const out = this.out = c.createGain(), lim = c.createDynamicsCompressor(); lim.threshold.value = -14; lim.ratio.value = 5; out.gain.value = 1.25; out.connect(lim); lim.connect(c.destination);
+    const n = Math.floor(c.sampleRate * 2.6), ir = c.createBuffer(2, n, c.sampleRate); for (let k = 0; k < 2; k++) { const d = ir.getChannelData(k); let lp = 0; for (let i = 0; i < n; i++) { const t = i / n; lp += ((Math.random() * 2 - 1) - lp) * mix(.55, .10, t); d[i] = lp * Math.pow(1 - t, 3.2) * (i < 400 ? i / 400 : 1); } } const rv = c.createConvolver(); rv.buffer = ir; const wet = this.wet = c.createGain(); wet.gain.value = .55; wet.connect(rv); rv.connect(out);
+    const m = c.sampleRate * 3 | 0, nb = this.noise = c.createBuffer(1, m, c.sampleRate), d = nb.getChannelData(0); let slow = 0; for (let i = 0; i < m; i++) { slow += (Math.random() - slow) * .004; d[i] = (Math.random() * 2 - 1) * (.35 + 1.3 * Math.pow(slow, 2) * 2) * (Math.random() < .5 ? 1 : .55); }
+    const voice = (f, q, f2) => { const s = c.createBufferSource(); s.buffer = nb; s.loop = true; const b = c.createBiquadFilter(); b.type = 'bandpass'; b.frequency.value = f; b.Q.value = q; const l = c.createBiquadFilter(); l.type = 'lowpass'; l.frequency.value = f2; const g = c.createGain(); g.gain.value = 0; s.connect(b); b.connect(l); l.connect(g); g.connect(out); s.start(0, Math.random() * 2); return { g, b }; }; this.soft = voice(1500, .7, 3200); this.dry = voice(3400, .8, 6500);
+  },
+  // four soft chords that turn slowly; every feather takes a note from the one that is sounding
+  chords: [[50, 57, 62, 66, 69, 73, 74, 78, 81], [47, 54, 59, 62, 66, 69, 74, 78, 81], [43, 55, 59, 62, 66, 69, 71, 74, 78], [45, 52, 57, 61, 64, 69, 71, 76, 81]],
+  tone(m, v, long = 1, pan = 0) { const c = this.c, t = c.currentTime, f = 440 * Math.pow(2, (m - 69) / 12), g = c.createGain(), p = c.createStereoPanner ? c.createStereoPanner() : null; g.gain.value = 1; for (const [r, a, d] of [[1, 1, 1.5], [2.003, .16, .7], [3.98, .10, .16]]) { const o = c.createOscillator(), e = c.createGain(); o.frequency.value = f * r; e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(v * a, t + .008); e.gain.setTargetAtTime(0, t + .012, d * long * .30); o.connect(e); e.connect(g); o.start(t); o.stop(t + d * long * 2.2 + .1); } if (p) { p.pan.value = clamp(pan, -.7, .7); g.connect(p); p.connect(this.out); p.connect(this.wet); } else { g.connect(this.out); g.connect(this.wet); } },
+  hum(m, v, t0, d) { const c = this.c, t = c.currentTime + t0, f = 440 * Math.pow(2, (m - 69) / 12); for (const x of [-2, 2.5]) { const o = c.createOscillator(), e = c.createGain(), l = c.createBiquadFilter(); o.type = 'triangle'; o.frequency.value = f; o.detune.value = x; l.type = 'lowpass'; l.frequency.value = Math.min(1100, f * 3); e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(v, t + d * .4); e.gain.linearRampToValueAtTime(0, t + d); o.connect(l); l.connect(e); e.connect(this.out); e.connect(this.wet); o.start(t); o.stop(t + d + .05); } },
+  // a few whistled notes: each slides a little and flutters
+  sing(kind, v = .05) { const c = this.c; let t = c.currentTime + .05; const base = [2500, 2150, 2900, 2350][kind % 4], song = [[1, 1.18, .16], [1.22, 1.05, .12], [.92, 1.0, .26]]; const o = c.createOscillator(), e = c.createGain(), vb = c.createOscillator(), vg = c.createGain(); vb.frequency.value = 27; vg.gain.value = 45; vb.connect(vg); vg.connect(o.frequency); e.gain.value = 0; o.connect(e); e.connect(this.wet); const dry = c.createGain(); dry.gain.value = .35; e.connect(dry); dry.connect(this.out); o.frequency.setValueAtTime(base, t); o.start(t); vb.start(t); for (const [a, b, d] of song) { o.frequency.setValueAtTime(base * a, t); o.frequency.exponentialRampToValueAtTime(base * b, t + d); e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(v, t + d * .25); e.gain.linearRampToValueAtTime(0, t + d); t += d + .06; } o.stop(t + .1); vb.stop(t + .1); },
+  whoosh(v) { const c = this.c, t = c.currentTime, s = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; b.type = 'lowpass'; b.frequency.setValueAtTime(260, t); b.frequency.linearRampToValueAtTime(900, t + .08); b.frequency.linearRampToValueAtTime(220, t + .26); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .07); g.gain.linearRampToValueAtTime(0, t + .28); s.connect(b); b.connect(g); g.connect(this.out); g.connect(this.wet); s.start(t, Math.random() * 2); s.stop(t + .3); },
+  on(e, d, P) {
+    if (!this.c || this.c.state !== 'running') return; const now = this.c.currentTime, ch = this.chords[this.chord];
+    if (e === 'rub') { if (d > 1) this.rubPaper = Math.max(this.rubPaper, d - 1); else this.rub = Math.max(this.rub, d); }
+    if (e === 'zip') { if (now - this.last < .055) return; this.last = now; const h = clamp(1 - d.sy / P.paint.h), i = Math.min(ch.length - 1, Math.floor(clamp(h * .8 + d.seed * .28) * ch.length)); this.tone(ch[i], .075 + .03 * d.j, 1, d.sx / P.paint.w * 1.6 - .8); }
+    if (e === 'dab') this.tone(ch[3 + Math.floor(d * 5.9)] + 12, .05, 1.2);
+    if (e === 'awake') this.sing(P.look, .055); if (e === 'rouse') { for (let i = 0; i < 5; i++) setTimeout(() => this.whoosh(.05), 120 + i * 190); } if (e === 'stretch') this.whoosh(.10); if (e === 'fly') this.sing(P.look + 1, .04); if (e === 'beat') this.whoosh(.32 * d);
+    if (e === 'gone') [0, 2, 4, 6].forEach((k, i) => setTimeout(() => this.c && this.tone(ch[k] + 12, .045, 1.8), 500 + i * 420));
+  },
+  tick(P, dt) { if (!this.c || this.c.state !== 'running') return; const t = this.c.currentTime, set = (n, v) => n.g.gain.setTargetAtTime(v, t, .035); set(this.soft, this.rub * .10); set(this.dry, this.rubPaper * .085); this.rub *= Math.exp(-dt * 11); this.rubPaper *= Math.exp(-dt * 11); this.q -= dt; if (this.q < 0) { this.q = 7.5; this.chord = (this.chord + 1) % 4; const c = this.chords[this.chord]; this.hum(c[0], .040, 0, 9); this.hum(c[2], .022, .6, 8.5); this.hum(c[4], .012, 1.2, 8); } },
+  hush(h) { if (this.c) h ? this.c.suspend() : this.c.resume().catch(() => {}); },
+};
+
+// ---------- Putting it together ----------
+const $ = i => document.getElementById(i), calm = matchMedia('(prefers-reduced-motion: reduce)').matches, cv = $('c'), paint = new Paint(cv); let play, share = 1, slow = .016, last = 0;
+function fit() { const w = innerWidth, h = innerHeight; paint.size(w, h, Math.min(w * h > 900000 ? 1.6 : 2.5, devicePixelRatio || 1) * share); }
+function frame(now) { requestAnimationFrame(frame); const real = last ? (now - last) / 1000 : .016, dt = Math.min(.045, real); last = now; slow = mix(slow, real > .2 ? .016 : real, .03); if (slow > .024 && share > .5) { share *= .85; slow = .016; fit(); } if (!$('open').gone && play.t > (play.touched ? 1.2 : 9)) { $('open').gone = 1; $('open').classList.add('off'); } play.step(dt); paint.draw(play.bird, play.sky); Sound.tick(play, dt); }
+cv.addEventListener('pointerdown', e => { Sound.wake(); cv.setPointerCapture && cv.setPointerCapture(e.pointerId); play.down(e.pointerId, e.clientX, e.clientY); });
+cv.addEventListener('pointermove', e => { const l = e.getCoalescedEvents ? e.getCoalescedEvents() : [e]; for (const q of l.length ? l : [e]) play.move(e.pointerId, q.clientX, q.clientY); });
+for (const k of ['pointerup', 'pointercancel']) cv.addEventListener(k, e => { Sound.wake(); play.up(e.pointerId); }); addEventListener('touchend', () => Sound.wake(), { passive: true }); addEventListener('contextmenu', e => e.preventDefault());
+document.addEventListener('visibilitychange', () => { last = 0; Sound.hush(document.hidden); }); addEventListener('resize', fit); cv.addEventListener('webglcontextlost', e => e.preventDefault()); cv.addEventListener('webglcontextrestored', () => { paint.fb = paint.ink = null; paint.build(); fit(); play.sky.fresh = 1; });
+if (paint.g) { fit(); paint.view(); play = new Play(window.__seed || Math.floor(Math.random() * 1e6), paint, (e, d) => Sound.on(e, d, play), calm); requestAnimationFrame(frame); } else $('open').lastChild.textContent = 'This piece needs a browser with WebGL 2.';
+if (window.__test) window.__p = { paint, get play() { return play; }, get bird() { return play.bird; }, get scene() { return play.sky; }, Sound };
+
+}
+</script>
+</body>
+</html>
