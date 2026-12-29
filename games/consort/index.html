@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Consort | Martin Tinkerhess, MD</title>
+<meta name="description" content="Scattered heart cells each beat in their own time, with their own plucked note. Lead one to another until they fall into one rhythm, and the shape you gather becomes the music.">
+<meta property="og:title" content="Consort">
+<meta property="og:description" content="Scattered heart cells each beat in their own time, with their own plucked note. Lead one to another until they fall into one rhythm, and the shape you gather becomes the music.">
+<link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#a29fae">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#c2bacc;color:#241a3a;color-scheme:light;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;font-family:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#open,#hint{position:fixed;left:0;right:0;text-align:center;pointer-events:none;padding:0 28px;box-sizing:border-box;transition:opacity 1.6s}
+#open{top:calc(env(safe-area-inset-top) + 13vh)}
+h1{margin:0;font-weight:400;font-size:58px;line-height:1;letter-spacing:-.01em}
+#open p,#hint{font-size:19px;line-height:1.4}
+#open p{margin:16px auto 0;max-width:17em;text-wrap:balance}
+#hint{bottom:calc(env(safe-area-inset-bottom) + 9vh);margin:0}
+.off{opacity:0}
+#again{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 22px);transform:translateX(-50%);min-width:96px;min-height:48px;border:0;border-radius:24px;background:#ffffffd9;color:#241a3a;font-family:inherit;font-size:19px;line-height:1;transition:opacity 2s;cursor:pointer}
+#again.off{pointer-events:none}
+#again:focus-visible{outline:2px solid #241a3a;outline-offset:3px}
+</style>
+</head>
+<body>
+<canvas id="c" role="img" aria-label="Small threaded cells, each beating in its own time, that join into one rhythm when they touch"></canvas>
+<div id="open"><h1>Consort</h1><p>A heart cell on its own keeps its own time, until it touches another.</p></div>
+<p id="hint" class="off" aria-live="polite">Lead one to another.</p>
+<button id="again" class="off" type="button" tabindex="-1">Again</button>
+<a href="../" style="position:fixed;top:calc(env(safe-area-inset-top,0px) + 6px);right:calc(env(safe-area-inset-right,0px) + 6px);z-index:5;color:#241a3a;opacity:.75;font:500 13px/1.2 system-ui,-apple-system,sans-serif;text-decoration:none;padding:14px">All games</a>
+<script>
+{
+// ---------- The cells: each keeps its own time, touches, listens, and passes the beat on. No drawing and no sound in here. ----------
+const clamp = (x, a, b) => x < a ? a : x > b ? b : x, mix = (a, b, k) => a + (b - a) * k, smooth = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
+const K = {
+  N: 24,
+  LINK: 50, OPEN: 64, MEET: 57, FEEL: 66, ROOM: 100,     // resting distance of a joined pair, how open a tissue stays, where two cells join, where they start to lean together, and the room strangers leave each other
+  KNIT: 5,                                     // seconds for a new join to grow to full strength
+  REST: .40,                                   // the part of a cycle when a cell can't be asked to beat again
+  HOP: .105,                                   // longest time the beat takes from one cell to the next (far slower than life, so it can be heard and seen)
+  UNITY: 2.45,                                 // the pace a large tissue settles near, in seconds a beat
+  GROUND: 16
+};
+class Model {
+  constructor(seed = Math.random() * 1e9) {
+    let s = seed | 0; this.rnd = () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+    this.t = 0; this.q = []; this.edges = []; this.on = () => { }; this.waves = 0; this.order = []; this.bar = 0; this.phase = 'apart'; this.idle = 0; this.W = 393; this.H = 852; this.zoom = 1.5; this.hands = new Map();
+    // voices are dealt so that neighbours differ, low ones first to arrive so the opening is warm
+    const v = [...Array(K.N).keys()]; for (let i = v.length - 1; i > 0; i--) { const j = this.rnd() * (i + 1) | 0;[v[i], v[j]] = [v[j], v[i]]; } const first = v.findIndex(x => x >= 7 && x <= 11);[v[0], v[first]] = [v[first], v[0]];
+    this.cells = v.map((voice, i) => ({ i, voice, x: 0, y: 0, vx: 0, vy: 0, a: this.rnd() * Math.PI, T: mix(2.0, 4.6, this.rnd()), ph: this.rnd(), jit: 1, f0: -99, f1: -99, wave: -1, here: false, seen: 0, cl: i, n: 1, links: [], wx: this.rnd() * 9, born: 0, depth: 0 }));
+    const c = this.cells[0]; c.here = true; c.x = 0; c.y = 0; c.T = 2.6; c.ph = .55; c.a = .5; this.here = 1; this.count(); this.due = 4.5;
+  }
+  get half() { return { x: this.W / 2 / this.zoom, y: this.H / 2 / this.zoom }; }
+  // ---------- who belongs with whom ----------
+  count() {
+    for (const c of this.cells) c.cl = -1; this.groups = []; for (const c of this.cells) { if (!c.here || c.cl >= 0) continue; const g = [c]; c.cl = this.groups.length; for (let k = 0; k < g.length; k++) for (const e of g[k].links) { const o = this.cells[e.i === g[k].i ? e.j : e.i]; if (o.cl < 0) { o.cl = c.cl; g.push(o); } } for (const m of g) m.n = g.length; this.groups.push(g); }
+    this.big = this.groups.reduce((a, b) => b.length > a.length ? b : a, this.groups[0]);
+  }
+  arrive(n) { const h = this.half, m = this.cells.filter(c => !c.here).slice(0, n), a0 = this.rnd() * 6.28; m.forEach((c, k) => { const a = a0 + (k + this.rnd() * .5) / m.length * 6.283, near = this.here === 1; c.here = true; c.born = this.t; c.x = Math.cos(a) * (near ? h.x * .72 : h.x * .98); c.y = Math.sin(a) * (near ? h.y * .52 : h.y * .9); c.vx = -Math.cos(a) * 9; c.vy = -Math.sin(a) * 9; c.ph = this.rnd() * .7; }); this.here += m.length; this.count(); }
+  join(a, b) {
+    if (a.links.length > 4 || b.links.length > 4 || a.links.some(e => e.i === b.i || e.j === b.i)) return false; const old = a.cl !== b.cl; const e = { first: old, i: a.i, j: b.i, g: 0, k: 0, t0: this.t, s: .82 + .36 * this.rnd(), len: K.LINK * mix(.94, 1.08, this.rnd()) }; this.edges.push(e); a.links.push(e); b.links.push(e);
+    if (old) { for (const c of [a, b]) if (!this.order.includes(c.i)) this.order.push(c.i); } this.count(); this.on('join', { a, b, e, fresh: old }); if (this.big.length === K.N && this.phase === 'apart') this.phase = 'knit'; return true;
+  }
+  // ---------- beating ----------
+  hopFor(c) { // walk the tissue from where the beat starts: a long thin one takes longer to cross, a round one is crossed at once
+    const seen = new Map([[c.i, 0]]), l = [c]; let d = 0; for (let k = 0; k < l.length; k++) for (const e of l[k].links) { if (e.g < .5) continue; const o = this.cells[e.i === l[k].i ? e.j : e.i]; if (!seen.has(o.i)) { d = seen.get(l[k].i) + 1; seen.set(o.i, d); l.push(o); } } this.span = d; return d ? clamp(.56 * c.T / d, .045, K.HOP) : K.HOP;
+  }
+  fire(c, t, w, asked) {
+    c.f1 = c.f0; c.f0 = t; const own = !w;
+    if (own) { w = { id: ++this.waves, from: c.i, t, hop: this.hopFor(c), n: c.n, whole: c.cl === this.big[0].cl }; if (w.whole && t - (this.barAt || -9) > .6 * c.T) { this.barAt = t; if (this.phase === 'knit' && c.n === K.N && this.edges.filter(e => e.first).every(e => e.g > .55)) { this.phase = 'one'; this.bar = -1; this.tOne = t; this.on('one', {}); } this.bar++; this.lead = c.i; this.on('bar', { bar: this.bar, t, c }); } w.bar = this.bar; w.phase = this.phase; }
+    c.wave = w.id; c.w = w; c.ph = own ? 0 : -.02; c.led = !own; c.jit = 1 + (this.rnd() + this.rnd() - 1) * .42 / Math.sqrt(c.n) * (c.n > 5 ? .5 : 1);   // a lone cell wanders in its timing; company steadies it
+    this.on('beat', { c, t, w, own, asked }); for (const e of c.links) if (e.g > .02) this.q.push({ t: t + w.hop * e.s, e, to: e.i === c.i ? e.j : e.i, w });
+  }
+  hear(m) {
+    const c = this.cells[m.to]; if (c.wave === m.w.id) return; const since = (m.t - c.f0) / c.T; const g = m.e.g; if (since < K.REST) { if (g > .5 && c.w && c.w.from !== m.w.from) this.yield(c.w, m.w); return; } if (g > .5) return this.fire(c, m.t, m.w);
+    c.ph += g * (.12 + .42 * Math.max(0, c.ph)); if (c.ph >= 1) this.fire(c, m.t, m.w);
+  }
+  // two beats met inside one tissue: the younger starting point waits a little longer next time, so one place comes to lead
+  yield(a, b) { if (a.met === b.id || b.met === a.id) return; a.met = b.id; b.met = a.id; const o = a.t < b.t ? b : a, c = this.cells[o.from]; if (c.w === o) { c.ph -= .1; c.led = true; } }
+  beats(dt) {
+    const end = this.t + dt; for (const c of this.cells) if (c.here && c.seen > .3) { const r = 1 / (c.T * c.jit), p = c.ph + dt * r; if (p >= 1) this.q.push({ t: this.t + Math.max(0, (1 - c.ph) / r), self: c }); c.ph = Math.min(p, 1); }   // a cell that has been led holds its own beat back a little, as led heart cells do
+    let guard = 0; for (; ;) { let b = -1; for (let i = 0; i < this.q.length; i++) if (this.q[i].t <= end && (b < 0 || this.q[i].t < this.q[b].t)) b = i; if (b < 0 || guard++ > 400) break; const m = this.q.splice(b, 1)[0]; if (m.self) { const c = m.self; if (m.t - c.f0 > (c.led && c.n > 1 ? 1.22 : .25) * c.T) this.fire(c, m.t); } else this.hear(m); }
+    for (const e of this.edges) { e.k = Math.min(1, e.k + dt / 2.2); e.g = smooth(.6, K.KNIT, this.t - e.t0); const a = this.cells[e.i], b = this.cells[e.j], d = (b.T - a.T) * e.g * dt * .28; a.T += d * (d < 0 ? 1.5 : .75); b.T -= d * (d > 0 ? 1.5 : .75); }   // two cells settle between their paces, nearer the faster
+    for (const g of this.groups) if (g.length > 4) for (const c of g) c.T += (K.UNITY - c.T) * dt * .05 * g.length / K.N;
+  }
+  // ---------- touch: a cell you hold follows; a tap asks it to beat, and it keeps some of the pace you tapped ----------
+  nearest(x, y, skip) { let b = null, d = 1e9; for (const c of this.cells) { if (!c.here || c.seen < .25 || (skip && skip.has(c.i))) continue; const q = Math.hypot(c.x - x, c.y - y); if (q < d) { d = q; b = c; } } return { c: b, d }; }
+  down(id, x, y) {
+    this.idle = 0; const held = new Set([...this.hands.values()].map(h => h.c.i)), { c, d } = this.nearest(x, y, held); if (!c) return; const h = { c, x, y, x0: x, y0: y, t: this.t, far: d > 74 / this.zoom + 14, pull: 0 }; this.hands.set(id, h);
+    if (!h.far || this.phase === 'one' || this.phase === 'after') this.ask(c); else this.on('call', { c, x, y });
+  }
+  ask(c) { const s = this.t - c.f0; if (s < Math.min(.34, .3 * c.T)) return; const g = this.groups[c.cl]; if (this.lastAsk && this.lastAsk.cl === c.cl) { const gap = this.t - this.lastAsk.t; if (gap > .75 && gap < 5) { const T = clamp(gap, 1.5, 4.6); for (const m of g) m.T += (T - m.T) * .34; } } this.lastAsk = { cl: c.cl, t: this.t }; for (const m of g) m.wave = -1; c.T *= .985; this.fire(c, this.t, null, true); }
+  move(id, x, y) { const h = this.hands.get(id); if (h) { h.x = x; h.y = y; this.idle = 0; } }
+  up(id) { this.hands.delete(id); this.count(); }
+  // ---------- moving: soft bodies in thick water ----------
+  moves(dt) {
+    const C = this.cells.filter(c => c.here), h = this.half, t = this.t, calm = this.phase !== 'apart', left = smooth(6, 20, this.idle);
+    for (const c of C) {
+      c.seen = Math.min(1, c.seen + dt / 1.6); c.px = c.x; c.py = c.y; const damp = Math.exp(-dt * (c.n > 1 ? 3.2 : 1.5)); c.vx *= damp; c.vy *= damp;
+      if (c.n === 1) { c.wx += dt * .23; c.vx += Math.cos(c.wx * 2.1 + c.i) * 5 * dt; c.vy += Math.sin(c.wx * 1.7 + c.i * 2.3) * 5 * dt; }
+      const mx = h.x - 34, my = h.y - 62; if (Math.abs(c.x) > mx) c.vx -= Math.sign(c.x) * (Math.abs(c.x) - mx) * 2.2 * dt; if (Math.abs(c.y) > my) c.vy -= Math.sign(c.y) * (Math.abs(c.y) - my) * 2.2 * dt; c.x += c.vx * dt; c.y += c.vy * dt;
+    }
+    // left alone, groups find their own way to one another
+    if (!calm && this.groups.length > 1) {
+      const led = new Set([...this.hands.values()].map(q => q.c.cl)), near = this.groups.map((g, k) => { let b = null, bd = 1e9; for (const a of g) if (a.seen > .5) for (const o of C) if (o.cl !== k && o.seen > .5) { const d = Math.hypot(o.x - a.x, o.y - a.y); if (d < bd) { bd = d; b = { a, o, d }; } } return b; });
+      if (left > 0 && (!this.pair || this.pair.a.cl === this.pair.o.cl || this.t > this.pair.till)) { const r = near.filter(Boolean).sort((a, b) => a.d - b.d)[0]; if (r && (!this.pair || this.t > (this.pair.rest || 0))) { this.pair = { a: r.a, o: r.o, till: this.t + 12, rest: this.t + 12 }; } }
+      this.groups.forEach((g, k) => {
+        const b = near[k]; if (led.has(k) || !b) return; const p = this.pair, mine = left > 0 && p && p.a.cl !== p.o.cl && (p.a.cl === k || p.o.cl === k); let a = b.a, o = b.o, v = b.d < K.FEEL ? 7 : led.has(o.cl) ? (b.d < K.ROOM ? 5 : 0) : b.d < K.ROOM ? -13 * (1 - smooth(K.ROOM - 16, K.ROOM, b.d)) : 0;
+        if (mine) { if (p.a.cl === k) { a = p.a; o = p.o; } else { a = p.o; o = p.a; } v = left * (g.length > 6 ? 9 : 26); }
+        const d = Math.hypot(o.x - a.x, o.y - a.y) || 1, ux = (o.x - a.x) / d, uy = (o.y - a.y) / d; for (const c of g) { const q = v * dt * (c === a ? 1 : .8); c.x += ux * q; c.y += uy * q; c.px += ux * q; c.py += uy * q; }
+      });
+    }
+    for (const g of this.groups) { let l = 0, r = 0, u = 0, d = 0; for (const c of g) { l = Math.max(l, -h.x + 26 - c.x); r = Math.max(r, c.x - h.x + 26); u = Math.max(u, -h.y + 48 - c.y); d = Math.max(d, c.y - h.y + 48); } const k = 1 - Math.exp(-dt * 1.1), px = (l > 0 && r > 0 ? 0 : l - r) * k, py = (u > 0 && d > 0 ? 0 : u - d) * k; if (px || py) for (const c of g) { c.x += px; c.y += py; c.px += px; c.py += py; } }   // nothing is ever lost off the edge
+    if (calm) { let x = 0, y = 0; for (const c of C) { x += c.x; y += c.y; } x /= C.length; y /= C.length; const k = this.hands.size ? 0 : 1 - Math.exp(-dt * .35); for (const c of C) { c.x -= x * k; c.y -= y * k; c.px -= x * k; c.py -= y * k; } }
+    for (const hd of this.hands.values()) { const c = hd.c; hd.pull = Math.min(1, hd.pull + dt * (hd.far ? .9 : 4)); const k = 1 - Math.exp(-dt * (hd.far ? mix(.6, 7, hd.pull) : 13) * (calm ? .35 : 1)); let dx = (hd.x - c.x) * k, dy = (hd.y - c.y) * k; const l = Math.hypot(dx, dy), top = (hd.far ? 330 : 900) * dt; if (l > top) { dx *= top / l; dy *= top / l; } c.x += dx; c.y += dy; if (hd.far && Math.hypot(hd.x - c.x, hd.y - c.y) < 26) { hd.far = false; this.ask(c); } }
+    const heldSet = new Set([...this.hands.values()].map(q => q.c.i));
+    for (let it = 0; it < 5; it++) {
+      for (const e of this.edges) { const a = this.cells[e.i], b = this.cells[e.j]; let dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1; const want = e.len * (1 - .17 * (squeeze(t - a.f0) + squeeze(t - b.f0)) * .5), f = (d - want) / d * (d > want * 1.25 ? .5 : .32), ha = heldSet.has(a.i), hb = heldSet.has(b.i), wa = ha ? (hb ? .5 : .06) : hb ? .94 : .5; a.x += dx * f * wa; a.y += dy * f * wa; b.x -= dx * f * (1 - wa); b.y -= dy * f * (1 - wa); }
+      for (let i = 0; i < C.length; i++) for (let j = i + 1; j < C.length; j++) { const a = C[i], b = C[j], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1; if (d > K.OPEN || a.links.some(e => e.i === b.i || e.j === b.i)) continue; const same = a.cl === b.cl, lim = same ? K.OPEN : 46; if (d >= lim) continue; const f = (d - lim) / d * (same ? .10 : .22), ha = heldSet.has(a.i), hb = heldSet.has(b.i), wa = ha ? .1 : hb ? .9 : .5; a.x += dx * f * wa; a.y += dy * f * wa; b.x -= dx * f * (1 - wa); b.y -= dy * f * (1 - wa); }
+    }
+    for (const c of C) { const vx = (c.x - c.px) / dt, vy = (c.y - c.py) / dt; c.vx = clamp(vx, -500, 500); c.vy = clamp(vy, -500, 500); }
+    // meeting
+    if (this.phase === 'apart') outer: for (let i = 0; i < C.length; i++) for (let j = i + 1; j < C.length; j++) { const a = C[i], b = C[j], d = Math.hypot(b.x - a.x, b.y - a.y); if (d > K.MEET) continue; if (a.cl !== b.cl) { if (Math.min(a.seen, b.seen) > .8 && this.join(a, b)) break outer; } else if (heldSet.has(a.i) || heldSet.has(b.i)) { const key = a.i * 99 + b.i; this.near = this.near || {}; this.near[key] = (this.near[key] || 0) + dt; if (this.near[key] > .5 && this.join(a, b)) { this.near[key] = 0; break outer; } } }
+    // inside one tissue, neighbours keep reaching for each other, so loose branches slowly close into lace
+    this.reach = (this.reach || 0) + dt; if (this.reach > (this.phase === 'apart' ? 4 : .8)) { this.reach = 0; let b = null, bd = this.phase === 'apart' ? 72 : 124; for (const a of C) if (a.links.length < 3 && a.n > 3) for (const o of C) if (o !== a && o.cl === a.cl && o.links.length < 4 && !a.links.some(e => e.i === o.i || e.j === o.i)) { const d = Math.hypot(o.x - a.x, o.y - a.y) + 14 * (a.links.length + o.links.length); if (d < bd + 28 && (!b || d < b.d)) b = { a, o, d }; } if (b) this.join(b.a, b.o); }
+    // each cell lies along its joins, as fibres do
+    for (const c of C) { let sx = 0, sy = 0; for (const e of c.links) { const o = this.cells[e.i === c.i ? e.j : e.i], q = 2 * Math.atan2(o.y - c.y, o.x - c.x), w = .15 + e.k; sx += Math.cos(q) * w; sy += Math.sin(q) * w; } if (sx * sx + sy * sy > .02) { let d = .5 * Math.atan2(sy, sx) - c.a; d -= Math.PI * Math.round(d / Math.PI); c.a += d * (1 - Math.exp(-dt * 2.2)); } else c.a += dt * .05 * Math.sin(c.wx + c.i); }
+  }
+  step(dt) {
+    this.idle += dt; if (this.hands.size) this.idle = 0; const n = this.big.length;
+    if (this.here === 1 && this.t > this.due) this.arrive(6); else if (this.here === 7 && (n > 3 || this.t > 75)) this.arrive(7); else if (this.here === 14 && (n > 8 || this.t > 150)) this.arrive(10);
+    const z = (this.here < 7 ? 1.55 : this.here < 14 ? 1.3 : this.here < K.N ? 1.12 : .94) * clamp(Math.min(this.W / 393, this.H / 760), .8, 1.7); let fit = z; if (this.phase !== 'apart') { let r = 0, s = 0; for (const c of this.cells) { r = Math.max(r, Math.abs(c.x)); s = Math.max(s, Math.abs(c.y)); } fit = Math.min(z, this.W / 2 / (r + 60), this.H / 2 / (s + 120)); } this.zoom += (fit - this.zoom) * (1 - Math.exp(-dt * .55));
+    this.beats(dt); const h = dt / 2; this.moves(h); this.moves(h); this.t += dt;
+    if (this.phase === 'one' && this.bar >= K.GROUND * 2) { this.phase = 'after'; this.tAfter = this.t; this.on('after', {}); }
+  }
+}
+// one contraction: quick to shorten, slower to let go
+const squeeze = s => s < 0 || s > 1.4 ? 0 : s < .13 ? smooth(0, .13, s) : 1 - smooth(.13, .95, s);
+
+// ---------- The look: everything alive is made of threads. One thread is one thin ribbon, shaped on the graphics chip. ----------
+const VIB = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches ? '0.' : '1.';
+const HEAD = `#version 300 es
+precision highp float; precision highp int;
+#define N ${K.N + 3}
+uniform vec4 uC[N]; uniform vec4 uF[N]; uniform vec3 uK[N]; uniform vec4 uE[72];
+uniform vec4 uV;      // zoom, centre x, centre y, device pixels
+uniform vec2 uR;      // half the screen, css px
+uniform vec4 uP;      // copy: offset x, y, turn, mirror
+uniform vec4 uQ;      // copy: delay, growth, alpha, thread width
+uniform float uT;
+uniform vec4 uD;      // copy: the dye of its place in the larger weave, and how far it has taken it
+vec3 tint(vec3 c){ return mix(c,uD.rgb*(.75+.5*dot(c,vec3(.33))),uD.a); }
+const float VIB=${VIB};
+float h1(float n){ return fract(sin(n*127.1+3.7)*43758.5453); }
+float sq(float s){ return s<0.||s>1.4 ? 0. : s<.13 ? smoothstep(0.,.13,s) : 1.-smoothstep(.13,.95,s); }
+float lit(float s){ return s<0. ? 0. : smoothstep(0.,.05,s)*exp(-s*2.6); }
+float age(int i,float d){ float a=uF[i].x-d; return a>=0. ? a : uF[i].y-d; }
+vec2 place(vec2 p){ p.x*=uP.w; float c=cos(uP.z),s=sin(uP.z); p=vec2(c*p.x-s*p.y,s*p.x+c*p.y)+uP.xy; return (p-uV.yz)*uV.x; }
+vec4 clip(vec2 q){ return vec4(q.x/uR.x,-q.y/uR.y,0.,1.); }
+`;
+const FRAG = `#version 300 es
+precision highp float; in vec4 vC; in vec2 vS; in float vW; out vec4 o;
+void main(){ float e=(1.-abs(vS.x))*vW; float a=vC.a*clamp(e,0.,1.); o=vec4(vC.rgb*a,a); }`;
+const CELL = HEAD + `
+layout(location=0) in vec2 aV; uniform int uM; out vec4 vC; out vec2 vS; out float vW;
+int ci; float u,sd,gr,ag,co;
+vec2 path(float s){ vec4 c=uC[ci]; float q=s*2.-1., L=(29.+7.*h1(sd+5.))*(1.-.19*co)*gr, W=15.*(1.+.42*co)*gr; float env=pow(max(0.,1.-q*q),.8);
+  float y=u*W*env+(h1(sd)-.5)*4.*env+sin(s*6.28+sd*9.)*.5*env; float ring=VIB*exp(-ag*3.2)*(ag<0.?0.:1.); y+=ring*2.6*sin(3.1416*s)*sin(ag*(34.+26.*h1(sd+4.))+sd);
+  float x=q*L*(1.+.10*(h1(sd+2.)-.5)); float k=cos(c.z),n=sin(c.z); return c.xy+vec2(k*x-n*y,n*x+k*y); }
+void main(){ ci=gl_InstanceID%${K.N}; int f=gl_InstanceID/${K.N}; float fn=float(uM); u=(fract(float(f)*.618034+.31)*2.-1.); sd=float(f)*1.7+float(ci)*13.1;
+  float seen=uC[ci].w; gr=smoothstep(0.,1.,seen)*uQ.y; ag=age(ci,uQ.x); co=sq(ag); float s=aV.x; float e=lit(ag);
+  vec2 a=place(path(s)), b=place(path(s<.5?s+.02:s-.02)); vec2 t=normalize((s<.5?1.:-1.)*(b-a)+1e-5); float w=uQ.w*(.36+.34*h1(sd+7.)+.62*e)*(.45+.55*sin(3.1416*clamp(s,.03,.97)));
+  float pw=w+1./uV.w; vec2 p=a+vec2(-t.y,t.x)*aV.y*pw; gl_Position=clip(p); vS=vec2(aV.y,s); vW=pw*uV.w;
+  float str=.62+.38*smoothstep(-.35,.35,cos((s*2.-1.)*26.*1.15)); vec3 col=uK[ci]; float hue=h1(sd+1.); col=hue<.16?uK[(ci+5)%${K.N}]:mix(col,col*.62,hue*.7); float al=(.74+.26*e)*mix(str,1.,.35+.5*e);
+  vC=vec4(tint(col),al*smoothstep(0.,.35,seen)*uQ.z*min(1.,w*uV.w/.8)); if(gr<.02||seen<=0.) gl_Position=vec4(2.,2.,2.,1.); }`;
+const LINK = HEAD + `
+layout(location=0) in vec2 aV; uniform int uM; uniform int uB; out vec4 vC; out vec2 vS; out float vW;
+vec4 A,B; float u0,u1,sd,ca,cb,r0,x0,x1;
+vec2 path(float s){ s=mix(-x0,1.+x1,s); vec2 d=B.xy-A.xy; float l=max(length(d),1.); vec2 n=vec2(-d.y,d.x)/l; float m=abs(2.*s-1.); float wide=mix(4.6,12.5,smoothstep(.05,1.,m))*(1.-.8*smoothstep(1.,1.6,m))*(1.+.35*mix(ca,cb,clamp(s,0.,1.))); float y=mix(u0,u1,smoothstep(.1,.9,s))*wide;
+  y+=VIB*r0*2.*sin(3.1416*clamp(s,0.,1.))*sin(sd*5.+uT*46.); return mix(A.xy,B.xy,s)+n*y; }
+void main(){ int en=uM; int e=gl_InstanceID%en; int f=gl_InstanceID/en; vec4 E=uE[uB+e]; int i=int(E.x+.5), j=int(E.y+.5); A=uC[i]; B=uC[j]; sd=float(f)*2.3+E.w*31.; u0=fract(float(f)*.618034+E.w)*2.-1.; u1=fract(float(f)*.618034*1.7+E.w*3.)*2.-1.;
+  float ai=age(i,uQ.x), aj=age(j,uQ.x); ca=sq(ai); cb=sq(aj); float s=aV.x; bool hand=i>=${K.N}; x0=hand?0.:.30*h1(sd+11.)-.06; x1=hand?0.:.30*h1(sd+12.)-.06; float sm=clamp(mix(-x0,1.+x1,s),0.,1.); float one=abs(ai-aj)<.45 ? lit(mix(ai,aj,sm)) : max(lit(ai-sm*.12)*(1.-sm),lit(aj-(1.-sm)*.12)*sm); if(hand) one=lit(aj)*s; r0=exp(-min(ai<0.?9.:ai,aj<0.?9.:aj)*3.5);
+  float k=E.z*uQ.y*1.12; float edge=.5-abs(s-.5); float on=hand ? 1. : 1.-smoothstep(k*.5-.05,k*.5,edge-.0); if(E.z>=.999&&uQ.y>.99) on=1.;
+  vec2 a=place(path(s)), b=place(path(s<.5?s+.02:s-.02)); vec2 t=normalize((s<.5?1.:-1.)*(b-a)+1e-5); float w=uQ.w*(.34+.32*h1(sd)+.66*one)*(hand?.8:1.); float pw=w+1./uV.w; vec2 p=a+vec2(-t.y,t.x)*aV.y*pw; gl_Position=clip(p); vS=vec2(aV.y,s); vW=pw*uV.w;
+  vec3 col=mix(uK[i],uK[j],smoothstep(.2,.8,sm+(h1(sd+3.)-.5)*1.1)); float al=(.70+.30*one)*smoothstep(0.,.24,s)*smoothstep(1.,.76,s)*on; if(hand) al=(.25+.5*one)*E.z*smoothstep(1.,.8,s);
+  vC=vec4(tint(col),al*min(A.w,B.w)*uQ.z*min(1.,w*uV.w/.8)); }`;
+const WASH = HEAD + `
+layout(location=0) in vec2 aV; out vec4 vC; out vec2 vS;
+void main(){ int c=gl_InstanceID; float ag=age(c,uQ.x), e=lit(ag); vec4 C=uC[c]; float k=cos(C.z),n=sin(C.z); vec2 q=vec2(aV.x*(44.+12.*e),aV.y*(32.+14.*e)); vec2 p=place(C.xy+vec2(k*q.x-n*q.y,n*q.x+k*q.y)); gl_Position=clip(p); vS=aV; vC=vec4(tint(uK[c]),(.09+.22*e)*C.w*uQ.y*uQ.z); }`;
+const WASHF = `#version 300 es
+precision highp float; in vec4 vC; in vec2 vS; out vec4 o; void main(){ float r=dot(vS,vS); if(r>1.) discard; float a=vC.a*(1.-r)*(1.-r); o=vec4(vC.rgb*a,a); }`;
+const MOTE = HEAD + `
+layout(location=0) in vec2 aV; layout(location=1) in vec4 aM; layout(location=2) in vec4 aN; out vec4 vC; out vec2 vS; out float vW; out float vL; uniform vec3 uI;
+void main(){ vec2 a=(aM.xy-uV.yz)*uV.x, d=aN.xy; float l=length(d); vec2 t=l>.01?d/l:vec2(1.,0.); float w=aN.w; float pw=w+1./uV.w; float len=pw+min(l,64.)*.5; vec2 p=a+t*(aV.x-.5)*2.*len+vec2(-t.y,t.x)*aV.y*pw; gl_Position=clip(p); vS=vec2(aV.y,(aV.x-.5)*2.*len/pw); vL=len/pw; vW=pw*uV.w; float tail=mix(1.,smoothstep(0.,1.,aV.x),clamp(l*.2,0.,1.)); vC=vec4(uI,aM.z*tail); }`;
+const MOTEF = `#version 300 es
+precision highp float; in vec4 vC; in vec2 vS; in float vW,vL; out vec4 o;
+void main(){ vec2 p=vec2(max(0.,abs(vS.y)-(vL-1.)),vS.x); float a=vC.a*clamp((1.-length(p))*vW,0.,1.); o=vec4(vC.rgb*a,a); }`;
+const GROUND = `#version 300 es
+layout(location=0) in vec2 aV; out vec2 vS; void main(){ vS=aV; gl_Position=vec4(aV,0.,1.); }`;
+const GROUNDF = `#version 300 es
+precision highp float; in vec2 vS; out vec4 o; uniform vec3 uA,uZ; uniform vec2 uH; void main(){ vec2 p=vS*uH; float r=length(p*vec2(.9,1.)); vec3 c=mix(uA,uZ,smoothstep(.1,1.25,r)); float g=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))); o=vec4(c+(g-.5)/255.,1.); }`;
+
+// low voices are deep blues and plums, high ones warm reds and golds
+const DYES = ['#1d2a6b', '#24408e', '#4a2a78', '#0f5f78', '#6d2a6e', '#0d7468', '#8a2459', '#1f6f9c', '#a8213f', '#3a7a3c', '#c8372d', '#7a5aa8', '#dd5a22', '#1b8f8a', '#c9437a', '#dd8a12'];
+const rgb = h => [1, 3, 5].map(k => parseInt(h.substr(k, 2), 16) / 255);
+const dye = v => { const u = v / (K.N - 1) * (DYES.length - 1), i = Math.min(DYES.length - 2, u | 0), a = rgb(DYES[i]), b = rgb(DYES[i + 1]); return u - i < .5 ? a : b; };
+
+// in the weave at the end each copy leans toward the color of its ring, so the many make one larger figure
+const WEAVE = ['#e2a21c', '#dd5a22', '#b3203f', '#7b2a72', '#2f3f9a', '#10707c', '#2c8a62'].map(rgb);
+class Paint {
+  constructor(cv, calm) {
+    this.cv = cv; this.calm = calm; const g = this.g = cv.getContext('webgl2', { antialias: false, alpha: false, depth: false, powerPreference: 'default' }); if (!g) return;
+    this.build(); this.C = new Float32Array((K.N + 3) * 4); this.F = new Float32Array((K.N + 3) * 4); this.col = new Float32Array((K.N + 3) * 3); this.E = new Float32Array(72 * 4); this.light = 0; this.cam = [0, 0]; this.motes = []; this.M = new Float32Array(520 * 8); this.grown = 0;
+    let s = 5; const r = () => (s = s * 16807 % 2147483647) / 2147483647; this.r = r; for (let i = 0; i < 520; i++) this.motes.push({ x: 0, y: 0, vx: 0, vy: 0, a: 0, life: r() * 8, w: .38 + r() * .55, max: -1 });
+  }
+  build() {
+    const g = this.g, sh = (t, s) => { const o = g.createShader(t); g.shaderSource(o, s); g.compileShader(o); if (!g.getShaderParameter(o, g.COMPILE_STATUS)) throw Error(g.getShaderInfoLog(o)); return o; };
+    const prog = (v, f) => { const p = g.createProgram(); g.attachShader(p, sh(g.VERTEX_SHADER, v)); g.attachShader(p, sh(g.FRAGMENT_SHADER, f)); g.linkProgram(p); if (!g.getProgramParameter(p, g.LINK_STATUS)) throw Error(g.getProgramInfoLog(p)); const u = {}, n = g.getProgramParameter(p, g.ACTIVE_UNIFORMS); for (let i = 0; i < n; i++) { const k = g.getActiveUniform(p, i).name.replace('[0]', ''); u[k] = g.getUniformLocation(p, k); } return { p, u }; };
+    this.P = { cell: prog(CELL, FRAG), link: prog(LINK, FRAG), wash: prog(WASH, WASHF), mote: prog(MOTE, MOTEF), ground: prog(GROUND, GROUNDF) };
+    const strip = n => { const d = []; for (let i = 0; i <= n; i++) d.push(i / n, -1, i / n, 1); return new Float32Array(d); }, vao = (data, more) => { const v = g.createVertexArray(); g.bindVertexArray(v); const b = g.createBuffer(); g.bindBuffer(g.ARRAY_BUFFER, b); g.bufferData(g.ARRAY_BUFFER, data, g.STATIC_DRAW); g.enableVertexAttribArray(0); g.vertexAttribPointer(0, 2, g.FLOAT, false, 0, 0); if (more) more(); g.bindVertexArray(null); return v; };
+    this.fine = vao(strip(18)); this.rough = vao(strip(9)); this.quad = vao(new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1])); this.mb = g.createBuffer();
+    this.short = vao(strip(1), () => { g.bindBuffer(g.ARRAY_BUFFER, this.mb); g.bufferData(g.ARRAY_BUFFER, 520 * 32, g.DYNAMIC_DRAW); for (const l of [1, 2]) { g.enableVertexAttribArray(l); g.vertexAttribPointer(l, 4, g.FLOAT, false, 32, (l - 1) * 16); g.vertexAttribDivisor(l, 1); } });
+    g.disable(g.DEPTH_TEST); g.enable(g.BLEND); g.blendFunc(g.ONE, g.ONE_MINUS_SRC_ALPHA);
+  }
+  size(w, h, q) { this.W = w; this.H = h; this.q = q; this.cv.width = Math.round(w * q); this.cv.height = Math.round(h * q); }
+  // where each copy of your tissue lies, as the view draws back
+  weave(m) {
+    let R = 0, x = 0, y = 0; for (const c of m.cells) { x += c.x / K.N; y += c.y / K.N; } const d = m.cells.map(c => Math.hypot(c.x - x, c.y - y)).sort((a, b) => a - b); R = Math.max(95, d[K.N - 3] + 24); this.S = R * .88; this.copies = [];
+    for (let k = 1; k < 170; k++) { const r = this.S * Math.sqrt(k) * .98, a = k * 2.399963 + .6; this.copies.push({ x: Math.cos(a) * r, y: Math.sin(a) * r, r, turn: a, flip: 1, g: 0 }); }
+  }
+  flow(m, x, y) { // what the water does: a lone beat only stirs it, a whole tissue moves it along
+    let vx = 0, vy = 0; for (const c of m.cells) { if (!c.here) continue; const s = m.t - c.f0; if (s < 0 || s > .9) continue; const dx = x - c.x, dy = y - c.y, d2 = dx * dx + dy * dy; if (d2 > 8100) continue; const d = Math.sqrt(d2) + 6, f = (s < .13 ? 1 : -.16) * 46 * Math.exp(-d / 34) / d; vx += dx * f; vy += dy * f; }
+    if (this.cur > .01) { const dx = x - this.mx, dy = y - this.my, d = Math.hypot(dx, dy) || 1, R = this.rad, nx = dx / d, ny = dy / d, dot = nx * this.ux + ny * this.uy, U = this.cur * this.push; if (d < R) { vx += this.ux * U; vy += this.uy * U; } else { const k = Math.pow(R / d, 1.15) * U; vx += (2 * dot * nx - this.ux) * k; vy += (2 * dot * ny - this.uy) * k; } }
+    return [vx, vy];
+  }
+  water(m, dt) {
+    const one = m.phase === 'one' || m.phase === 'after'; this.cur = mix(this.cur || 0, one ? 1 : 0, 1 - Math.exp(-dt * .25)); let mx = 0, my = 0, r = 0, ex = 0, ey = 0; const n = m.here; for (const c of m.cells) if (c.here) { mx += c.x / n; my += c.y / n; } for (const c of m.cells) if (c.here) { r += Math.hypot(c.x - mx, c.y - my) / n; }
+    this.mx = mx; this.my = my; this.rad = Math.max(60, r * 1.25); if (one && m.lead != null) { const l = m.cells[m.lead]; let far = l, fd = 0; for (const c of m.cells) { const d = c.wave === l.wave ? c.f0 - l.f0 : 0; if (d > fd) { fd = d; far = c; } } ex = far.x - l.x; ey = far.y - l.y; const e = Math.hypot(ex, ey); if (e > 20) { const k = 1 - Math.exp(-dt * .8); this.ux = mix(this.ux || ex / e, ex / e, k); this.uy = mix(this.uy || ey / e, ey / e, k); const q = Math.hypot(this.ux, this.uy) || 1; this.ux /= q; this.uy /= q; } this.push = (this.calm ? .35 : 1) * (26 + 120 * Math.exp(-(m.t - l.f0) * 1.5) * smooth(0, .25, m.t - l.f0)); } else { this.ux = this.ux || 1; this.uy = this.uy || 0; this.push = 0; }
+    const hx = this.W / 2 / this.z * 1.08, hy = this.H / 2 / this.z * 1.06, M = this.M; this.motes.forEach((p, i) => { p.life -= dt; if (p.life <= 0 || Math.abs(p.x - this.cam[0]) > hx * 1.1 || Math.abs(p.y - this.cam[1]) > hy * 1.1) { const first = p.max < 0; p.max = p.life = first ? this.r() * 9 + 1 : 5 + this.r() * 8; p.x = this.cam[0] + (this.r() * 2 - 1) * hx; p.y = this.cam[1] + (this.r() * 2 - 1) * hy; p.vx = p.vy = 0; } const [fx, fy] = this.flow(m, p.x, p.y), k = 1 - Math.exp(-dt * 7); p.vx += (fx + Math.sin(p.y * .011 + m.t * .21) * 2.4 - p.vx) * k; p.vy += (fy + Math.cos(p.x * .013 - m.t * .17) * 2.4 - p.vy) * k; p.x += p.vx * dt; p.y += p.vy * dt; const f = Math.min(1, p.life / 1.5, (p.max - p.life) / 1.5), o = i * 8; M[o] = p.x; M[o + 1] = p.y; M[o + 2] = Math.max(0, f) * (.30 + .25 * this.cur); M[o + 3] = 0; M[o + 4] = p.vx * .55 * this.z; M[o + 5] = p.vy * .55 * this.z; M[o + 6] = 0; M[o + 7] = p.w; });
+  }
+  draw(m, dt) {
+    const g = this.g, t = m.t, N = K.N, one = m.phase === 'one' || m.phase === 'after'; this.light = mix(this.light, one ? 1 : .72 * smooth(1, N, m.big.length), 1 - Math.exp(-dt * .5));
+    // drawing back, in the second half of the ending
+    const go = one ? clamp((m.bar - K.GROUND + (t - (m.barAt || t)) / 2.45) / (K.GROUND - 3), 0, 1) : 0; if (go > 0 && !this.copies) this.weave(m); if (!one) { this.copies = null; this.back = 0; } this.back = go; const zEnd = this.copies ? Math.max(this.calm ? m.zoom * .6 : 0, Math.min(Math.min(this.W, this.H) / (this.S * 7), m.zoom)) : m.zoom; this.z = mix(m.zoom, zEnd, smooth(0, 1, go)); const cx = this.cam;
+    this.water(m, dt);
+    for (const c of m.cells) { const o = c.i * 4; this.C[o] = c.x; this.C[o + 1] = c.y; this.C[o + 2] = c.a; this.C[o + 3] = c.here ? c.seen : 0; this.F[o] = t - c.f0; this.F[o + 1] = t - c.f1; this.col.set(dye(c.voice), c.i * 3); }
+    m.edges.forEach((e, i) => { if (i < 68) { const o = i * 4; this.E[o] = e.i; this.E[o + 1] = e.j; this.E[o + 2] = e.k; this.E[o + 3] = e.s; } }); let hn = 0; for (const h of m.hands.values()) { if (hn > 2) break; const k = N + hn, o = k * 4, q = (68 + hn) * 4; this.C[o] = h.x; this.C[o + 1] = h.y; this.C[o + 2] = 0; this.C[o + 3] = 1; this.F[o] = this.F[o + 1] = 99; this.col.set(dye(h.c.voice), k * 3); this.E[q] = k; this.E[q + 1] = h.c.i; this.E[q + 2] = h.pull; this.E[q + 3] = .3; hn++; }
+    const w = this.cv.width, hh = this.cv.height; g.viewport(0, 0, w, hh); const L = this.light, dusk = [[.76, .73, .80], [.55, .53, .64]], day = [[1, 1, 1], [.965, .955, .945]], lerp = (a, b) => a.map((x, i) => mix(x, b[i], L)); let P = this.P.ground; g.useProgram(P.p); g.bindVertexArray(this.quad); g.disable(g.BLEND); g.uniform3fv(P.u.uA, lerp(dusk[0], day[0])); g.uniform3fv(P.u.uZ, lerp(dusk[1], day[1])); g.uniform2f(P.u.uH, Math.min(1, this.W / this.H * 1.3), 1); g.drawArrays(g.TRIANGLE_STRIP, 0, 4); g.enable(g.BLEND);
+    const common = (P) => { g.useProgram(P.p); const u = P.u; u.uC && g.uniform4fv(u.uC, this.C); u.uF && g.uniform4fv(u.uF, this.F); u.uK && g.uniform3fv(u.uK, this.col); u.uE && g.uniform4fv(u.uE, this.E); g.uniform4f(u.uV, this.z, cx[0], cx[1], this.q); g.uniform2f(u.uR, this.W / 2, this.H / 2); u.uT && g.uniform1f(u.uT, t % 60); };
+    P = this.P.mote; common(P); g.uniform3f(P.u.uI, .22, .20, .34); g.bindVertexArray(this.short); g.bindBuffer(g.ARRAY_BUFFER, this.mb); g.bufferSubData(g.ARRAY_BUFFER, 0, this.M); g.drawArraysInstanced(g.TRIANGLE_STRIP, 0, 4, 520);
+    const list = [{ x: 0, y: 0, turn: 0, flip: 1, g: 1, r: 0, me: true }], vx = this.W / 2 / this.z, vy = this.H / 2 / this.z, R = this.S || 0, fat = clamp(Math.pow(this.z, .55), .55, 1.15); if (this.copies) for (const c of this.copies) { c.g = one ? smooth(0, .22, go * 1.05 - .12 - c.r / (this.S * 15) * .62) : 0; if (c.g > .01 && Math.abs(c.x - cx[0]) < vx + R && Math.abs(c.y - cx[1]) < vy + R) list.push(c); }
+    const far = smooth(.75, .35, this.z / (m.zoom || 1)), each = f => { for (const c of list) f(c, c.me ? 1 : 0); }, set = (P, c) => { const mx = c.me ? 0 : this.mx, my = c.me ? 0 : this.my, cs = Math.cos(c.turn), sn = Math.sin(c.turn), ox = c.x - (cs * mx * c.flip - sn * my), oy = c.y - (sn * mx * c.flip + cs * my); g.uniform4f(P.u.uP, c.me ? 0 : ox + this.mx, c.me ? 0 : oy + this.my, c.turn, c.flip); const u = Math.min(1, (c.r || 0) / ((this.S || 1) * 7.4)) * (WEAVE.length - 1), i = Math.min(WEAVE.length - 2, u | 0), a = WEAVE[i], b = WEAVE[i + 1], q = u - i; P.u.uD && g.uniform4f(P.u.uD, mix(a[0], b[0], q), mix(a[1], b[1], q), mix(a[2], b[2], q), .72 * smooth(.25, 1, this.back || 0)); g.uniform4f(P.u.uQ, c.r / (this.S || 1) * .12, c.g, c.me ? 1 : .92, fat); };
+    P = this.P.wash; common(P); g.bindVertexArray(this.quad); each(c => { set(P, c); g.drawArraysInstanced(g.TRIANGLE_STRIP, 0, 4, N); });
+    const en = Math.min(68, m.edges.length); P = this.P.link; common(P); if (en) { g.uniform1i(P.u.uM, en); g.uniform1i(P.u.uB, 0); each((c, me) => { set(P, c); g.bindVertexArray(me && far < .5 ? this.fine : this.rough); g.drawArraysInstanced(g.TRIANGLE_STRIP, 0, me && far < .5 ? 38 : 20, en * (me ? Math.round(mix(30, 14, far)) : 12)); }); }
+    if (hn) { g.uniform1i(P.u.uM, hn); g.uniform1i(P.u.uB, 68); set(P, list[0]); g.bindVertexArray(this.fine); g.drawArraysInstanced(g.TRIANGLE_STRIP, 0, 38, hn * 7); }
+    P = this.P.cell; common(P); g.uniform1i(P.u.uM, 44); each((c, me) => { set(P, c); g.bindVertexArray(me && far < .5 ? this.fine : this.rough); g.drawArraysInstanced(g.TRIANGLE_STRIP, 0, me && far < .5 ? 38 : 20, N * (me ? Math.round(mix(34, 16, far)) : 12)); });
+    this.drawn = list.length;
+  }
+}
+
+// ---------- Sound: every cell is one gut string. While they are apart you hear drops; once joined, the beat runs through the tissue and plucks them in the order you gathered them. ----------
+// A sixteen-bar ground in D minor: lowest note first, then the notes the strings may take. One bar for every beat of the largest tissue.
+const GROUND_BASS = [[38, 'D F A E'], [36, 'C E G A'], [34, 'A# D F A'], [33, 'A C F'], [43, 'G A# D F'], [41, 'F A D'], [40, 'E G A# D'], [45, 'A D E'], [38, 'D F A'], [46, 'A# D F'], [41, 'F A C'], [36, 'C E G'], [43, 'G A# D'], [45, 'A D F'], [45, 'A D E G'], [33, 'A C# E']];
+const HOME = [[38, 'D F# A'], [43, 'D G B'], [38, 'D F# A E'], [45, 'A D E']], NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const parse = l => l.map(([b, s]) => ({ bass: b, set: s.split(' ').map(x => NAMES.indexOf(x)) })), GB = parse(GROUND_BASS), HM = parse(HOME), hz = m => 440 * Math.pow(2, (m - 69) / 12);
+const chordAt = (phase, bar, n) => phase === 'after' || (phase === 'one' && bar >= 32) ? HM[Math.max(0, bar - 32) % 4] : phase === 'one' ? GB[bar % 16] : GB[n < 4 ? 0 : n < 8 ? [0, 0, 2, 2][bar & 3] : n < 14 ? [0, 2, 4, 7][bar & 3] : bar & 7];
+const nearTone = (m, set) => { for (let d = 0; d < 7; d++) { if (set.includes(((m - d) % 12 + 12) % 12)) return m - d; if (set.includes((m + d) % 12)) return m + d; } return m; };
+const homeOf = v => Math.round(38 + 35 * Math.pow(v / (K.N - 1), 1.08));
+const Sound = {
+  c: null, strings: {}, bows: [], tune: [],
+  wake() { if (this.c) { if (this.c.state !== 'running' && !document.hidden) this.c.resume(); return; } const A = window.AudioContext || window.webkitAudioContext; if (!A) return; try { this.c = new A(); } catch (e) { return; } this.make(); if (this.c.state !== 'running') this.c.resume(); },
+  hush(h) { if (this.c && this.c.suspend) h ? this.c.suspend() : this.c.resume(); },
+  now(m, t) { return this.c.currentTime + .018 + Math.max(0, t - m.t); },
+  make() {
+    const c = this.c, out = this.out = c.createGain(), comp = c.createDynamicsCompressor(); out.gain.value = 1.45; comp.threshold.value = -16; comp.ratio.value = 3; comp.attack.value = .01; comp.release.value = .3; out.connect(comp); comp.connect(c.destination);
+    const len = 2.8 * c.sampleRate | 0, ir = c.createBuffer(2, len, c.sampleRate); for (let k = 0; k < 2; k++) { const d = ir.getChannelData(k); let y = 0; for (let i = 0; i < len; i++) { const u = i / len; y += (Math.random() * 2 - 1 - y) * (.42 - .34 * u); d[i] = y * Math.pow(1 - u, 2.4) * Math.min(1, i / 400); } }
+    this.room = c.createConvolver(); this.room.buffer = ir; const rg = c.createGain(); rg.gain.value = .5; this.room.connect(rg); rg.connect(out);
+    this.dry = c.createGain(); this.dry.connect(out); this.wet = c.createGain(); this.wet.gain.value = .55; this.wet.connect(this.room);
+    // the far copies answer a little later and a little darker
+    this.farIn = c.createGain(); this.farIn.gain.value = 0; const dl = c.createDelay(1), fb = c.createGain(), lp = c.createBiquadFilter(); dl.delayTime.value = .31; fb.gain.value = .42; lp.type = 'lowpass'; lp.frequency.value = 1500; this.farIn.connect(dl); dl.connect(lp); lp.connect(fb); fb.connect(dl); lp.connect(this.room); lp.connect(out);
+    this.bows = [[.030, 1500], [.050, 520], [.030, 1000]].map(([g, f], k) => { const a = c.createOscillator(), b = c.createOscillator(), l = c.createBiquadFilter(), body = c.createBiquadFilter(), e = c.createGain(), v = c.createOscillator(), vg = c.createGain(); a.type = b.type = 'sawtooth'; a.detune.value = -4; b.detune.value = 5; l.type = 'lowpass'; l.frequency.value = f; l.Q.value = .4; body.type = 'peaking'; body.frequency.value = 330 + 90 * k; body.gain.value = 5; body.Q.value = 1.2; e.gain.value = 0; v.frequency.value = 4.7 + k * .35; vg.gain.value = k === 1 ? 3 : 8; v.connect(vg); vg.connect(a.detune); vg.connect(b.detune); a.connect(l); b.connect(l); l.connect(body); body.connect(e); e.connect(this.dry); e.connect(this.wet); a.frequency.value = b.frequency.value = 73.4; a.start(); b.start(); v.start(); return { a, b, e, g, l, f }; });
+  },
+  // one plucked gut string: a soft burst going round and round a loop, losing its top first
+  string(m) {
+    if (this.strings[m]) return this.strings[m]; const c = this.c, sr = 24000, f = hz(m), secs = m < 50 ? 3.4 : 2.7, n = sr * secs | 0, b = c.createBuffer(1, n, sr), d = b.getChannelData(0), P = sr / f - .5, L = P | 0, fr = P - L, ring = new Float32Array(L + 2); let s = m * 7919 + 13; const r = () => (s = s * 16807 % 2147483647) / 1073741823.5 - 1;
+    let y = 0; const soft = clamp(f * 7 / sr, .10, .55); for (let k = 0; k < 2; k++) for (let i = 0; i < L + 2; i++) { y += (r() - y) * soft; ring[i] = y; } const at = Math.max(1, L * .21 | 0), src = ring.slice(); for (let i = 0; i < L + 2; i++) ring[i] = src[i] - src[(i + at) % (L + 2)]; let mean = 0; for (const x of ring) mean += x / ring.length; for (let i = 0; i < ring.length; i++) ring[i] -= mean;
+    const N = L + 2, loss = Math.pow(.001, 1 / (f * (m < 50 ? 4.6 : 3.4))); let w = 0, last = 0, peak = 0, e = 0; for (let i = 0; i < n; i++) { const i0 = (w - L + 2 * N) % N, i1 = (w - L - 1 + 2 * N) % N, x = ring[i0] * (1 - fr) + ring[i1] * fr, z = (x * .5 + last * .5) * loss; last = x; ring[w] = i < N ? ring[w] : z; const o = i < N ? ring[w] : z; w = (w + 1) % N; e += (o - e) * .62; d[i] = e * Math.min(1, i / 60) * Math.min(1, (n - i) / 2400); peak = Math.max(peak, Math.abs(d[i])); }
+    let en = 0; const q = Math.min(n, sr * .5 | 0); for (let i = 0; i < q; i++) en += d[i] * d[i]; const g = Math.min(.9 / peak, .13 / Math.sqrt(en / q + 1e-9)); for (let i = 0; i < n; i++) d[i] *= g; return this.strings[m] = b;
+  },
+  pluck(m, t, g, pan, open) { const c = this.c, s = c.createBufferSource(), a = c.createGain(), l = c.createBiquadFilter(); s.buffer = this.string(m); l.type = 'lowpass'; l.frequency.value = mix(700, 3400, open) + hz(m) * 2; a.gain.value = g; s.connect(l); l.connect(a); let o = a; if (c.createStereoPanner) { o = c.createStereoPanner(); o.pan.value = clamp(pan, -.7, .7); a.connect(o); } o.connect(this.dry); o.connect(this.wet); o.connect(this.farIn); s.start(t); },
+  fresh() { this.tune = []; if (this.c) for (const b of this.bows) b.e.gain.setTargetAtTime(0, this.c.currentTime, .5); if (this.c) this.farIn.gain.setTargetAtTime(0, this.c.currentTime, .5); },
+  bow(k, m, t, amp) { const b = this.bows[k]; for (const o of [b.a, b.b]) o.frequency.setTargetAtTime(hz(m), t, .035); b.e.gain.setTargetAtTime(b.g * amp * .55, t, .05); b.e.gain.setTargetAtTime(b.g * amp, t + .16, .34); b.l.frequency.setTargetAtTime(b.f * (.8 + .5 * amp), t + .1, .4); },
+  on(e, d, m) {
+    if (!this.c || (this.c.state !== 'running' && !this.offline)) return; const n = m.big.length, hx = m.half.x;
+    if (e === 'beat') { const c = d.c, ch = chordAt(d.w.phase || m.phase, Math.max(0, d.w.bar || 0), n), lone = c.n === 1, held = [...m.hands.values()].some(h => h.c === c), v = nearTone(homeOf(c.voice), ch.set), g = (lone ? .20 : .40 / Math.pow(c.n, .36)) * (held || d.asked ? 1.45 : 1) * (v < 48 ? 1.2 : 1) * (d.own && !lone ? 1.15 : 1) * (m.phase === 'after' ? .75 : 1); this.pluck(v, this.now(m, d.t), g, c.x / hx * .8, lone ? .12 : .25 + .5 * c.n / K.N); }
+    if (e === 'join' && d.fresh) { const ch = chordAt(m.phase, Math.max(0, m.bar), n), t = this.now(m, m.t); [d.a, d.b].forEach((c, k) => this.pluck(nearTone(homeOf(c.voice), ch.set), t + k * .09, .30, c.x / hx, .5)); }
+    if (e === 'call') this.pluck(nearTone(homeOf(d.c.voice), chordAt(m.phase, Math.max(0, m.bar), n).set), this.now(m, m.t), .12, d.x / hx, .05);
+    if (e === 'bar') this.bar(d.bar, this.now(m, d.t), m, d.c);
+  },
+  // the bowed voices: none until the tissue is whole. First one line, which follows the order the cells joined in, then a bass, then an inner voice.
+  bar(b, t, m) {
+    const n = m.big.length; if (m.phase === 'apart' || m.phase === 'knit') { const a = smooth(6, K.N, n) * .5; if (a > .02) this.bow(1, 38, t, a * .8); return; } if (m.phase === 'after' && b > 36) { if (b === 37) for (const w of this.bows) w.e.gain.setTargetAtTime(0, t, 2.5); return; }
+    const ch = chordAt('one', b, n), o = m.order.length ? m.order : [0], v = m.cells[o[Math.min(o.length - 1, Math.floor((b % 16) / 16 * o.length * .98) + (b >= 16 ? 1 : 0))]].voice, last = this.last || 62; let want = 55 + v / (K.N - 1) * 19; want = clamp(mix(last, want, .7), last - 5, last + 5); let note = nearTone(Math.round(want), ch.set); if (note === last && b % 2) note = nearTone(last + (want > 64 ? -3 : 3), ch.set); if (b === 32) note = [62, 66, 69].reduce((x, y) => Math.abs(y - last) < Math.abs(x - last) ? y : x); if (b > 32) note = nearTone(last, ch.set); this.last = note; this.tune.push(note);
+    if (b >= 1) this.bow(0, note, t, b < 3 ? .6 : b > 32 ? .7 : 1); this.bow(1, ch.bass < 36 ? ch.bass + 12 : ch.bass, t, b < 8 ? .45 : b > 32 ? .8 : 1); if (b >= 12) { let mid = nearTone(Math.round((ch.bass + 12 + note) / 2), ch.set); if (mid >= note) mid = nearTone(note - 4, ch.set); this.bow(2, mid, t, b < 16 ? .5 : b > 32 ? .6 : .95); }
+    this.farIn.gain.setTargetAtTime(b < 16 ? 0 : b > 34 ? .22 : .30 * smooth(15, 26, b), t, 1.2);
+  },
+  tick() { if (this.c && !this.offline) { this.todo = this.todo || [...Array(37).keys()].map(k => k + 37); for (let i = 0; i < 2 && this.todo.length; i++) this.string(this.todo.shift()); } }
+};
+
+// ---------- Putting it together: time, touch, words ----------
+const $ = i => document.getElementById(i), calm = matchMedia('(prefers-reduced-motion: reduce)').matches; let model, slow = .016, share = 1, last = 0, led = false, hintAt = 0;
+const paint = new Paint($('c'), calm);
+function fit() { const w = innerWidth, h = innerHeight; paint.size(w, h, Math.min(w * h > 900000 ? 1.5 : 2.5, devicePixelRatio || 1) * share); if (model) { model.W = w; model.H = h; } }
+function begin() { model = new Model(window.__seed || Math.random() * 1e9); model.W = innerWidth; model.H = innerHeight; model.on = (e, d) => { Sound.on(e, d, model); if (e === 'join' && model.hands.size) { led = true; $('hint').classList.add('off'); } if (e === 'after') { $('again').classList.remove('off'); $('again').tabIndex = 0; } }; paint.copies = null; Sound.fresh(); }
+function frame(now) {
+  requestAnimationFrame(frame); const real = last ? (now - last) / 1000 : .016, dt = Math.min(.05, real); last = now; slow = mix(slow, real > .2 ? .016 : real, .03); if (slow > .024 && share > .5) { share *= .8; slow = .016; fit(); } model.step(dt); paint.draw(model, dt); Sound.tick(model, dt);
+  if (!$('open').gone && model.t > (model.touched ? 5.5 : 13)) { $('open').gone = 1; $('open').classList.add('off'); hintAt = model.t + 2.5; } if (hintAt && model.t > hintAt && !led && model.phase === 'apart' && !$('hint').shown) { $('hint').shown = 1; $('hint').classList.remove('off'); setTimeout(() => $('hint').classList.add('off'), 12000); }
+}
+const at = e => [(e.clientX - innerWidth / 2) / paint.z + paint.cam[0], (e.clientY - innerHeight / 2) / paint.z + paint.cam[1]], cv = $('c');
+cv.addEventListener('pointerdown', e => { Sound.wake(); cv.setPointerCapture && cv.setPointerCapture(e.pointerId); model.touched = 1; model.down(e.pointerId, ...at(e)); });
+cv.addEventListener('pointermove', e => model.move(e.pointerId, ...at(e))); for (const k of ['pointerup', 'pointercancel']) cv.addEventListener(k, e => { Sound.wake(); model.up(e.pointerId); }); addEventListener('touchend', () => Sound.wake(), { passive: true }); addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('keydown', e => { if (e.key === ' ' && e.target === document.body) { Sound.wake(); const c = model.big[0]; model.ask(c); model.idle = 0; e.preventDefault(); } });
+$('again').addEventListener('click', () => { $('again').classList.add('off'); $('again').tabIndex = -1; Sound.wake(); begin(); });
+document.addEventListener('visibilitychange', () => { last = 0; Sound.hush(document.hidden); }); addEventListener('resize', fit); cv.addEventListener('webglcontextlost', e => { e.preventDefault(); }); cv.addEventListener('webglcontextrestored', () => paint.build());
+if (paint.g) { fit(); paint.z = 1.5; begin(); requestAnimationFrame(frame); } else $('open').lastChild.textContent = 'This piece needs a browser with WebGL 2.';
+if (window.__test) window.smooth = smooth, window.__piece = { get model() { return model; }, paint, Sound };
+
+}
+</script>
+</body>
+</html>
