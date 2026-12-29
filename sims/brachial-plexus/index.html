@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Brachial plexus | Martin Tinkerhess, MD</title>
+<meta name="description" content="Five nerve roots weave through the shoulder into an arm made of light. Touch a strand to put it out and see what the hand can no longer do, then touch the dark to bring it back.">
+<meta property="og:title" content="Brachial plexus | Martin Tinkerhess, MD">
+<meta property="og:description" content="Five nerve roots weave through the shoulder into an arm made of light. Touch a strand to put it out and see what the hand can no longer do, then touch the dark to bring it back.">
+<link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+:root{color-scheme:dark}
+html,body{height:100%;margin:0;background:#1f1019;overflow:hidden;overscroll-behavior:none}
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+#app{position:fixed;left:0;top:0;width:100%;height:100%;overflow:hidden;touch-action:none;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px);box-sizing:border-box}
+canvas{position:absolute;left:0;top:0;width:100%;height:100%;display:block;outline:none}
+canvas:focus-visible{box-shadow:inset 0 0 0 3px #fff}
+#say{position:absolute;margin:0;color:#fff;font:400 15px/1.3 -apple-system,"Segoe UI",sans-serif;pointer-events:none;transition:opacity .35s;text-wrap:balance}
+#say b{display:block;font-weight:650;font-size:20px;line-height:1.15;margin-bottom:4px}
+#say span,#say i{color:#e9d3dc}
+#say i{display:block;white-space:nowrap;font-style:normal;margin-top:8px;color:#fff}
+#say i:empty{display:none}
+#live{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%)}
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="c" tabindex="0" role="application" aria-label="Five streams of light, C5 to T1, weave into an arm. Touch a stream to put out the light past that point. With a keyboard, use the arrow keys to choose a place and Space to put the light out or bring it back."></canvas>
+  <p id="live" aria-live="polite"></p>
+  <p id="say" aria-hidden="true"><b id="name"></b><span id="loss">Touch the light to put it out.</span><i id="more"></i></p>
+</div>
+<a href="../" style="position:fixed;right:4px;bottom:calc(env(safe-area-inset-bottom,0px) + 4px);z-index:5;padding:12px;color:#e9d3dc;font:400 14px/1.2 -apple-system,'Segoe UI',sans-serif;text-decoration:none;opacity:.8">&larr; All simulations</a>
+<script id="model">
+/* ---------- The wiring ----------
+   Nothing below says what an injury looks like. Each fiber starts at a root, follows the real branching,
+   and leaves its nerve at a certain point (0 = where the nerve begins, 1 = its far end).
+   A press blocks every fiber that runs through that point. The arm works with whatever is left. */
+const ROOTS = ['C5', 'C6', 'C7', 'C8', 'T1'];
+const NAMES = { C5: 'C5 root', C6: 'C6 root', C7: 'C7 root', C8: 'C8 root', T1: 'T1 root', U: 'Upper trunk', M: 'Middle trunk', L: 'Lower trunk',
+  Ua: 'Upper trunk, anterior division', Up: 'Upper trunk, posterior division', Ma: 'Middle trunk, anterior division', Mp: 'Middle trunk, posterior division', La: 'Lower trunk, anterior division', Lp: 'Lower trunk, posterior division',
+  Lat: 'Lateral cord', Post: 'Posterior cord', Med: 'Medial cord', LR: 'Lateral root of the median nerve', MR: 'Medial root of the median nerve',
+  Supra: 'Suprascapular nerve', Musc: 'Musculocutaneous nerve', Axil: 'Axillary nerve', Radial: 'Radial nerve', Median: 'Median nerve', Ulnar: 'Ulnar nerve', Cut: 'Medial cutaneous nerves' };
+const LEN = { C5: 60, C6: 60, C7: 60, C8: 60, T1: 60, U: 50, M: 50, L: 50, Ua: 75, Up: 75, Ma: 75, Mp: 75, La: 75, Lp: 75, Lat: 50, Post: 50, Med: 50, LR: 60, MR: 60, Supra: 170, Musc: 330, Axil: 110, Radial: 430, Median: 400, Ulnar: 430, Cut: 330 };
+const trunk = r => r === 'C7' ? 'M' : r === 'C5' || r === 'C6' ? 'U' : 'L';
+function pathTo(r, end) {
+  const t = trunk(r), front = [r, t, t + 'a', t === 'L' ? 'Med' : 'Lat'], back = [r, t, t + 'p', 'Post'];
+  if (end === 'Supra') return t === 'U' ? [r, 'U', 'Supra'] : null;
+  if (end === 'Post') return back;
+  if (end === 'Axil' || end === 'Radial') return [...back, end];
+  if (end === 'Median') return [...front, t === 'L' ? 'MR' : 'LR', end];
+  if (end === 'Pec') return front;                                   // pectoral nerves leave the cords themselves
+  if (end === 'Musc') return t === 'L' ? null : [...front, end];
+  if (end === 'Ulnar' || end === 'Cut') return t === 'L' ? [...front, end] : null;
+}
+/* muscle: [nerve, where its branch leaves, share of its strength from each root] */
+const MUSCLES = {
+  supraspinatus: ['Supra', .6, { C5: .65, C6: .35 }], infraspinatus: ['Supra', .95, { C5: .65, C6: .35 }],
+  deltoid: ['Axil', .85, { C5: .65, C6: .35 }], teresMinor: ['Axil', .6, { C5: .65, C6: .35 }],
+  subscapularis: ['Post', .4, { C5: .4, C6: .6 }], latissimus: ['Post', .5, { C6: .2, C7: .5, C8: .3 }],
+  pecUpper: ['Pec', .35, { C5: .5, C6: .5 }], pecLower: ['Pec', .5, { C7: .4, C8: .35, T1: .25 }],
+  coracobrachialis: ['Musc', .3, { C6: .5, C7: .5 }], biceps: ['Musc', .5, { C5: .5, C6: .5 }],
+  triceps: ['Radial', .37, { C6: .25, C7: .4, C8: .35 }], brachioradialis: ['Radial', .58, { C5: .4, C6: .6 }],
+  ecrl: ['Radial', .62, { C6: .6, C7: .4 }], supinator: ['Radial', .68, { C5: .3, C6: .7 }], ecrbEcu: ['Radial', .7, { C6: .2, C7: .5, C8: .3 }],
+  extDigitorum: ['Radial', .74, { C7: .5, C8: .4, T1: .1 }], extThumb: ['Radial', .78, { C7: .4, C8: .4, T1: .2 }],
+  pronatorTeres: ['Median', .5, { C6: .4, C7: .6 }], fcr: ['Median', .54, { C6: .3, C7: .7 }], palmaris: ['Median', .55, { C7: .2, C8: .5, T1: .3 }],
+  fds: ['Median', .58, { C7: .1, C8: .45, T1: .45 }], fdpRadial: ['Median', .64, { C8: .5, T1: .5 }], fpl: ['Median', .65, { C8: .55, T1: .45 }], pronatorQuad: ['Median', .7, { C8: .5, T1: .5 }],
+  thenar: ['Median', .9, { C8: .35, T1: .65 }], lumbRadial: ['Median', .92, { C8: .4, T1: .6 }],
+  fcu: ['Ulnar', .54, { C8: .7, T1: .3 }], fdpUlnar: ['Ulnar', .6, { C8: .7, T1: .3 }], interossei: ['Ulnar', .92, { C8: .5, T1: .5 }], adductorPol: ['Ulnar', .93, { C8: .5, T1: .5 }],
+};
+/* skin: [nerve, where its branch leaves, root]. T2 and C4 skin is fed from outside the plexus and never goes dark here. */
+const SKIN = {
+  shoulder: ['Axil', .95, 'C5'], lowerLatArm: ['Radial', .42, 'C5'], backArm: ['Radial', .33, 'C7'], backForearm: ['Radial', .44, 'C7'],
+  dorsThumb: ['Radial', 1, 'C6'], dorsHand: ['Radial', 1, 'C7'], dorsRing: ['Radial', 1, 'C8'],
+  latForearm: ['Musc', .98, 'C6'], medArm: ['Cut', .45, 'T1'], medForearmHi: ['Cut', .85, 'T1'], medForearmLo: ['Cut', 1, 'C8'],
+  palmThumb: ['Median', .8, 'C6'], palm: ['Median', .8, 'C7'], thumb: ['Median', .97, 'C6'], indexMid: ['Median', 1, 'C7'], ringHalf: ['Median', 1, 'C8'],
+  dorsUlnar: ['Ulnar', .8, 'C8'], palmUlnar: ['Ulnar', .86, 'C8'], little: ['Ulnar', 1, 'C8'],
+};
+/* ---------- Fibers, grouped into routes: one root to one nerve ---------- */
+const routes = {};
+function route(r, end) {
+  const k = r + '>' + end; if (routes[k]) return routes[k];
+  const path = pathTo(r, end); if (!path) throw Error('no path ' + k);
+  const at = {}; let s = 0; for (const e of path) { at[e] = s; s += LEN[e]; }
+  return routes[k] = { r, end, path, at, last: path[path.length - 1], total: 0, reach: 0, drain: 0, far: 0 };
+}
+const tap = (r, end, x) => { const q = route(r, end), pos = q.at[q.last] + x * LEN[q.last]; q.total = Math.max(q.total, pos); return { q, pos }; };
+const muscles = {}, skin = {};
+for (const [n, [end, x, w]] of Object.entries(MUSCLES)) muscles[n] = { taps: Object.entries(w).map(([r, share]) => ({ ...tap(r, end, x), share })), s: 1, now: 1 };
+for (const [n, [end, x, r]] of Object.entries(SKIN)) skin[n] = { ...tap(r, end, x), root: r, now: 1 };
+const ROUTES = Object.values(routes); for (const q of ROUTES) q.reach = q.total;
+const EDGES = {}; for (const e in LEN) EDGES[e] = ROOTS.filter(r => ROUTES.some(q => q.r === r && q.path.includes(e)));
+
+/* ---------- Presses ---------- */
+const cuts = [];                                                       // { e: which stretch, t: how far along it }
+const lit = (q, pos) => pos <= q.reach + .01 || (pos >= q.drain && pos <= q.far);
+const alive = (e, t) => EDGES[e].filter(r => ROUTES.some(q => q.r === r && q.path.includes(e) && q.at[e] + t * LEN[e] <= q.total + .01 && lit(q, q.at[e] + t * LEN[e])));
+function cutAt(e, t) { const c = { e, t: Math.min(.985, Math.max(.03, t)) }; cuts.push(c); return c; }
+function mendAt(e, t) {                                                // clear every press upstream of a dark point, and the ones on the point itself
+  const up = new Set(); for (const q of ROUTES) if (q.path.includes(e)) for (const f of q.path) { up.add(f); if (f === e) break; }
+  for (let i = cuts.length - 1; i >= 0; i--) if (cuts[i].e === e ? cuts[i].t <= t + .08 : up.has(cuts[i].e)) cuts.splice(i, 1);
+}
+const GROW = 150, FAST = 1700, DRAIN = 2600;
+function flow(dt, fast) {
+  for (const q of ROUTES) {
+    let limit = q.total; for (const c of cuts) if (c.e in q.at) limit = Math.min(limit, q.at[c.e] + c.t * LEN[c.e]);
+    if (limit < q.reach) { if (!(q.far > q.drain)) { q.far = q.reach; q.drain = limit; } q.reach = limit; }
+    if (q.far > q.drain) { q.drain += DRAIN * dt; if (q.drain >= q.far) q.far = q.drain = 0; }
+    if (q.reach < limit) { q.reach = Math.min(limit, q.reach + (fast ? FAST : GROW) * dt); if (q.far && q.reach >= q.drain) { q.reach = Math.min(limit, Math.max(q.reach, q.far)); q.far = q.drain = 0; } }
+  }
+  const k = 1 - Math.exp(-dt * 14);
+  for (const m of Object.values(muscles)) { m.s = m.taps.reduce((a, x) => a + (lit(x.q, x.pos) ? x.share : 0), 0); m.now += (m.s - m.now) * k; }
+  for (const s of Object.values(skin)) s.now += ((lit(s.q, s.pos) ? 1 : 0) - s.now) * k;
+}
+
+/* ---------- What each movement has left ---------- */
+const mix = (m, o) => { let a = 0; for (const n in o) a += o[n] * m(n); return a; };
+const MOVES = {                                                        // in the order they matter most to a person
+  'lift the arm': { deltoid: .6, supraspinatus: .28, pecUpper: .12 }, 'bend the elbow': { biceps: .68, brachioradialis: .32 }, 'turn the arm out': { infraspinatus: .75, teresMinor: .25 },
+  'straighten the elbow': { triceps: 1 }, 'lift the wrist': { ecrl: .6, ecrbEcu: .4 }, 'open the fingers': { extDigitorum: 1 },
+  'close the hand': { fds: .35, fdpRadial: .3, fdpUlnar: .25, interossei: .1 }, 'bend the index finger': { fds: .4, fdpRadial: .6 }, 'spread the fingers': { interossei: 1 }, 'lift the thumb off the palm': { thenar: 1 },
+  'turn the palm down': { pronatorTeres: .6, pronatorQuad: .4 }, 'turn the palm up': { biceps: .6, supinator: .4 }, 'stick the thumb out': { extThumb: 1 }, 'bend the wrist': { fcr: .4, fcu: .35, palmaris: .1, fds: .15 },
+};
+const strength = (move, m = n => muscles[n].s) => mix(m, MOVES[move]);
+function words(m = n => muscles[n].s) {
+  const s = Object.keys(MOVES).map(k => [k, strength(k, m)]), noFist = strength('close the hand', m) < .3, gone = s.filter(x => x[1] < .3 && !(noFist && x[0] === 'bend the index finger')).map(x => x[0]), weak = s.filter(x => x[1] >= .3 && x[1] < .72).sort((a, b) => a[1] - b[1]).map(x => x[0]);
+  const list = (a, w) => a.length > 1 ? a.slice(0, -1).join(', ') + ' ' + w + ' ' + a[a.length - 1] : a[0];
+  if (gone.length > 9) return 'The arm hangs.';
+  if (gone.length) return 'Can’t ' + list(gone.slice(0, 3), 'or') + '.';
+  if (weak.length) return 'Harder to ' + list(weak.slice(0, 3), 'or') + '.';
+  return Object.values(skin).some(k => !lit(k.q, k.pos)) ? 'Only feeling is lost.' : '';
+}
+
+/* ---------- Posture: each joint settles where its pulls balance ----------
+   p pulls toward hi, n pulls toward lo, plus gravity (gw toward gt) and passive stretch (kw toward k0).
+   The brain's effort is set for a healthy arm at angle `want`; losing one side lets the other side win. */
+function joint(want, P, N, lo, hi, tone, gt, gw, k0, kw) {
+  const need = want * (gw + kw) - gw * gt - kw * k0, pull = (hi - want), push = (want - lo);
+  let p = tone, n = (tone * pull - need) / push; if (n < tone) { n = tone; p = (tone * push + need) / pull; }
+  p = Math.max(0, p) * P; n = Math.max(0, n) * N;
+  return (p * hi + n * lo + gw * gt + kw * k0) / (p + n + gw + kw);
+}
+const R = Math.PI / 180, lerp = (a, b, t) => a + (b - a) * t;
+const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
+const turn = (a, b, d) => { const c = Math.cos(d * R), s = Math.sin(d * R); return [add(mul(a, c), b, s), add(mul(b, c), a, -s)]; }; // a leans toward b
+/* world axes: [forward, up, out from the body]. This is a left arm seen from its outer side. */
+function frames(o) {
+  let a = [0, -1, 0], f = [1, 0, 0], l = [0, 0, 1];                   // along the arm, the way the elbow bends, outward
+  [a, f] = turn(a, f, o.lift); { const c = Math.cos(o.out * R), s = Math.sin(o.out * R), t = v => [v[0], v[1] * c + v[2] * s, v[2] * c - v[1] * s]; a = t(a); f = t(f); l = t(l); }
+  [l, f] = turn(l, f, o.rot);                                          // turning inward swings the forearm across the body
+  const [a2, f2] = turn(a, f, o.elbow);
+  const tw = u => { const d = o.pron * u; return [add(mul(l, Math.cos(d * R)), f2, Math.sin(d * R)), add(mul(f2, Math.cos(d * R)), l, -Math.sin(d * R))]; }; // [thumb side, palm side]
+  const [th, pa] = tw(1), [h0, p] = turn(a2, pa, o.wrist), [h, th2] = turn(h0, th, o.dev || 0);
+  return { a, f, l, a2, f2, tw, th: th2, pa, h, p };
+}
+const REST = { lift: 22, out: 12, rot: 4, elbow: 72, pron: 124, wrist: -24, grip: 0, across: 0 };
+/* the movements a clinician asks for: where each starts and what a healthy arm reaches */
+const TRY = {
+  open: { say: 'open the hand', from: { grip: .85, wrist: 8 }, to: { wrist: -26 } },
+  fist: { say: 'make a fist', from: {}, to: { grip: 1, pron: 88 } },
+  thumb: { say: 'lift the thumb off the palm', from: { pron: 18, grip: .12, wrist: -8 }, to: { pron: 18, grip: .12, wrist: -8, across: 1 } },
+  lift: { say: 'lift the arm', from: { grip: .2 }, to: { grip: .2, lift: 58, out: 40, elbow: 48 } },
+  bend: { say: 'bend the elbow', from: { grip: .2, lift: 30 }, to: { grip: .2, lift: 30, elbow: 90 } },
+  turn: { say: 'turn the arm out', from: { grip: .2, rot: 48 }, to: { grip: .2, rot: -30 } },
+};
+const wish = (k, e) => { const a = { ...REST, ...TRY[k].from }, b = { ...REST, ...TRY[k].to }, o = {}; for (const n in a) o[n] = a[n] + (b[n] - a[n]) * e; return o; };
+function posture(m, w) {                                               // m(name) = strength 0..1, w = the pose the brain asks for                                            // m(name) = strength 0..1, grip 0 open .. 1 closed
+  if (typeof w === 'number') w = { ...REST, grip: w }; const o = {}, g = w.grip;
+  o.lift = joint(w.lift, strength('lift the arm', m), 1, -10, 120, .25, 0, 1.1, 0, .2);
+  o.out = joint(w.out, strength('lift the arm', m), 1, 0, 90, .1, 3, .8, 3, .2);
+  o.rot = joint(w.rot, mix(m, { subscapularis: .35, pecLower: .35, latissimus: .3 }), strength('turn the arm out', m), -70, 78, 1, 0, 0, 22, .35);
+  o.elbow = joint(w.elbow, strength('bend the elbow', m), m('triceps'), 0, 140, .15, 0, .55, 14, .12);
+  o.pron = joint(w.pron, strength('turn the palm down', m), strength('turn the palm up', m), Math.min(55, w.pron - 14), 178, .8, 0, 0, 142, .9);
+  const F = frames({ ...o, wrist: 0 }), down = -F.pa[1];               // how much the palm faces the floor
+  const up = Math.min(1, Math.max(0, (-Math.acos(-F.a2[1]) / R + 20) / -70));   // a raised hand is held up; a hanging hand just rests
+  o.wrist = joint(lerp(5, w.wrist, up), strength('bend the wrist', m), strength('lift the wrist', m) ** lerp(2, .6, up), -58, 78, .8, down > 0 ? 78 : -45, .8 * Math.abs(down), 12, .3);
+  const E = m('extDigitorum'), S = m('fds'), I = m('interossei'), stretch = -o.wrist * .25;
+  o.f = [[m('fdpRadial'), .5 * I + .5 * m('lumbRadial')], [.5 * m('fdpRadial') + .5 * m('fdpUlnar'), .5 * I + .5 * m('lumbRadial')], [m('fdpUlnar'), I], [m('fdpUlnar'), I]].map(([D, L], i) => {
+    const flex = lerp(.92 * L + .04 * S + .04 * D, .4 * L + .33 * S + .27 * D, g);
+    const mcp = joint(lerp(6, 86, g), flex, E ** .6, -48, 92, lerp(.34, .15, g), 55, .18 * Math.max(0, down), 18 + stretch * .5, .22);
+    const hood = .75 * L + .25 * E * Math.min(1, Math.max(0, (mcp + 8) / 16)), tight = Math.max(0, -mcp) * 1.5;   // small hand muscles straighten the finger
+    const pip = joint(lerp(9, 104, g), .5 * S + .5 * D, hood, 0, 112, lerp(.5, .1, g), 0, 0, 14 + tight + stretch, .3);
+    const dip = joint(lerp(6, 62, g), D, hood, 0, 75, lerp(.42, .1, g), 0, 0, 7 + tight * .4 + stretch * .5, .3);
+    return [mcp, pip, dip, lerp([7, 1, -6, -15][i], [2, 0, -2, -4][i], g) * (i === 3 ? 1 : .25 + .75 * I)];
+  });
+  const r = Math.min(1, 4 * g);                                                                                               // the thumb leaves the open pose first
+  o.thumb = [joint(lerp(lerp(16, 58, g), 64, w.across), m('thenar'), .5 * m('adductorPol') + .5 * m('extThumb'), 0, 75, .4, 0, 0, 14, .3),        // lifted in front of the palm
+    joint(lerp(lerp(lerp(58, 0, r), 8, g), -4, w.across), m('extThumb'), .7 * m('adductorPol') + .3 * m('fpl'), -8, 62, .4, 0, 0, 16, .3),                  // held out to the side
+    joint(lerp(lerp(10, 52, g * g), 34, w.across), m('fpl'), m('extThumb'), -12, 80, .3, 0, 0, 22, .3)];                                              // curl
+  o.dev = 10 * (m('ecrl') + m('fcr') - m('ecrbEcu') - m('fcu'));                                                            // wrist drifts to the side that still pulls
+  return o;
+}
+/* ---------- The sign ----------
+   Each movement is tried with the muscles that are left, and the first pose that looks wrong names the sign.
+   The list knows what a claw or a drop looks like, never which nerve was pressed. */
+const all4 = (o, t) => o.f.every(t), claws = f => f[0] < -8 && f[1] > 20;
+const SIGNS = [
+  ['lift', o => o.lift < 10 && o.rot > 40 && o.elbow < 22, 'it hangs turned in, with the palm facing back', ['bend', 'turn']],
+  ['open', o => o.wrist > 30 && all4(o, f => f[0] > 36), 'the wrist and fingers drop'],
+  ['open', o => all4(o, f => f[0] > 36), 'the wrist holds but the fingers drop'],
+  ['open', o => all4(o, claws), 'every finger claws'],
+  ['fist', o => o.f[0][1] < 35 && o.f[3][1] > 55, 'the index finger stays straight'],
+  ['open', o => claws(o.f[2]) && claws(o.f[3]), 'the ring and little fingers claw'],
+  ['thumb', o => o.thumb[0] < 25, 'it stays flat'],
+  ['fist', o => all4(o, f => f[1] < 55), 'the fingers barely close'],
+  ['bend', (o, h) => o.elbow < .66 * h.elbow, 'it barely bends'],
+  ['lift', (o, h) => o.lift < .66 * h.lift, 'it barely rises'],
+  ['turn', (o, h) => o.rot > h.rot + 28, 'it stops short'],
+];
+const SHOWS = { 'lift the arm': 'lift', 'bend the elbow': 'bend', 'turn the arm out': 'turn', 'lift the wrist': 'open', 'open the fingers': 'open', 'stick the thumb out': 'open', 'spread the fingers': 'open', 'close the hand': 'fist', 'bend the index finger': 'fist', 'lift the thumb off the palm': 'thumb' };
+function signs(m) {                                                    // up to three, most telling first
+  if (Object.keys(MOVES).filter(k => strength(k, m) < .3).length > 9) return [];
+  const out = [], skip = new Set(); for (const [k, test, say, hides] of SIGNS) { if (skip.has(k) || out.length > 2) continue; if (test(posture(m, wish(k, 1)), posture(() => 1, wish(k, 1)))) { skip.add(k); (hides || []).forEach(x => skip.add(x)); out.push({ move: k, say: `Try to ${TRY[k].say}: ${say}.` + (k === 'open' && m('triceps') < .3 && m('extDigitorum') < .3 ? ' The elbow can’t push straight.' : '') }); } }
+  if (!out.length) {                                                   // nothing that dramatic: try the weakest movement and let it fall a little short
+    const weak = Object.keys(MOVES).map(k => [strength(k, m), k]).filter(x => x[0] < .72 && SHOWS[x[1]]).sort((a, b) => a[0] - b[0])[0]; if (weak) out.push({ move: SHOWS[weak[1]], say: words(m) });
+  }
+  return out;
+}
+</script>
+<script>
+{
+const $ = id => document.getElementById(id), app = $('app'), cv = $('c'), ctx = cv.getContext('2d'), say = $('say');
+const calm = !!(window.matchMedia && matchMedia('(prefers-reduced-motion:reduce)').matches);
+const COL = { C5: [255, 205, 84], C6: [255, 126, 74], C7: [255, 92, 150], C8: [164, 134, 255], T1: [84, 214, 226], none: [226, 205, 205] };
+const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), sm = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
+let W = 0, H = 0, dpr = 2, Z = 1, X0 = 0, top = 0, bot = 0, shoulder = [0, 0], T = 0, home = [0, 0], tells = [], turnNo = 0, clock = calm ? 99 : 0, seed = 7;
+const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+/* ---------- The arm ---------- */
+const A1 = 104, A2 = 100, PALM = 100;                                    // arm and hand sizes; the hand is close to millimeters
+/* each finger: knuckle (along the hand, toward the thumb), three bone lengths, four thicknesses */
+const FING = [[95, 30, [41, 24, 21], [10, 9, 8, 6.9]], [99, 9.5, [45, 28, 22], [10.2, 9.2, 8.2, 7.1]], [94, -11, [41, 26, 22], [9.7, 8.7, 7.8, 6.7]], [84, -30, [33, 19, 19], [8.8, 7.7, 6.9, 5.9]]];
+const TH = { at: [13, 17, 7], len: [46, 34, 24], r: [[13.5, 12.5], [11.4, 10.2], [10.2, 8.2]] };
+const AZ = 26 * R, EL = 34 * R;
+const eye = [Math.sin(AZ) * Math.cos(EL), Math.sin(EL), Math.cos(AZ) * Math.cos(EL)], right = [-Math.cos(AZ), 0, Math.sin(AZ)], upv = [-Math.sin(AZ) * Math.sin(EL), Math.cos(EL), -Math.cos(AZ) * Math.sin(EL)];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], unit = v => mul(v, 1 / (Math.hypot(...v) || 1));
+const proj = v => [shoulder[0] + dot(v, right) * Z, shoulder[1] - dot(v, upv) * Z, dot(v, eye)];
+let pose = null, vel = null, body = null;                               // pose = joint angles now
+const flat = o => [o.lift, o.out, o.rot, o.elbow, o.pron, o.wrist, ...o.f.flat(), ...o.thumb, o.dev];
+const unflat = v => ({ lift: v[0], out: v[1], rot: v[2], elbow: v[3], pron: v[4], wrist: v[5], f: [0, 1, 2, 3].map(i => v.slice(6 + i * 4, 10 + i * 4)), thumb: v.slice(22, 25), dev: v[25] });
+function bones(o) {                                                     // where every bone is, from the joint angles. Each bone: [origin, along, sideways, toward the palm]
+  const F = frames(o), E = mul(F.a, A1), Wr = add(E, F.a2, A2), B = [[[0, 0, 0], F.a, F.l, F.f], [E, F.a2, F.l, F.f2], [E, F.a2, F.tw(1)[0], F.tw(1)[1]], [Wr, F.h, F.th, F.p]];
+  o.f.forEach(([m, p, d, sp], i) => { const [ku, kx, len] = FING[i]; let c = add(add(add(Wr, F.h, ku), F.th, kx), F.p, -1), [ax, side] = turn(F.h, F.th, sp), nrm = F.p; [m, p, d].forEach((q, j) => { [ax, nrm] = turn(ax, nrm, q); B.push([c, ax, side, nrm]); c = add(c, ax, len[j]); }); });
+  { const [ab, out, curl] = o.thumb; let c = add(add(add(Wr, F.h, TH.at[0]), F.th, TH.at[1]), F.p, TH.at[2]), [ax, side] = turn(F.h, F.th, 16 + .62 * out), nrm; [ax, nrm] = turn(ax, F.p, 8 + .72 * ab);
+    [0, 6 + curl * .5, 4 + curl].forEach((q, j) => { let inw = unit(add(mul(side, -1), nrm, .75)); [ax, inw] = turn(ax, inw, q); const u = unit(add(nrm, inw, -dot(nrm, inw))); nrm = u; side = mul(inw, -1); B.push([c, ax, side, nrm]); c = add(c, ax, TH.len[j]); }); }
+  const W = PRIM.map(q => [on(B[q[0]], q[1]), on(B[q[0]], q[2]), q[3], q[4]]);
+  return { F, E, Wr, B, W };
+}
+const on = (b, v) => { const [o, a, s, n] = b; return [o[0] + a[0] * v[0] + s[0] * v[1] + n[0] * v[2], o[1] + a[1] * v[0] + s[1] * v[1] + n[1] * v[2], o[2] + a[2] * v[0] + s[2] * v[1] + n[2] * v[2]]; };
+/* flesh: tapered rods on the bones, melted together into one skin. [bone, from, to, thickness, thickness, part] */
+const PRIM = [
+  [0, [0, 0, 0], [A1, 0, 0], 32, 23, 'arm'], [0, [8, 7, 2], [50, 9, 0], 27, 17, 'arm'], [0, [38, 0, 8], [86, 0, 7], 21, 16, 'arm'], [0, [30, 0, -9], [84, 0, -7], 21, 15, 'arm'],
+  [1, [0, 0, 0], [52, 0, 0], 23, 21, 'fore'], [1, [2, 9, 3], [52, 7, 3], 18, 13, 'fore'], [2, [44, 0, 0], [A2, 0, 0], 20, 14, 'fore'], [2, [56, 6, 0], [A2, 10, 0], 14, 13, 'fore'], [2, [56, -6, 0], [A2, -10, 0], 13, 12, 'fore'],
+  [3, [-6, 9, 0], [16, 11, 1], 13, 13, 'palm'], [3, [-6, -9, 0], [16, -11, 1], 12, 12.5, 'palm'],
+  ...FING.map(([u, x, , t], i) => [3, [14, [12, 4, -4, -11][i], 0], [u - 3, x * .97, -1], 11.5, t[0] + .8, 'palm']),
+  [3, [38, 2, 3], [80, 2, 2], 10, 9, 'palm'], [3, [16, 14, 8], [48, 17, 7], 11, 7, 'palm'], [3, [14, -15, 6], [62, -25, 5], 11, 9, 'palm'],
+  ...FING.flatMap(([, , len, t], i) => len.map((L, j) => [4 + i * 3 + j, [0, 0, 0], [L, 0, j === 2 ? .6 : 0], t[j], t[j + 1], 'f' + i + j])),
+  ...TH.len.map((L, j) => [16 + j, [0, 0, 0], [L, 0, 0], ...TH.r[j], 'th' + j]),
+];
+/* which flesh melts into which, so that fingers held side by side stay apart */
+const NEAR = {}; { const of = f => PRIM.map((q, i) => f(q[5], q) ? i : -1).filter(i => i >= 0);
+  NEAR.arm = of(k => k === 'arm' || k === 'fore'); NEAR.fore = of((k, q) => k === 'arm' && q[2][0] > 80 || k === 'fore' || k === 'palm' && q[1][0] < 0); NEAR.palm = of((k, q) => k === 'palm' || k === 'fore' && q[0] === 2 || /^f\d0$/.test(k) || k === 'th0' || k === 'th1');
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) NEAR['f' + i + j] = of(k => k[0] === 'f' && +k[1] === i && Math.abs(+k[2] - j) < 2 && k !== 'fore').concat(j ? [] : of((k, q) => k === 'palm' && q[1][0] > 0));
+  for (let j = 0; j < 3; j++) NEAR['th' + j] = of(k => k[0] === 't').concat(j ? [] : of(k => k === 'palm')); }
+const SOFT = k => k === 'arm' || k === 'fore' ? 4.5 : k === 'palm' || k === 'th0' || /^f\d0$/.test(k) ? 3 : 1.4;
+/* distance to the melted skin and the way out of it */
+const G = [0, 0, 0, 0];
+function skinAt(W, ids, k, x, y, z) {
+  let S = 0, gx = 0, gy = 0, gz = 0, m = 1e9; const D = skinAt.D, V = skinAt.V;
+  for (let i = 0; i < ids.length; i++) { const [a, b, ra, rb] = W[ids[i]], bx = b[0] - a[0], by = b[1] - a[1], bz = b[2] - a[2], px = x - a[0], py = y - a[1], pz = z - a[2]; let t = (px * bx + py * by + pz * bz) / (bx * bx + by * by + bz * bz); t = t < 0 ? 0 : t > 1 ? 1 : t; const qx = px - bx * t, qy = py - by * t, qz = pz - bz * t, l = Math.sqrt(qx * qx + qy * qy + qz * qz) || 1e-6, d = l - ra - (rb - ra) * t; D[i] = d; V[i * 3] = qx / l; V[i * 3 + 1] = qy / l; V[i * 3 + 2] = qz / l; if (d < m) m = d; }
+  for (let i = 0; i < ids.length; i++) { const e = (D[i] - m) / k; if (e > 6) continue; const w = Math.exp(-e); S += w; gx += V[i * 3] * w; gy += V[i * 3 + 1] * w; gz += V[i * 3 + 2] * w; }
+  const l = Math.sqrt(gx * gx + gy * gy + gz * gz) || 1e-6; G[0] = m - k * Math.log(S); G[1] = gx / l; G[2] = gy / l; G[3] = gz / l; return G[0];
+}
+skinAt.D = new Float64Array(40); skinAt.V = new Float64Array(120);
+function reachOf(b) { let m = [1e9, -1e9, 1e9, -1e9]; for (const w of b.W) for (const e of [0, 1]) { const x = dot(w[e], right), y = -dot(w[e], upv), q = w[2 + e]; m = [Math.min(m[0], x - q), Math.max(m[1], x + q), Math.min(m[2], y - q), Math.max(m[3], y + q)]; } return m; }
+/* the shoulder glides so that every fingertip stays on screen and the hand stays clear of the streams */
+function place(b, c = b) { const p = reachOf(b), q = reachOf(c), [x0, x1, y0, y1] = [Math.min(p[0], q[0]), Math.max(p[1], q[1]), p[2], Math.max(p[3], q[3])].map(v => v * Z), m = 14 * Z; let x = home[0], y = home[1]; x = Math.min(x, X0 + 393 * Z - m - x1); x = Math.max(x, X0 + m - x0); y = Math.max(y, sy(318) - y0); y = Math.min(y, H - bot - m - y1); return [x, Math.max(y, home[1] - 40 * Z)]; }
+/* ---------- Dots of light, scattered evenly over that skin once, then carried by the bones ---------- */
+const between = (x, a, b) => ((x - a + 720) % 360) < b - a, ang = (a, b) => Math.atan2(b, a) / R;
+function territory(k, P, N, B) {                                         // which nerve and root feed this spot
+  const at = (b, v) => { const d = add(v, b[0], -1); return [dot(d, b[1]), dot(d, b[2]), dot(d, b[3])]; };
+  if (k === 'arm') { const [u0, x, y] = at(B[0], P), u = u0 / A1, p = ang(x, y); if (u < .04) return 'none'; if (between(p, -60, 100)) return u < .58 ? 'shoulder' : 'lowerLatArm'; if (between(p, 100, 230)) return u < .34 ? 'none' : 'medArm'; return 'backArm'; }
+  if (k === 'fore') { const [u0, x, y] = at(B[2], P), u = u0 / A2, p = ang(x, y); return between(p, -50, 92) ? 'latForearm' : between(p, 92, 232) ? (u < .5 ? 'medForearmHi' : 'medForearmLo') : 'backForearm'; }
+  const front = dot(N, B[3][3]) > 0;
+  if (k === 'palm') { const x = at(B[3], P)[1]; return front ? (x > 16 ? 'palmThumb' : x > -8 ? 'palm' : 'palmUlnar') : (x > 20 ? 'dorsThumb' : x > -3 ? 'dorsHand' : 'dorsUlnar'); }
+  if (k[0] === 't') { const f = dot(N, B[16 + +k[2]][3]) - .6 * dot(N, B[16 + +k[2]][2]) > -.15; return f || k === 'th2' && at(B[18], P)[0] > 12 ? 'thumb' : 'dorsThumb'; }
+  const i = +k[1], j = +k[2], b = B[4 + i * 3 + j], half = dot(N, b[2]) > 0, pf = dot(N, b[3]) > -.1; if (i === 3) return 'little'; if (i === 2) return half ? (pf || j ? 'ringHalf' : 'dorsRing') : 'little'; return pf || j ? 'indexMid' : 'dorsHand';
+}
+const DOTS = [];
+{ const b = bones({ ...posture(() => 1, 0), f: [[4, 4, 3, 13], [4, 4, 3, 3], [4, 4, 3, -7], [4, 4, 3, -19]], thumb: [12, 74, 2] }), cell = new Map(), key = (x, y, z) => Math.floor(x / 6) + ',' + Math.floor(y / 6) + ',' + Math.floor(z / 6);
+  PRIM.forEach((q, id) => { const [A, C, ra, rb] = b.W[id], L = Math.hypot(...add(C, A, -1)), k = q[5], gap = k === 'arm' || k === 'fore' ? 5.9 : k === 'palm' ? 5.3 : 4.6, n = Math.round((L + ra + rb) * (ra + rb) * Math.PI / (gap * gap) * 4.5), ax = unit(add(C, A, -1)); let e1 = unit(add([.31, .87, .37], ax, -dot([.31, .87, .37], ax))), e2 = [ax[1] * e1[2] - ax[2] * e1[1], ax[2] * e1[0] - ax[0] * e1[2], ax[0] * e1[1] - ax[1] * e1[0]];
+    for (let i = 0; i < n; i++) { const t = rnd() * (L + ra + rb) - ra, p = rnd() * 6.283, c = clamp(t / L, 0, 1), o = t < 0 ? t / ra : t > L ? (t - L) / rb : 0, w = Math.sqrt(Math.max(0, 1 - o * o)) * lerp(ra, rb, c); let P = add(add(add(A, ax, t), e1, Math.cos(p) * w), e2, Math.sin(p) * w);
+      for (let z = 0; z < 5; z++) { const d = skinAt(b.W, NEAR[k], SOFT(k), ...P); P = [P[0] - d * G[1], P[1] - d * G[2], P[2] - d * G[3]]; } if (Math.abs(skinAt(b.W, NEAR[k], SOFT(k), ...P)) > .4) continue; const N = [G[1], G[2], G[3]];
+      if (PRIM.some((_, j) => NEAR[k].includes(j) ? 0 : Math.hypot(...add(P, b.W[j][0], -1)) < b.W[j][2] - 1)) continue;
+      const gx = Math.floor(P[0] / 6), gy = Math.floor(P[1] / 6), gz = Math.floor(P[2] / 6); let near = false; for (let x = gx - 1; x <= gx + 1 && !near; x++) for (let y = gy - 1; y <= gy + 1 && !near; y++) for (let v = gz - 1; v <= gz + 1; v++) { const l = cell.get(x + ',' + y + ',' + v); if (l && l.some(s => Math.hypot(...add(s, P, -1)) < gap)) { near = true; break; } } if (near) continue;
+      const h = key(...P); cell.has(h) ? cell.get(h).push(P) : cell.set(h, [P]);
+      const wt = {}; for (const j of NEAR[k]) { const [a, c2, r1, r2] = b.W[j], ba = add(c2, a, -1), tt = clamp(dot(add(P, a, -1), ba) / dot(ba, ba), 0, 1), d = Math.hypot(...add(P, add(a, ba, tt), -1)) - lerp(r1, r2, tt), w2 = Math.exp(-Math.max(0, d) / 3.2); let bn = PRIM[j][0]; if (bn === 1 || bn === 2) { const u = sm(.15, .95, dot(add(P, b.B[1][0], -1), b.B[1][1]) / A2); wt[1] = (wt[1] || 0) + w2 * (1 - u); wt[2] = (wt[2] || 0) + w2 * u; } else wt[bn] = (wt[bn] || 0) + w2; }
+      const top3 = Object.entries(wt).sort((x, y) => y[1] - x[1]).slice(0, 3), sum = top3.reduce((x, y) => x + y[1], 0);
+      DOTS.push({ k, near: NEAR[k], soft: SOFT(k), skin: territory(k, P, N, b.B), sz: .55 + .45 * rnd(), ph: rnd() * 6.28, w: top3.map(([n2, v]) => { const B = b.B[n2], d = add(P, B[0], -1); return [+n2, v / sum, dot(d, B[1]), dot(d, B[2]), dot(d, B[3])]; }) }); } }); }
+const ND = DOTS.length, PX = new Float32Array(ND), PY = new Float32Array(ND), PD = new Float32Array(ND), PF = new Float32Array(ND), PL = new Float32Array(ND), NX = new Float32Array(ND), NY = new Float32Array(ND);
+
+const sprite = {}; for (const k in COL) { const c = document.createElement('canvas'); c.width = c.height = 24; const g = c.getContext('2d'), q = g.createRadialGradient(12, 12, 0, 12, 12, 12); q.addColorStop(0, rgba(COL[k].map(x => lerp(x, 255, .35)), 1)); q.addColorStop(.38, rgba(COL[k], .95)); q.addColorStop(.5, rgba(COL[k], .3)); q.addColorStop(1, rgba(COL[k], 0)); g.fillStyle = q; g.fillRect(0, 0, 24, 24); sprite[k] = c; }
+const blade = Array.from({ length: 95 }, (_, i) => { const y = 1 - Math.sqrt(1 - (i + .5) / 95), x = i * .618034 % 1 - .5; return [x * 42 * (1.08 - y) + (1 - y) * 2, y * 54, rnd() * 6.28]; });   // the shoulder blade, fed by the suprascapular nerve
+function drawBlade() { const on = muscles.infraspinatus.now; for (const [x, y, ph] of blade) { const px = X0 + (36 + x) * Z, py = sy(250) + y * Z; if (on < .97) { ctx.fillStyle = `rgba(205,176,188,${.62 * (1 - on)})`; ctx.fillRect(px - .6 * Z, py - .6 * Z, 1.2 * Z, 1.2 * Z); } if (on > .02) { ctx.globalAlpha = on * (calm ? .75 : .62 + .2 * Math.sin(T * 1.7 + ph)); const w = 5 * Z; ctx.drawImage(sprite.C5, px - w / 2, py - w / 2, w, w); ctx.globalAlpha = 1; } } }
+/* skin tones, dark to light, for flesh with feeling and flesh without */
+const tone = [[[44, 25, 36], [128, 82, 98]], [[42, 28, 37], [118, 94, 106]]].map(([a, b]) => Array.from({ length: 14 }, (_, i) => { const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d'), t = i / 13, q = a.map((v, n) => Math.round(lerp(v, b[n], t))), d = g.createRadialGradient(16, 16, 0, 16, 16, 16); d.addColorStop(0, rgba(q, 1)); d.addColorStop(.5, rgba(q, 1)); d.addColorStop(1, rgba(q, 0)); g.fillStyle = d; g.fillRect(0, 0, 32, 32); return c; }));
+const SUN = unit(add(add(mul(eye, .62), upv, .74), right, -.3)), CELL = 3; let zb = new Float32Array(1), zw = 0, zh = 0;
+function drawArm() {
+  const { B, W: flesh } = body, order = [];
+  for (let i = 0; i < ND; i++) {                                         // carry each dot with its bones, then set it back on the skin
+    const d = DOTS[i]; let x = 0, y = 0, z = 0; for (const [n, w, u, s, p] of d.w) { const [o, a, e, f] = B[n]; x += w * (o[0] + a[0] * u + e[0] * s + f[0] * p); y += w * (o[1] + a[1] * u + e[1] * s + f[1] * p); z += w * (o[2] + a[2] * u + e[2] * s + f[2] * p); }
+    for (let q = 0; q < 2; q++) { const v = clamp(skinAt(flesh, d.near, d.soft, x, y, z), -7, 7); x -= v * G[1]; y -= v * G[2]; z -= v * G[3]; }
+    const f = G[1] * eye[0] + G[2] * eye[1] + G[3] * eye[2]; PF[i] = f; if (f < -.05) continue; NX[i] = G[1] * right[0] + G[2] * right[1] + G[3] * right[2]; NY[i] = -(G[1] * upv[0] + G[2] * upv[1] + G[3] * upv[2]);
+    PX[i] = shoulder[0] + (x * right[0] + y * right[1] + z * right[2]) * Z; PY[i] = shoulder[1] - (x * upv[0] + y * upv[1] + z * upv[2]) * Z; PD[i] = x * eye[0] + y * eye[1] + z * eye[2]; PL[i] = clamp(.18 + .82 * (G[1] * SUN[0] + G[2] * SUN[1] + G[3] * SUN[2]), 0, 1) * (.35 + .65 * sm(-.1, .55, f)); order.push(i);
+  }
+  order.sort((a, b) => PD[a] - PD[b]);
+  const w = Math.ceil(W / CELL) + 1, h = Math.ceil(H / CELL) + 1; if (w !== zw || h !== zh) { zw = w; zh = h; zb = new Float32Array(w * h); } zb.fill(-1e9);
+  for (const i of order) { const x = Math.round(PX[i] / CELL), y = Math.round(PY[i] / CELL); for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) { const n = (y + b) * w + x + a; if (x + a >= 0 && x + a < w && y + b >= 0 && y + b < h && PD[i] > zb[n]) zb[n] = PD[i]; } }
+  const M = ctx.getTransform();                                         // flat scales lying on the skin: seen edge-on at the rim, so the outline stays clean
+  for (const i of order) { const d = DOTS[i], sk = skin[d.skin], q = (d.k === 'arm' || d.k === 'fore' ? 18 : d.k === 'palm' ? 16.5 : 14) * Z, l = Math.hypot(NX[i], NY[i]) || 1, x = NX[i] / l, y = NY[i] / l, c = Math.max(PF[i], .1), k = M.a; ctx.setTransform(k * x * c, k * y * c, -k * y, k * x, M.e + k * PX[i], M.f + k * PY[i]); ctx.drawImage(tone[sk && sk.now < .5 ? 1 : 0][Math.round(PL[i] * 13)], -q / 2, -q / 2, q, q); }
+  ctx.setTransform(M);
+  for (const i of order) {
+    const f = PF[i]; if (f < .1) continue; const x = PX[i], y = PY[i], c = Math.round(y / CELL) * w + Math.round(x / CELL); if (PD[i] < zb[c] - 7) continue;
+    const d = DOTS[i], sk = skin[d.skin], on = sk ? sk.now : 1, tw = calm ? 1 : .82 + .18 * Math.sin(T * 1.7 + d.ph), al = (.2 + .8 * Math.min(1, f * 1.2)) * tw * on * (sk ? 1 : .5), s = (4 + 3.4 * d.sz) * (.6 + .4 * on) * Z;
+    if (on < .97) { ctx.fillStyle = `rgba(214,190,200,${.5 * (1 - on) * Math.min(1, f * 1.4)})`; ctx.fillRect(x - .55 * Z, y - .55 * Z, 1.1 * Z, 1.1 * Z); }
+    if (al > .02) { ctx.globalAlpha = al; ctx.drawImage(sprite[sk ? sk.root : 'none'], x - s / 2, y - s / 2, s, s); ctx.globalAlpha = 1; }
+  }
+}
+
+/* ---------- The streams ---------- */
+const NODE = { };                                                       // where stretches meet, laid out in design units (393 wide)
+const SHAPE = { C5: ['a0', 'u0'], C6: ['a1', 'u0'], C7: ['a2', 'm0'], C8: ['a3', 'l0'], T1: ['a4', 'l0'], U: ['u0', 'u1'], M: ['m0', 'm1'], L: ['l0', 'l1'], Ua: ['u1', 'lat0'], Up: ['u1', 'post0'], Ma: ['m1', 'lat0'], Mp: ['m1', 'post0'], La: ['l1', 'med0'], Lp: ['l1', 'post0'], Lat: ['lat0', 'lat1'], Post: ['post0', 'post1'], Med: ['med0', 'med1'], LR: ['lat1', 'med'], MR: ['med1', 'med'] };
+const BACK = ['Up', 'Mp', 'Lp', 'Post', 'Axil', 'Radial'];
+const inArm = (s, u, x, y) => { const F = body.F; if (s === 'a') return proj(add(add(mul(F.a, A1 * u), F.l, x), F.f, y)); if (s === 'f') { const [t, p] = F.tw(sm(0, 1, u)); return proj(add(add(add(body.E, F.a2, A2 * u), t, x), p, y)); } return proj(add(add(add(body.Wr, F.h, PALM * u), F.th, x), F.p, y)); };
+/* each nerve: [how far along, a fixed point on screen] then [how far along, limb, along it, toward the thumb, toward the palm] */
+const NERVE = {
+  Supra: [[0, 'u1'], [.28, 24, 154], [.7, 20, 222], [1, 35, 268]],
+  Axil: [[0, 'post1'], [.36, 240, 298], [1, 'a', .3, 32, -2]],
+  Musc: [[0, 'lat1'], [.1, 96, 290], [.2, 180, 341], [.31, 'a', .36, 6, 29], [.5, 'a', .62, 4, 26], [.68, 'a', 1, 10, 21], [.84, 'f', .3, 17, 12], [1, 'f', .72, 15, 7]],
+  Median: [[0, 'med'], [.1, 212, 326], [.23, 'a', .08, -4, 16], [.36, 'a', .52, -4, 12], [.49, 'a', 1, -4, 13], [.62, 'f', .4, 1, 11], [.83, 'f', .97, 0, 8], [.92, 'h', .45, 8, 8], [1, 'h', 1, 14, 7]],
+  Radial: [[0, 'post1'], [.1, 266, 272], [.23, 'a', -.02, -4, -22], [.38, 'a', .5, 6, -26], [.5, 'a', .86, 20, -13], [.6, 'f', .12, 29, -3], [.78, 'f', .6, 21, -14], [.9, 'f', 1, 18, -9], [1, 'h', .7, 23, -11]],
+  Ulnar: [[0, 'med1'], [.1, 342, 284], [.23, 'a', .04, -10, -9], [.36, 'a', .5, -14, -11], [.5, 'a', 1.02, -10, -23], [.62, 'f', .35, -23, -5], [.83, 'f', .97, -15, 5], [.92, 'h', .45, -21, 7], [1, 'h', 1, -20, 5]],
+  Cut: [[0, 'med1'], [.12, 300, 292], [.28, 'a', .08, -12, 2], [.6, 'a', .98, -18, 4], [.8, 'f', .35, -24, -10], [1, 'f', .85, -21, -9]],
+};
+const DEEP = { Supra: 1, Axil: .7, Musc: .29, Median: .22, Radial: .2, Ulnar: .2, Cut: .26 };                   // where each nerve enters the arm and slims down
+const line = {}, strand = {};
+const off = (e, r) => { const a = EDGES[e], g = e in NERVE ? 2.4 : 3.4; return (a.indexOf(r) - (a.length - 1) / 2) * g * Z; };
+const INTO = {}, OUTOF = {}; for (const q of ROUTES) q.path.forEach((e, i) => { if (i) INTO[e] = (INTO[e] || new Set()).add(q.path[i - 1]); if (i < q.path.length - 1) OUTOF[e] = (OUTOF[e] || new Set()).add(q.path[i + 1]); });
+/* where branches meet, a strand keeps the place it has in the thicker bundle */
+function edgeOff(e, r, side) { const s = (side ? OUTOF : INTO)[e]; if (!s) return off(e, r); for (const f of s) if (EDGES[f].includes(r) && EDGES[f].length > EDGES[e].length) return off(f, r); return off(e, r); }
+const pt = p => typeof p === 'string' ? NODE[p] : [X0 + p[0] * Z, sy(p[1])];
+const sy = y => top + (y - 14) / (345 - 14) * (home[1] - top);
+function layout() {
+  const n = (k, x, y) => { NODE[k] = [X0 + x * Z, sy(y)]; };
+  [48, 122, 196, 270, 344].forEach((x, i) => n('a' + i, x, 34));
+  n('u0', 86, 82); n('u1', 86, 118); n('m0', 196, 82); n('m1', 196, 122); n('l0', 306, 82); n('l1', 306, 122);
+  n('lat0', 84, 210); n('lat1', 84, 247); n('post0', 196, 208); n('post1', 196, 246); n('med0', 322, 208); n('med1', 322, 246); n('med', 196, 292);
+  for (const e in SHAPE) { const [a, b] = SHAPE[e].map(k => NODE[k]), P = [], N = 22, sag = (b[1] - a[1]) * (e === 'LR' || e === 'MR' ? .75 : .52); for (let i = 0; i <= N; i++) { const t = i / N, u = 1 - t, c = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t]; P.push([(c[0] + c[1]) * a[0] + (c[2] + c[3]) * b[0], c[0] * a[1] + c[1] * (a[1] + sag) + c[2] * (b[1] - sag) + c[3] * b[1]]); } line[e] = P; bundle(e); }
+}
+function curve(keys, N) {                                               // smooth curve through points that carry their own "how far along"
+  const n = keys.length, m = keys.map((k, i) => { const a = keys[Math.max(0, i - 1)], b = keys[Math.min(n - 1, i + 1)], h0 = k[0] - a[0], h1 = b[0] - k[0]; return [1, 2].map(c => { const s0 = h0 ? (k[c] - a[c]) / h0 : 0, s1 = h1 ? (b[c] - k[c]) / h1 : 0; return h0 && h1 ? (s0 * h1 + s1 * h0) / (h0 + h1) : s0 || s1; }); }), P = []; m[0] = [0, m[0][1] * .8 + 60];
+  for (let s = 0, j = 0; s <= N; s++) { const t = s / N; while (j < n - 2 && t > keys[j + 1][0]) j++; const a = keys[j], b = keys[j + 1], h = b[0] - a[0], x = clamp((t - a[0]) / h, 0, 1), x2 = x * x, x3 = x2 * x, q = [2 * x3 - 3 * x2 + 1, (x3 - 2 * x2 + x) * h, -2 * x3 + 3 * x2, (x3 - x2) * h]; P.push([0, 1].map(c => q[0] * a[1 + c] + q[1] * m[j][c] + q[2] * b[1 + c] + q[3] * m[j + 1][c])); }
+  return P;
+}
+function nerves() { for (const e in NERVE) { line[e] = curve(NERVE[e].map(k => { const p = typeof k[1] === 'number' ? pt([k[1], k[2]]) : k.length === 2 ? NODE[k[1]] : inArm(k[1], k[2], k[3], k[4]); return [k[0], p[0], p[1]]; }), 64); bundle(e); } }
+function bundle(e) {
+  const P = line[e], N = P.length - 1, nm = P.map((p, i) => { const a = P[Math.max(0, i - 1)], b = P[Math.min(N, i + 1)], x = b[0] - a[0], y = b[1] - a[1], d = Math.hypot(x, y) || 1; return [y / d, -x / d]; });
+  strand[e] = {}; const J = e in NERVE ? .1 : .4;
+  for (const r of EDGES[e]) { const o = off(e, r), a = edgeOff(e, r, 0), b = edgeOff(e, r, 1); strand[e][r] = P.map((p, i) => { const t = i / N, k = lerp(lerp(a, o, sm(0, J, t)), b, e in NERVE ? 0 : sm(1 - J, 1, t)) * (e in NERVE ? lerp(1, .68, sm(DEEP[e] - .1, DEEP[e] + .05, t)) : 1); return [p[0] + nm[i][0] * k, p[1] + nm[i][1] * k]; }); }
+}
+const along = (P, t) => { const x = clamp(t, 0, 1) * (P.length - 1), i = Math.min(P.length - 2, Math.floor(x)), f = x - i; return [lerp(P[i][0], P[i + 1][0], f), lerp(P[i][1], P[i + 1][1], f)]; };
+function trace(P, t0, t1) { const N = P.length - 1; ctx.beginPath(); ctx.moveTo(...along(P, t0)); for (let i = Math.ceil(t0 * N + .01); i < t1 * N; i++) ctx.lineTo(...P[i]); ctx.lineTo(...along(P, t1)); }
+function drawStreams() {
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const E = Object.keys(EDGES).sort((a, b) => BACK.includes(b) - BACK.includes(a));
+  for (const e of E) for (const r of EDGES[e]) {
+    const P = strand[e][r], qs = ROUTES.filter(q => q.r === r && q.path.includes(e)), q = qs.reduce((a, b) => b.total > a.total ? b : a), s0 = q.at[e], len = LEN[e], end = clamp((q.total - s0) / len, 0, 1), c = COL[r], back = BACK.includes(e) ? .8 : 1;
+    const best = qs.reduce((a, b) => b.reach > a.reach ? b : a), on = clamp((best.reach - s0) / len, 0, end), d0 = best.far > best.drain ? clamp((best.drain - s0) / len, 0, end) : 1, d1 = best.far > best.drain ? clamp((best.far - s0) / len, 0, end) : 0;
+    ctx.strokeStyle = 'rgba(178,140,156,.3)'; ctx.lineWidth = 1.1 * Z; if (on < end) { trace(P, on, end); ctx.stroke(); }
+    const glow = (a, b) => { if (b - a < .004) return; const x = e in NERVE ? clamp(DEEP[e], a, b) : b;
+      if (x > a + .002) { trace(P, a, x); ctx.strokeStyle = rgba(c, .13 * back); ctx.lineWidth = 8 * Z; ctx.stroke(); ctx.strokeStyle = rgba(c, .92 * back); ctx.lineWidth = 2.1 * Z; ctx.stroke(); }
+      if (b > x + .002) { trace(P, x, b); ctx.strokeStyle = 'rgba(31,16,25,.35)'; ctx.lineWidth = 3.4 * Z; ctx.stroke(); ctx.strokeStyle = rgba(c, .95); ctx.lineWidth = 1.35 * Z; ctx.stroke(); } };
+    glow(0, on); if (d1 > d0) glow(d0, d1);
+    const gap = 64, k0 = Math.ceil((s0 - T * 62) / gap); ctx.fillStyle = '#fff'; // beads of light running outward
+    if (!calm) for (let k = k0; ; k++) { const s = k * gap + T * 62 + ROOTS.indexOf(r) * 23 % gap, t = (s - s0) / len; if (t > end) break; if (t < 0 || !(t <= on || (t >= d0 && t <= d1))) continue; const p = along(P, t); ctx.globalAlpha = .9; ctx.beginPath(); ctx.arc(p[0], p[1], 1.75 * Z, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
+    if (on > .004 && on < end - .004 && best.reach < best.total && !cuts.some(x => x.e === e && Math.abs(x.t - on) < .02)) { const p = along(P, on); ctx.fillStyle = rgba(c, .5); ctx.beginPath(); ctx.arc(p[0], p[1], 5 * Z, 0, 7); ctx.fill(); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(p[0], p[1], 2.4 * Z, 0, 7); ctx.fill(); }
+  }
+  for (const c of cuts) { const p = along(line[c.e], c.t), w = (EDGES[c.e].length * (c.e in NERVE ? .7 : 1.6) + 6) * Z; ctx.fillStyle = '#1f1019'; ctx.beginPath(); ctx.arc(p[0], p[1], w, 0, 7); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.8 * Z; ctx.stroke(); }
+  if (pick) { const p = along(line[pick.e], pick.t); ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(p[0], p[1], 20 * Z, 0, 7); ctx.stroke(); }
+  ctx.font = `600 ${14 * Z}px -apple-system,"Segoe UI",sans-serif`; ctx.textAlign = 'center'; ROOTS.forEach((r, i) => { ctx.fillStyle = rgba(COL[r], 1); ctx.fillText(r, NODE['a' + i][0], NODE['a' + i][1] - 9 * Z); });
+}
+
+/* ---------- Touch ---------- */
+let pick = null, mended = false, hintAt = 0;
+function nearest(x, y) {
+  let best = null, bd = 46 * Math.max(1, Z);
+  for (const e in line) { const P = line[e], N = P.length - 1; for (let i = 0; i < N; i++) { const a = P[i], b = P[i + 1], vx = b[0] - a[0], vy = b[1] - a[1], f = clamp(((x - a[0]) * vx + (y - a[1]) * vy) / (vx * vx + vy * vy || 1), 0, 1), d = Math.hypot(x - a[0] - vx * f, y - a[1] - vy * f) + ((e === 'Musc' || e === 'Cut') && i > N * .42 ? 12 * Z : 0); if (d < bd) { bd = d; best = { e, t: (i + f) / N, d }; } } }
+  return best;
+}
+const onRing = (x, y, hit) => { let b = null, bd = 24 * Math.max(1, Z); for (const c of cuts) { const p = along(line[c.e], c.t), d = Math.hypot(p[0] - x, p[1] - y); if (d < bd && (d < 16 * Z || (hit && hit.e === c.e))) { bd = d; b = c; } } return b; };
+const fingers = new Map();
+const title = e => { const more = new Set(cuts.map(c => c.e).concat(e)).size - 1; return NAMES[e] + (more ? ` and ${more} more` : ''); };
+function speak(e) {
+  flow(0); const left = settled(), was = tells.map(x => x.say).join(); tells = signs(n => left[n]); if (tells.map(x => x.say).join() !== was) { turnNo = 0; clock = 0; }
+  const w = tells.length ? tells[turnNo].say : words(n => left[n]) || (numb() ? 'Only feeling is lost.' : ''); $('name').textContent = e ? title(e) : ''; $('name').style.whiteSpace = $('name').textContent.length < 24 ? 'nowrap' : ''; $('loss').textContent = w; $('live').textContent = e ? title(e) + '. ' + tells.map(x => x.say).concat(tells.length ? [] : w).join(' ') : ''; say.style.opacity = e || w ? 1 : 0;
+}
+/* strengths once the light has finished moving */
+function settled() { const o = {}; for (const n in muscles) o[n] = muscles[n].taps.reduce((a, x) => a + (cuts.some(c => c.e in x.q.at && x.q.at[c.e] + c.t * LEN[c.e] < x.pos) ? 0 : x.share), 0); return o; }
+const numb = () => Object.values(skin).some(k => cuts.some(c => c.e in k.q.at && k.q.at[c.e] + c.t * LEN[c.e] < k.pos));
+function press(e, t) { const c = cutAt(e, t); if (calm) clock = 0; speak(e); return c; }
+function mend(e, t) {
+  mendAt(e, t); if (calm) clock = 0; const last = cuts[cuts.length - 1], first = !mended; mended = true; $('more').textContent = ''; if (last) return speak(last.e); tells = []; T = 0; $('live').textContent = 'The light grows back.';
+  $('name').textContent = ''; $('loss').textContent = first ? 'The light grows back.' : ''; say.style.opacity = first ? 1 : 0; if (first) setTimeout(() => { if (!cuts.length) say.style.opacity = 0; }, 3500);
+}
+const spot = ev => { const b = cv.getBoundingClientRect(); return [ev.clientX - b.left, ev.clientY - b.top]; };
+cv.addEventListener('pointerdown', ev => {
+  ev.preventDefault(); pick = null; try { cv.setPointerCapture(ev.pointerId); } catch { }
+  const [x, y] = spot(ev), hit = nearest(x, y), ring = onRing(x, y, hit); let c = null;
+  if (ring) mend(ring.e, ring.t); else if (hit) { if (alive(hit.e, hit.t).length) c = press(hit.e, hit.t); else mend(hit.e, hit.t); }
+  fingers.set(ev.pointerId, { c, x, y, moved: false });
+});
+cv.addEventListener('pointermove', ev => {
+  const f = fingers.get(ev.pointerId); if (!f) return; const [x, y] = spot(ev); if (!f.moved && Math.hypot(x - f.x, y - f.y) < 10) return; f.moved = true;
+  const hit = nearest(x, y); if (!hit) return; const t = clamp(hit.t, .03, .985);
+  if (f.c && cuts.includes(f.c)) { const was = f.c.e; f.c.e = hit.e; f.c.t = t; if (was !== hit.e || !(ev.timeStamp - (f.at || 0) < 90)) { f.at = ev.timeStamp; speak(hit.e); } }
+  else if (alive(hit.e, t).length) f.c = press(hit.e, t);
+});
+const lift = ev => { fingers.delete(ev.pointerId); if (!mended && cuts.length) hintAt = T + 1.4; };
+cv.addEventListener('pointerup', lift); cv.addEventListener('pointercancel', lift);
+for (const n of ['contextmenu', 'selectstart']) app.addEventListener(n, e => e.preventDefault());
+app.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+const STOPS = [...ROOTS.map(e => [e, .5]), ...['U', 'M', 'L', 'Ua', 'Up', 'Ma', 'Mp', 'La', 'Lp', 'Lat', 'Post', 'Med', 'Supra', 'Axil', 'Musc'].map(e => [e, .4]), ['Median', .3], ['Median', .85], ['Radial', .2], ['Radial', .5], ['Radial', .66], ['Ulnar', .3], ['Ulnar', .86], ['Cut', .3]]; let at = -1;
+cv.addEventListener('keydown', ev => {
+  const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[ev.key];
+  if (d) { ev.preventDefault(); at = (at + d + STOPS.length + (at < 0 && d < 0 ? 1 : 0)) % STOPS.length; pick = { e: STOPS[at][0], t: STOPS[at][1] }; $('name').textContent = NAMES[pick.e]; $('loss').textContent = ''; say.style.opacity = 1; }
+  else if ((ev.key === ' ' || ev.key === 'Enter') && pick) { ev.preventDefault(); if (alive(pick.e, pick.t).length) press(pick.e, pick.t); else mend(pick.e, pick.t); }
+});
+
+/* ---------- Every frame ---------- */
+function size() {
+  const b = cv.getBoundingClientRect(), cs = getComputedStyle(app); if (!b.width || !b.height) return; W = b.width; H = b.height; dpr = Math.min(3, window.devicePixelRatio || 1); cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  const st = parseFloat(cs.paddingTop) || 0, sb = parseFloat(cs.paddingBottom) || 0; Z = Math.min(W / 393, (H - st - sb) / 700, 1.7); X0 = (W - 393 * Z) / 2; top = st + 12 * Z; home = [X0 + 318 * Z, H - sb - 408 * Z]; bot = sb;
+  say.style.left = X0 + 18 * Z + 'px'; say.style.bottom = sb + 16 * Z + 'px'; say.style.width = 214 * Z + 'px'; say.style.fontSize = Math.max(14, 15 * Z) + 'px'; $('name').style.fontSize = Math.max(17, 20 * Z) + 'px';
+  if (!pose) { pose = flat(posture(() => 1, 0)); vel = pose.map(() => 0); } body = bones(unflat(pose)); shoulder = place(body); layout(); nerves();
+}
+function step(dt) {
+  T += dt; flow(dt, fingers.size > 0);
+  clock += dt; let ask;
+  if (tells.length) {                                                  // rest, try the movement, hold it there to be seen, let go; then the next sign
+    if (!calm && clock > 5.6) { clock = 0; turnNo = (turnNo + 1) % tells.length; if (tells.length > 1) $('loss').textContent = tells[turnNo].say; }
+    ask = wish(tells[turnNo].move, sm(.45, 1.35, clock) - (calm ? 0 : sm(4.7, 5.5, clock)));
+  } else { const c = calm ? 0 : (T % 7.5) / 7.5; ask = { ...REST, grip: calm ? sm(.6, 2.6, clock) - sm(3.8, 5.8, clock) : sm(.34, .56, c) - sm(.76, .98, c) }; }
+  const goal = flat(posture(n => muscles[n].now, ask)), to = place(bones(unflat(goal)), body), glide = 1 - Math.exp(-dt * 17); shoulder = [lerp(shoulder[0], to[0], glide), lerp(shoulder[1], to[1], glide)];
+  for (let i = 0; i < pose.length; i++) { const w = i < 6 ? 7.5 : 11, z = calm ? 1 : i < 6 ? .62 : .8; for (let k = 0; k < 2; k++) { vel[i] += (w * w * (goal[i] - pose[i]) - 2 * z * w * vel[i]) * dt / 2; pose[i] += vel[i] * dt / 2; } }
+  for (const [i, lo, hi] of [[3, -2, 145], [5, -75, 82]]) if (pose[i] < lo || pose[i] > hi) { pose[i] = clamp(pose[i], lo, hi); vel[i] *= -.3; }
+  body = bones(unflat(pose)); nerves();
+  if (hintAt && T > hintAt) { hintAt = 0; if (!mended && cuts.length) $('more').textContent = 'Touch the dark to bring it back.'; }
+}
+function draw() { ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = '#1f1019'; ctx.fillRect(0, 0, W, H); drawBlade(); drawArm(); drawStreams(); }
+let prev = 0; function frame(t) { const dt = clamp((t - prev) / 1000, 0, .05); prev = t; if (cv.clientWidth !== Math.round(W) || cv.clientHeight !== Math.round(H)) size(); if (!(window.__bp && __bp.hold)) { step(dt); draw(); } requestAnimationFrame(frame); }
+new ResizeObserver(size).observe(cv); size(); requestAnimationFrame(frame);
+window.__bp = { hold: false, show(k, e) { pose = flat(posture(n => muscles[n].now, wish(k, e))); vel.fill(0); body = bones(unflat(pose)); shoulder = place(body); nerves(); draw(); }, step, draw, nearest, press, mend, cuts, muscles, skin, line, NODE, get pose() { return unflat(pose); }, run(s) { for (let i = 0; i < s * 60; i++) step(1 / 60); if (!this.hold) draw(); }, setT(v) { T = v; }, get Z() { return Z; }, body: () => body, dotsIn(x0, y0, x1, y1) { let n = 0; for (const w of body.W) for (const e of [0, 1]) { const p = proj(w[e]), q = w[2 + e] * Z; if (p[0] + q > x0 && p[0] - q < x1 && p[1] + q > y0 && p[1] - q < y1) n++; } return n; }, get tells() { return tells; }, set clock(v) { clock = v; }, get clock() { return clock; }, STOPS, project() { const m = reachOf(body); return [shoulder[0] + m[0] * Z, shoulder[0] + m[1] * Z, shoulder[1] + m[2] * Z, shoulder[1] + m[3] * Z]; }, get dots() { return ND; } };
+}
+</script>
+</body>
+</html>
