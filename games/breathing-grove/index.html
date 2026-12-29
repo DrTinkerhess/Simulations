@@ -318,7 +318,7 @@ const CREATURES = [
 
 /* ------------------------------ AUDIO ------------------------------ */
 const AudioEngine = (() => {
-  let ready = false;
+  let ready = false, building = false;
   let reverb, chime, pad, breathNoise, breathFilter, padGain, pluck, low, birdSynth, cricketLoop, heart, tapNoise;
   const PENTA = ['C4','D4','E4','G4','A4','C5','D5','E5','G5','A5'];
   let lastTapSound = 0;
@@ -332,6 +332,8 @@ const AudioEngine = (() => {
   async function init() {
     if (ready) return;
     await Tone.start();
+    if (building) return;
+    building = true;
     reverb = new Tone.Reverb({ decay: 6, wet: 0.45 }).toDestination();
     const limiter = new Tone.Limiter(-6).connect(reverb);
 
@@ -1045,22 +1047,25 @@ CHAKRAS.forEach((ch, i) => {
   el.className = 'chakra locked';
   el.style.color = ch.color;
   el.innerHTML = `<div class="core" style="background:${ch.color}; box-shadow:0 0 8px ${ch.color}55"></div>`;
-  el.addEventListener('pointerdown', (e)=>{
-    e.stopPropagation();
-    /* one press, always: awaken it, deepen it, or hear why not yet */
-    if (!chakraUnlocked(i)){
-      costWhisper(el, 'still sleeping', 'rgba(184,199,224,.85)');
-    } else if (S.shimmer >= chakraCost(i)){
-      buyChakra(i);
-    } else {
-      costWhisper(el, fmt(chakraCost(i)) + ' shimmer', ch.color);
-      /* the bar rescales to this wish and shows, in this color, how far remains */
-      barPreview = { cost: chakraCost(i), color: ch.color, until: performance.now() + 2600 };
-    }
-  });
   chakraWrap.appendChild(el);
   chakraEls.push(el);
 });
+let touchedSeed = -1;   // the seed under the finger, if any
+let wish = -1;          // once all seven live, a seed touched before it can be afforded
+/* one touch, always: awaken it, deepen it, or hear why not yet. Held longer, a touch on the body breathes. */
+function seedAnswer(i){
+  const el = chakraEls[i], ch = CHAKRAS[i];
+  if (!chakraUnlocked(i)){
+    costWhisper(el, 'still sleeping', 'rgba(184,199,224,.85)');
+  } else if (S.shimmer >= chakraCost(i)){
+    buyChakra(i);
+  } else {
+    costWhisper(el, fmt(chakraCost(i)) + ' shimmer', ch.color);
+    /* the bar rescales to this wish and shows, in this color, how far remains */
+    barPreview = { cost: chakraCost(i), color: ch.color, until: performance.now() + 2600 };
+    if (CHAKRAS.every(c => c.lvl > 0)) wish = i;
+  }
+}
 /* local-space anchors on the body, root ascending to crown */
 const SPINE = [
   [0, 0.30, 0.62],  // root — base of the seat
@@ -1129,6 +1134,7 @@ function buyChakra(i){
   const cost = chakraCost(i);
   if (S.shimmer < cost) return;
   S.shimmer -= cost; CHAKRAS[i].lvl++;
+  if (i === wish) wish = -1;
   shimmerVal.textContent = fmt(S.shimmer);
   applyChakra(i);
   /* the vessel pours its color down into the body */
@@ -1218,10 +1224,11 @@ function attachOrientation(){
   });
 }
 function frontierIndex(){
-  // the next chakra not yet awakened; once all seven live, the cheapest deepening
+  // the next chakra not yet awakened; once all seven live, the one wished for, or the cheapest deepening
   for (let i = 0; i < CHAKRAS.length; i++){
     if (chakraUnlocked(i) && CHAKRAS[i].lvl === 0) return i;
   }
+  if (wish >= 0) return wish;
   let bi = 0, bc = Infinity;
   CHAKRAS.forEach((c,i)=>{ const cost = chakraCost(i); if (cost < bc){ bc = cost; bi = i; } });
   return bi;
@@ -1347,22 +1354,29 @@ async function onDown(e){
     $('intro').classList.add('diffuse');
     setTimeout(()=> { const el = $('intro'); if (el) el.remove(); }, 950);
     requestMotion();
-    AudioEngine.init();
+    AudioEngine.init().catch(()=>{});
     return; // this first touch only wakes the grove — the next one breathes
   }
-  if (e.target.closest && (e.target.closest('#chakras') ||
-      e.target.closest('#journal') || e.target.closest('#journalBtn'))) return;
+  if (e.target.closest && (e.target.closest('#journal') || e.target.closest('#journalBtn'))) return;
   requestMotion();
-  await AudioEngine.init();
+  AudioEngine.init().catch(()=>{});   // the breath never waits for the sound
   pointerDownAt = performance.now();
   pointerPos.x = e.clientX; pointerPos.y = e.clientY;
+  const seed = e.target.closest && e.target.closest('.chakra');
+  touchedSeed = seed ? chakraEls.indexOf(seed) : -1;
   // begin potential hold — confirmed after 180ms in the loop
 }
 function onUp(e){
   const now = performance.now();
   const dur = now - pointerDownAt;
-  if (S.holding) endBreath(now);
+  if (S.started) AudioEngine.init().catch(()=>{});   // some phones only allow sound as the finger lifts
+  if (pointerDownAt && touchedSeed >= 0 && (!S.holding || dur < 400)){
+    if (S.holding){ S.holding = false; AudioEngine.inhaleStop(); }   // too brief to be a breath
+    seedAnswer(touchedSeed);
+  }
+  else if (S.holding) endBreath(now);
   else if (pointerDownAt && dur < 200) tryTap(pointerPos.x, pointerPos.y);
+  touchedSeed = -1;
   pointerDownAt = 0;
 }
 window.addEventListener('pointerdown', onDown);
@@ -1372,6 +1386,11 @@ window.addEventListener('touchmove', e => e.preventDefault(), { passive:false })
 
 
 function tryTap(x, y){
+  /* the glowing words answer like the seed they name */
+  if (awakenTextEl.classList.contains('show')){
+    const r = awakenTextEl.getBoundingClientRect();
+    if (x > r.left - 14 && x < r.right + 14 && y > r.top - 12 && y < r.bottom + 12){ buyChakra(frontierIndex()); return; }
+  }
   const ray = screenToWorldDir(x, y);
   /* fireflies first — the nearest, liveliest layer */
   let best = -1, bd = 1.4;
@@ -1425,6 +1444,7 @@ function effectiveCapacity(){
 }
 function beginBreath(now){
   S.holding = true; S.holdStart = now;
+  S.readyToWake = S.shimmer >= nextAwakeningCost();
 }
 function endBreath(now){
   S.holding = false;
@@ -1460,6 +1480,8 @@ function endBreath(now){
   if (inSweet){
     S.absorption = Math.min(1, S.absorption + 0.08);
     S.capacity = Math.min(S.capacityMax, S.capacity + 0.02); // trainable
+  } else if (held > cap){
+    S.capacity = Math.min(S.capacityMax, S.capacity + 0.1);   // a long breath is grown into
   } else if (held < sweetLo * 0.5){
     S.absorption = Math.max(0, S.absorption - 0.02); // shallow grasping
   }
@@ -1467,6 +1489,7 @@ function endBreath(now){
 
   /* the exhale is a phase, not an event — duration follows the depth of the inhale */
   const dur = Math.min(4.5, Math.max(1.5, held * 1.15)); // seconds
+  if (S.readyToWake) buyChakra(frontierIndex());   // only breath will wake it (a touch still can, sooner)
   const owned = CHAKRAS.map((c,i)=> c.lvl>0 ? i : -1).filter(i=> i>=0);
   S.exhalePhase = {
     start: now, dur: dur*1000,
@@ -1491,7 +1514,8 @@ function involuntaryBreak(now){
   // the gathered light scatters — nothing is gained
   scatterFrom(BREATH_CENTER, 6, 2.2);
   S.startleUntil = now + 4000;
-  S.refractory = 2;
+  S.refractory = S.refractory > 0 ? 0 : 2;                  // tired once, never locked there
+  S.capacity = Math.min(S.capacityMax, S.capacity + 0.5);   // the edge gives a little each time it is met
   S.absorption = Math.max(0, S.absorption - 0.3);
   $('vignette').style.opacity = 0;
   chestGlow.material.opacity = 0;
