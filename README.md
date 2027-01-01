@@ -9,7 +9,6 @@ It is hosted free on GitHub Pages.
 index.html                 Home page for patients (office, hours, scheduling) with links to the sims and templates
 sims/index.html            List of simulations, one row each
 sims/<name>/index.html     One folder per simulation (placeholder until you replace it)
-sims/starter/index.html    A working Three.js example with the mobile settings built in
 templates/index.html       List of templates and prompts
 games/index.html           List of games, one row each
 games/<name>/index.html    One folder per game (Rainbow Rain is in games/rainbow-rain/)
@@ -104,7 +103,7 @@ The page shows the character count and the byte count with Windows line endings,
 DAX counts. Check every template for patient information before you commit it: the
 repository and the site are public.
 
-## Mobile tips for Three.js (all used in `sims/starter`)
+## Mobile tips for Three.js
 
 - `renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))`: sharp on phones without
   rendering 3x the pixels.
