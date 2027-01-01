@@ -1,1830 +1,349 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>Breathing Grove</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Breathing Grove | Martin Tinkerhess, MD</title>
+<meta name="description" content="A sleeping night grove that only breath will wake. Press and hold to breathe in, let go to breathe out.">
+<meta property="og:title" content="Breathing Grove">
+<meta property="og:description" content="A sleeping night grove that only breath will wake. Press and hold to breathe in, let go to breathe out.">
+<link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#070b16">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;1,400&display=swap">
 <style>
-  /* ------------------------------------------------------------------
-     BREATHING GROVE — palette
-     night indigo  #0b1026   grove teal    #071a14
-     firefly gold  #ffd97a   chartreuse    #d8f26b
-     moon mist     #b8c7e0   journal slate #6d7482 (muted past)
-  ------------------------------------------------------------------ */
-  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-  html, body {
-    width:100%; height:100%; overflow:hidden;
-    background:#0b1026;
-    font-family:'Karla', -apple-system, sans-serif;
-    touch-action:none;
-    user-select:none; -webkit-user-select:none;
-    color:#b8c7e0;
-  }
-  #stage { position:fixed; inset:0; }
-  canvas { display:block; }
-
-
-  /* soft vignette that tightens during overhold (air hunger) */
-  #vignette {
-    position:fixed; inset:0; pointer-events:none;
-    background:radial-gradient(ellipse at 50% 55%, transparent 62%, rgba(4,6,16,0.85) 100%);
-    opacity:0; transition:opacity .25s ease;
-  }
-  /* hyperventilation haze */
-  #haze {
-    position:fixed; inset:0; pointer-events:none;
-    backdrop-filter:blur(0px); -webkit-backdrop-filter:blur(0px);
-    transition:backdrop-filter 1.2s ease, -webkit-backdrop-filter 1.2s ease;
-  }
-  #haze.on { backdrop-filter:blur(3px) saturate(.7); -webkit-backdrop-filter:blur(3px) saturate(.7); }
-
-
-  /* the vessel — a bar of liquid light at the top, filling toward the next awakening */
-  #vessel {
-    position:fixed; bottom:calc(env(safe-area-inset-bottom, 10px) + 12px);
-    left:6%; right:6%; pointer-events:none; text-align:center; z-index:4;
-  }
-  #vessel svg { display:block; width:100%; filter:drop-shadow(0 0 5px rgba(216,242,107,.15)); transition:filter 1.2s ease; }
-  #vessel.brim svg { filter:drop-shadow(0 0 14px rgba(255,217,122,.6)); }
-  #shimmerNum {
-    margin-bottom:3px; font-family:'Cormorant Garamond', Georgia, serif;
-    font-size:15px; letter-spacing:.08em; color:rgba(255,217,122,.7);
-    text-shadow:0 0 10px rgba(255,217,122,.25);
-  }
-  /* chakra roll-call bloom during exhale */
-  .chakra .core { transition:box-shadow .35s ease, transform .35s ease; }
-  .chakra.bloom .core { transform:scale(1.9); }
-
-
-  /* first-run whisper */
-  #hint {
-    position:fixed; bottom:19%; left:0; right:0; text-align:center; pointer-events:none;
-    font-family:'Cormorant Garamond', Georgia, serif; font-style:italic;
-    font-size:19px; color:rgba(184,199,224,.75); letter-spacing:.08em;
-    animation:hintbreathe 4.2s ease-in-out infinite;
-    transition:opacity 1.6s ease;
-  }
-  @keyframes hintbreathe { 0%,100%{opacity:.35} 50%{opacity:.85} }
-  #hint.gone { opacity:0 !important; animation:none; }
-
-
-  /* chakra seeds — worn on the meditator's own body, root to crown */
-  #chakras { position:fixed; inset:0; pointer-events:none; z-index:5; }
-  .chakra {
-    position:fixed; left:0; top:0; width:30px; height:30px; border-radius:50%;
-    display:flex; align-items:center; justify-content:center;
-    background:rgba(10,14,30,.4); border:1px solid rgba(184,199,224,.14);
-    transition:box-shadow .4s ease, border-color .4s ease, opacity .4s ease;
-    cursor:pointer; pointer-events:auto; will-change:transform;
-  }
-  .chakra .core { width:11px; height:11px; border-radius:50%; transition:all .4s ease; }
-
-
-  /* the call to awaken — unselectable words beneath the sitter, in the chakra's color */
-  #awakenText {
-    position:fixed; left:0; top:0; z-index:6; pointer-events:none;
-    transform:translateX(-50%);
-    font-family:'Cormorant Garamond', Georgia, serif; font-style:italic;
-    font-size:17px; letter-spacing:.08em; white-space:nowrap;
-    opacity:0; transition:opacity .8s ease;
-    text-shadow:0 0 14px currentColor;
-  }
-  #awakenText.show { opacity:1; animation:hintbreathe 3.8s ease-in-out infinite; }
-  /* flourish — the ready chakra announces itself with rings of its own color */
-  .chakra.flourish::after {
-    content:''; position:absolute; inset:-7px; border-radius:50%;
-    border:1.5px solid currentColor; opacity:0;
-    animation:flourish 1.9s ease-out infinite;
-  }
-  @keyframes flourish {
-    0%   { transform:scale(.55); opacity:.95; }
-    70%  { transform:scale(1.3);  opacity:0;  }
-    100% { transform:scale(1.3);  opacity:0;  }
-  }
-
-
-  /* the threshold — a card that diffuses away when the grove wakes */
-  #intro {
-    position:fixed; inset:0; z-index:30; display:flex; align-items:center; justify-content:center;
-    background:rgba(6,8,18,.5); backdrop-filter:blur(2px); -webkit-backdrop-filter:blur(2px);
-    transition:opacity .8s ease;
-  }
-  #introCard {
-    background:rgba(10,14,30,.85); border:1px solid rgba(184,199,224,.22);
-    border-radius:22px; padding:28px 36px; text-align:center; max-width:78vw;
-    box-shadow:0 0 50px 10px rgba(216,242,107,.05);
-    transition:filter .7s ease, transform .7s ease, opacity .7s ease;
-  }
-  #introCard h1 { font-family:'Cormorant Garamond', Georgia, serif; font-weight:500;
-    font-size:22px; letter-spacing:.22em; color:#dfe8f5; margin-bottom:10px; }
-  #introCard p { font-family:'Cormorant Garamond', Georgia, serif; font-style:italic;
-    font-size:15px; color:rgba(184,199,224,.75); line-height:1.7; }
-  #introCard .cta { margin-top:14px; color:rgba(255,217,122,.85);
-    animation:hintbreathe 3.6s ease-in-out infinite; }
-  #intro.diffuse { opacity:0; pointer-events:none; }
-  #intro.diffuse #introCard { filter:blur(18px); transform:scale(1.1); opacity:0; }
-  .chakra.locked { opacity:.28; }
-  .chakra.afford { border-color:rgba(255,217,122,.55); }
-
-
-  /* a whisper of cost when the body cannot yet afford an awakening */
-  .costWhisper {
-    position:fixed; z-index:7; pointer-events:none;
-    font-family:'Cormorant Garamond', Georgia, serif; font-style:italic;
-    font-size:14px; letter-spacing:.05em; white-space:nowrap;
-    text-shadow:0 0 10px rgba(0,0,0,.6);
-  }
-
-
-  /* journal — the muted past, framed in mist */
-  #journalBtn {
-    position:fixed; left:14px; bottom:calc(env(safe-area-inset-bottom, 10px) + 62px); z-index:5;
-    width:44px; height:44px; border-radius:50%;
-    background:rgba(10,14,30,.55); border:1px solid rgba(184,199,224,.16);
-    display:flex; align-items:center; justify-content:center; font-size:19px;
-    color:rgba(184,199,224,.7); cursor:pointer;
-  }
-  #journal {
-    position:fixed; inset:0; z-index:20; display:none;
-    background:rgba(9,11,20,.55);
-  }
-  #journal.open { display:block; }
-  #journalPanel {
-    position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
-    width:min(86vw, 340px); max-height:72vh; overflow-y:auto;
-    background:linear-gradient(180deg, rgba(38,42,54,.96), rgba(28,31,42,.96));
-    border-radius:18px; padding:22px 20px 18px;
-    /* deliberately desaturated — the past is inert */
-    filter:saturate(.45);
-    box-shadow:0 0 60px 20px rgba(160,170,190,.06);
-    border:1px solid rgba(184,199,224,.12);
-  }
-  #journalPanel::before { /* mist edge */
-    content:''; position:absolute; inset:-14px; border-radius:26px; pointer-events:none;
-    background:radial-gradient(ellipse at center, transparent 74%, rgba(150,160,180,.10) 100%);
-  }
-  #journalPanel h2 { font-family:'Cormorant Garamond', serif; font-weight:500; font-size:21px;
-    letter-spacing:.1em; color:#9aa3b5; text-align:center; margin-bottom:4px; }
-  #journalPanel .sub { text-align:center; font-size:11px; font-style:italic;
-    color:rgba(154,163,181,.6); margin-bottom:16px; }
-  .jEntry { display:flex; gap:12px; align-items:center; padding:9px 4px;
-    border-bottom:1px solid rgba(184,199,224,.07); }
-  .jEntry .glyph { font-size:22px; width:34px; text-align:center; }
-  .jEntry.unknown .glyph { filter:brightness(0) opacity(.45); }
-  .jEntry .name { font-family:'Cormorant Garamond', serif; font-size:16px; color:#aab2c4; }
-  .jEntry .note { font-size:11px; color:rgba(154,163,181,.65); line-height:1.4; }
-  .jEntry.unknown .name { color:rgba(154,163,181,.5); font-style:italic; }
-  #journalClose { display:block; margin:14px auto 0; background:none; border:none;
-    color:rgba(154,163,181,.7); font-family:'Cormorant Garamond', serif; font-size:14px;
-    font-style:italic; letter-spacing:.06em; }
-
-
-  /* soft toast for grove moments — states what IS, never what was missed */
-  #moment {
-    position:fixed; bottom:12%; left:0; right:0; text-align:center; pointer-events:none;
-    font-family:'Cormorant Garamond', serif; font-style:italic; font-size:16px;
-    color:rgba(216,242,107,.85); text-shadow:0 0 12px rgba(216,242,107,.25);
-    opacity:0; transition:opacity 1s ease;
-  }
-  #moment.show { opacity:1; }
+html,body{margin:0;height:100%;overflow:hidden;background:#070b16;position:fixed;inset:0;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+#grove{position:absolute;inset:0;width:100%;height:100%;display:block}
+#title,#hint{position:absolute;left:0;right:0;text-align:center;pointer-events:none;color:#e4ebf6;opacity:0;font-family:"Cormorant Garamond","Iowan Old Style",Georgia,serif;text-shadow:0 0 22px rgba(7,11,22,.9)}
+#title{top:calc(env(safe-area-inset-top,0px) + 8.5vh);transition:opacity 1.8s}
+#title.on{opacity:1}
+h1{font-weight:400;font-size:clamp(40px,min(12.4vw,9vh),92px);line-height:1;margin:0;letter-spacing:-.01em}
+#title p{margin:10px 0 0;font-size:20px;font-style:italic;opacity:.85}
+#hint{bottom:calc(env(safe-area-inset-bottom,0px) + 6.5vh);font-size:21px;font-style:italic;transition:opacity .9s}
+#hint.on{opacity:.92}
 </style>
 </head>
 <body>
-<a href="../" onpointerdown="event.stopPropagation()" style="position:fixed;top:calc(env(safe-area-inset-top, 0px) + 12px);left:14px;z-index:40;background:rgba(11,16,38,.6);color:#b8c7e0;border:1px solid rgba(184,199,224,.3);border-radius:999px;text-decoration:none;font:13px/1 -apple-system,sans-serif;padding:9px 13px">&larr; All games</a>
-<div id="stage"></div>
-<div id="vignette"></div>
-<div id="haze"></div>
-
-
-<div id="intro">
-  <div id="introCard">
-    <h1>BREATHING GROVE</h1>
-    <p>the grove is sleeping.<br>only breath will wake it.</p>
-    <p class="cta">touch, to begin</p>
-  </div>
-</div>
-
-
-<div id="vessel">
-  <div id="shimmerNum"><span id="shimmerVal">0</span></div>
-  <svg height="26" viewBox="0 0 300 26" preserveAspectRatio="none">
-    <defs>
-      <linearGradient id="liq" x1="0" y1="0" x2="1" y2="0">
-        <stop offset="0" stop-color="#d8f26b" stop-opacity="0.7"/>
-        <stop offset="0.86" stop-color="#ffe9a8" stop-opacity="0.9"/>
-        <stop offset="1" stop-color="#fff6d8" stop-opacity="1"/>
-      </linearGradient>
-      <clipPath id="trackClip"><rect x="2" y="8" width="296" height="10" rx="5"/></clipPath>
-    </defs>
-    <g clip-path="url(#trackClip)">
-      <g id="liquid"><rect id="liqRect" x="2" y="8" width="0" height="10" fill="url(#liq)"/></g>
-      <rect id="ghostRect" x="2" y="8" width="0" height="10" opacity="0"/>
-    </g>
-    <rect x="2" y="8" width="296" height="10" rx="5" fill="none" stroke="rgba(184,199,224,.4)" stroke-width="1.2"/>
-  </svg>
-</div>
-<div id="awakenText"></div>
-<div id="hint">press and hold, to breathe</div>
-<div id="moment"></div>
-
-
-<div id="chakras"></div>
-<div id="journalBtn">☾</div>
-<div id="journal">
-  <div id="journalPanel">
-    <h2>J O U R N A L</h2>
-    <div class="sub">impressions of what has been, and hints of what may be</div>
-    <div id="jList"></div>
-    <button id="journalClose">a long exhale, to return</button>
-  </div>
-</div>
-
-
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+<canvas id="grove" aria-label="A sleeping grove at night. Press and hold to breathe in, let go to breathe out."></canvas>
+<div id="title"><h1>Breathing Grove</h1><p>only breath will wake it</p></div>
+<div id="hint"></div>
+<a href="../" style="position:fixed;top:calc(env(safe-area-inset-top,0px) + 2px);left:2px;z-index:5;color:#dfe8f5;opacity:.6;font:500 13px/1.2 system-ui,-apple-system,sans-serif;text-decoration:none;padding:13px">All games</a>
 <script>
 'use strict';
-/* =====================================================================
-   BREATHING GROVE — v1 draft
-   The only enemy is dysregulation; the only strategy is homeostasis.
-   ---------------------------------------------------------------------
-   NOTE ON PERSISTENCE: this draft is session-only by design (the
-   claude.ai preview cannot use localStorage). When you run this file
-   locally / in JSAnywhere, search for "PERSIST" to wire up saving.
-   ===================================================================== */
+{
+// ---------- The grove itself: one breath, seven centers, and what each breath leaves behind. No drawing here.
+const { abs, min, max, sin, cos, exp, sqrt, floor, hypot, PI, random, atan2, sign } = Math;
+const clamp = (x, a = 0, b = 1) => min(b, max(a, x)), mix = (a, b, k) => a + (b - a) * k, rnd = (a, b) => a + random() * (b - a), ss = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
+// root moss, sacral creek, solar fireflies, heart ferns, throat birds, third eye stars, crown aurora: Martin's own seven, in his colors, lit from within
+const KIND = ['moss', 'lily', 'fly', 'fern', 'bird', 'star', 'aurora'];
+const HUE = [[1, .26, .2], [1, .52, .16], [1, .83, .3], [.38, .86, .42], [.3, .62, 1], [.47, .4, 1], [.82, .46, .98]];
+const NEED = [1.7, 2.6, 2.8, 2.9, 2.9, 2.9, 3.2];        // how much breath wakes each one (a full breath is about .9)
+const SPINE = [.075, .205, .345, .515, .712, .864, 1.02];   // where each center sits, as a share of the sitter's height
+const YH = .455, HOLD = 6.2;                              // horizon; longest a breath is held before it lets itself go
+// the water comes from far behind on the left, rounds the sitter and widens into a pool at his feet
+const zed = y => clamp((YH - y) / YH), creekX = y => { const z = zed(y); return -.02 - .205 * ss(0, .4, z) + .235 * ss(.42, .74, z) + .07 * ss(.7, 1, z) + .008 * sin(z * 19); };
+const creekW = y => { const z = zed(y), d = (creekX(y + .004) - creekX(y - .004)) / .008; return (.004 + .066 * z ** 1.6 + .05 * exp(-(((z - .70) / .13) ** 2))) * sqrt(1 + d * d * .8); }, wetAt = (x, y) => abs(x - creekX(y)) / creekW(y);
+const near = y => mix(.3, 1.3, clamp((YH - y) / YH));
+const Grove = {
+  A: .5, S: .34, seat: .262,                               // width over height; the sitter's height and where he sits
+  size(a) { this.A = a; this.S = min(.35, a * .74); this.seat = .262; },
+  reset() { Object.assign(this, { t: 0, b: 0, v: 0, top: 0, held: 0, down: 0, full: 0, stage: 0, light: 0, aw: [0, 0, 0, 0, 0, 0, 0], clear: 0, done: 0, began: 0, last: -99, self: 0, breaths: 0, path: [], x: 0, y: .5, fx: 0, fy: .5, waves: [], due: [], plants: [], flies: [], birds: [], stars: [], lines: [], cur: [], motes: [], ev: [], spent: 0, mud: 0, trail: [], swirl: -9, shoot: [] }); return this; },
+  center(k) { return [0, this.seat + this.S * SPINE[k] * (1 + .012 * this.b)]; },
+  hue() { return HUE[min(6, this.stage)]; },
+  say(k, ...a) { if (this.ev.length < 60) this.ev.push([k, ...a]); },
+  // ---- touch
+  press(x, y) { this.began = 1; this.last = this.t; this.down = 1; this.held = 0; this.spent = 0; this.self = 0; this.top = this.b; this.start = this.b; this.fx = x; this.fy = y; this.path = [[x, y]]; },
+  move(x, y) { if (!this.down) return; this.fx = x; this.fy = y; this.last = this.t; const p = this.path[this.path.length - 1]; if (p && hypot(p[0] - x, p[1] - y) > .034) { this.path.push([x, y]); if (this.path.length > 16) this.path.shift(); } },
+  lift() { if (!this.down) return; this.down = 0; this.last = this.t; if (this.spent) return; if (this.held < .2) this.poke(this.fx, this.fy); else this.out(); },
+  // a tap is not a breath: it leaves one small thing of a kind that is already awake
+  poke(x, y) { const k = this.stage > 6 ? this.at(x, y) : this.aw[0] > .2 ? this.pick(x, y) : -1; this.say('tap', x, y); this.spark(x, y, k < 0 ? [.7, .8, 1] : HUE[k], 5); if (k >= 0) this.sow(k, x, y, 0, .7); },
+  pick(x, y) { const c = []; for (let k = 0; k < 6; k++) if (this.aw[k] > .5) c.push(k); return c.length ? c.reduce((a, k) => this.fit(k, y) < this.fit(a, y) ? k : a, c[0]) : -1; },
+  fit: (k, y) => abs(y - [.16, .3, .42, .22, .68, .86, .95][k]) + random() * .16,
+  at(x, y) { return y < YH ? (wetAt(x, y) < 1.1 ? 1 : random() < .5 ? 3 : 0) : y < .62 ? 2 : random() < .3 ? 4 : random() < .75 ? 5 : 6; },
+  // ---- letting go: the breath runs out from the center that is waking, to wherever the finger has been
+  out() {
+    const got = this.top - this.start, f = clamp(this.top); this.spent = this.down; this.held = 0; if (got < .03) return;
+    const k = min(6, this.stage), P = this.path.length ? this.path : [[this.fx, this.fy]], c = this.center(k); this.breaths++; this.out0 = f;
+    this.waves.unshift({ t: this.t, f, h: this.stage > 6 ? HUE[this.breaths % 7] : HUE[k], y: c[1] }); this.waves.length = min(7, this.waves.length); this.say('out', f, k); this.trail = P.length > 1 ? P.slice() : []; this.trailT = this.t; this.trailH = this.waves[0].h;
+    const n = 3 + floor(5 * f * f) + P.length, kinds = (i, x, y) => this.stage > 6 ? this.at(x, y) : k;
+    for (let i = 0; i < n; i++) { const q = P[i % P.length], w = i < P.length ? .012 : .05 + .05 * f, a = random() * 6.3, x = q[0] + cos(a) * w * random(), y = q[1] + sin(a) * w * random(); this.sow(kinds(i, x, y), x, y, .25 + hypot(x, y - c[1]) * 1.5 + i * .09, .55 + .45 * f, i < P.length && P.length > 2 ? this.breaths : 0); }
+    for (let i = 0; i < 2 + 2 * f; i++) { const x = rnd(-.5, .5) * this.A * (k === 3 ? 1.1 : 1), y = random(); this.sow(this.stage > 6 ? this.at(x, y) : k, x, y, .5 + hypot(x, y - c[1]) * 1.5, .45 + .3 * f); }   // and a little further than he aimed
+    if (this.stage > 6) return; this.light += got * (.3 + .76 * f);   // one slow breath gives more than several small ones
+    if (this.light >= NEED[k]) { this.light = 0; this.stage++; this.say('wake', k); this.woke(k); for (let i = 0; i < 7; i++) { const x = rnd(-.5, .5) * this.A, y = random(); this.sow(k, x, y, .8 + i * .14, rnd(.5, .9)); } if (this.stage > 6) { this.done = this.t; this.say('all'); } }
+  },
+  // each center has its own way of waking
+  woke(k) {
+    const c = this.center(k), A = this.A;
+    if (k === 0) for (let i = 0; i < 9; i++) { const a = i / 9 * 2 * PI; this.sow(0, cos(a) * .19, this.seat - .01 + sin(a) * .07, .4 + i * .1, .8); }
+    if (k === 2) this.swirl = this.t;
+    if (k === 3) for (let i = 0; i < 6; i++) this.sow(3, (i % 2 ? 1 : -1) * rnd(.3, .52) * A, rnd(.02, .4), .6 + i * .2, 1);
+    if (k === 4) this.birds.forEach((o, i) => { o.next = this.t + .8 + i * .45; });
+    if (k === 5) for (let i = 0; i < 4; i++) this.fall(.6 + i * .8);
+    if (k === 6) { this.waves = []; for (let i = 6; i >= 0; i--) this.waves.push({ t: this.t + .5 + i * .62, f: 1, h: HUE[i], y: this.center(i)[1] }); this.swirl = this.t; for (let i = 0; i < 26; i++) { const x = rnd(-.5, .5) * A, y = random(); this.sow(this.at(x, y), x, y, 1.5 + i * .16, rnd(.6, 1)); } for (let i = 0; i < 5; i++) this.fall(3 + i); }
+  },
+  fall(w) { const s = random() < .5 ? 1 : -1; this.shoot.push({ t: this.t + w, x: rnd(-.3, .1) * this.A * s, y: rnd(.82, .97), dx: s * rnd(.16, .3), dy: -rnd(.07, .14), d: rnd(.8, 1.2) }); },
+  // ---- what grows, and where it may
+  water() { return this.aw[1] * 3.8; },   // how far the water has come, far to near
+  place(k, x, y) {
+    const e = this.A / 2; x = clamp(x, -e * 1.02, e * 1.02);
+    if (k === 0 || k === 3) { if (y > YH - .025) y = max(.03, YH - .025 - (y - YH) * .7); y = max(y, .012); const s = this.S * .46, bad = (x, y) => wetAt(x, y) < 1.12 || (abs(x) < s && y > this.seat - .035 && y < this.seat + .1); const q = this.seek(x, y, (x, y) => !bad(x, y) && y > .01 && y < YH - .02); x = q[0]; y = q[1]; }
+    else if (k === 1) { if (y > YH) y = YH - (y - YH) * .8; x = clamp(x, creekX(clamp(y, .02, .4)) - .3, creekX(clamp(y, .02, .4)) + .3); const q = this.seek(x, clamp(y, .02, .40), (x, y) => wetAt(x, y) < .74 && abs(x) < e && y > .015 && y < .41 && (abs(x) > this.S * .47 || y < this.seat - .03) && (abs(x) > .045 || y > .25)); x = q[0]; y = q[1]; }
+    else if (k === 2) y = clamp(y, .08, .78); else if (k === 4) y = y < .52 ? .52 + (.52 - y) * .7 : min(y, .93); else if (k === 5) y = y < .6 ? .6 + (.6 - y) * .55 : min(y, .985);
+    return [x, y];
+  },
+  seek(x, y, ok) { if (ok(x, y)) return [x, y]; for (let r = .012; r < .5; r += .012) { const o = random() * 6.3; for (let i = 0; i < 10; i++) { const a = o + i * .628, u = x + cos(a) * r, v = y + sin(a) * r * .7; if (ok(u, v)) return [u, v]; } } return [x, y]; },
+  sow(k, x, y, wait = 0, f = .8, ch = 0) { const p = this.place(k, x, y); if (wait > 0) { this.due.push({ at: this.t + wait, k, x: p[0], y: p[1], f, ch }); const c = this.center(min(6, this.stage)); if (this.motes.length < 220) this.motes.push({ k: 1, t: 0, d: wait, x0: c[0], y0: c[1], x1: p[0], y1: p[1], w: rnd(-.12, .12), h: HUE[k], s: rnd(.9, 1.5) }); } else this.grow(k, p[0], p[1], f); },
+  add(L, o, cap) { L.push(o); if (L.length > cap) L.splice(0, L.length - cap); this.mud++; },
+  grow(k, x, y, f, ch = 0) {
+    const s = near(y), t = this.t, h = HUE[k]; this.say('grow', k, x, y, f);
+    if (k === 0) { const c = this.crowd([0, 1], x, y, .03 * s), n = c > 70 ? 3 : 24; for (let i = 0; i < n; i++) { const a = random() * 6.3, r = sqrt(random()) * .042 * s, tall = i < n * .22; this.add(this.plants, { k: tall ? 1 : 0, x: x + cos(a) * r, y: y + sin(a) * r * .34, z: (tall ? rnd(.028, .054) : rnd(.010, .021)) * s * (.6 + .5 * f), l: cos(a) * rnd(.1, .5), c: rnd(-.5, .5), t: t + random() * .7, h, q: random() }, 2600); } }
+    else if (k === 1) { const L = this.plants.filter(p => p.k === 3); for (let i = 0; i < 9 && this.crowd([3], x, y, .05 * s); i++) { const q = this.place(1, x + rnd(-.2, .2), y + rnd(-.1, .1)); x = q[0]; y = q[1]; } const z = near(y); if (L.length < 17 && !this.crowd([3], x, y, .05 * z)) this.add(this.plants, { k: 3, x, y, z: .027 * z * rnd(.6, 1.2) * (.7 + .5 * f), l: random() * 6.3, c: 0, t, h: [[1, .50, .16], [1, .40, .24], [1, .62, .36], [1, .46, .42]][floor(random() * 4)], q: random() }, 2600); }
+    else if (k === 2) { const n = 2 + floor(3 * f); for (let i = 0; i < n; i++) { const c = this.center(2); this.add(this.flies, { x: c[0], y: c[1], vx: rnd(-.1, .1), vy: rnd(-.05, .1), hx: x + rnd(-.05, .05), hy: y + rnd(-.05, .05), p: random() * 6.3, r: rnd(.4, 1.2), s: rnd(.6, 1.2), q: random() }, 110); } }
+    else if (k === 3) { const c = this.crowd([2], x, y, .05 * s), mid = ss(.1, .23, abs(x)), small = .5 + .5 * mid; if (c > 5) return; const g = random(), fh = g < .34 ? [.16, .66, .60] : g < .74 ? h : [.66, .80, .26], n = 2 + floor(3 * f * small + random()); for (let i = 0; i < n; i++) { const a = (i - (n - 1) / 2) / n * 2.1 + rnd(-.16, .16); this.add(this.plants, { k: 2, x: x + a * .012 * s, y: y - random() * .004, z: rnd(.085, .135) * s * small * (.6 + .45 * f), l: a, c: sign(a || 1) * rnd(.5, 1.1), t: t + i * .16, h: fh, q: random() }, 2600); } }
+    else if (k === 4) { const c = this.center(4), z = rnd(.55, 1.5); x = clamp(x + rnd(-.1, .1), -this.A * .46, this.A * .46); this.add(this.birds, { x: c[0], y: c[1], px: 0, py: 0, hx: x, hy: clamp(y + rnd(-.05, .05), .52, .93), p: random() * 6.3, w: rnd(.35, .65) * (random() < .5 ? -1 : 1), r: rnd(.06, .13), s: z, t, song: [0, 1, 2, 3].map(() => floor(random() * 5)), sing: 0, next: t + rnd(.5, 9), q: random() }, 10); }
+    else if (k === 5) { const o = { x, y, s: rnd(.5, 1.15) * (.6 + .5 * f) * (ch ? 1.25 : .8), t, q: random(), ch }, L = this.stars, b = ch && L.findLast(s => s.ch === ch); this.add(L, o, 130); if (b && hypot(b.x - x, b.y - y) < .26) this.add(this.lines, { a: b, b: o, t }, 90); }   // a path drawn on the breath becomes a constellation
+    else this.add(this.cur, { x, t, w: rnd(.05, .11), p: random() * 6.3, h: rnd(-.5, .5) }, 6);
+  },
+  crowd(k, x, y, r) { let n = 0; for (const p of this.plants) if (k.includes(p.k) && abs(p.x - x) < r && abs(p.y - y) < r * .6) n++; return n; },
+  spark(x, y, h, n) { for (let i = 0; i < n && this.motes.length < 260; i++) { const a = random() * 6.3, r = rnd(.01, .05); this.motes.push({ k: 2, t: 0, d: rnd(.6, 1.3), x0: x, y0: y, x1: x + cos(a) * r, y1: y + sin(a) * r + .03, w: 0, h, s: rnd(.5, 1) }); } },
+  // ---- time
+  step(dt) {
+    this.t += dt; const t = this.t, b0 = this.b;
+    if (this.down && !this.spent) { this.held += dt; if (this.held > .12) { this.b += (1 - this.b) * (1 - exp(-dt / 1.55)); this.top = this.b; if (this.held > HOLD) { this.out(); this.say('full'); } } }
+    else if (this.self > 0) { this.self += dt; this.b += (.86 - this.b) * (1 - exp(-dt / 1.7)); this.top = this.b; if (this.self > 4) { this.fx = rnd(-.45, .45) * this.A; this.fy = rnd(.06, .9); this.path = []; this.out(); this.self = 0; this.spent = 0; this.auto = t + 6; } }
+    else { this.b *= exp(-dt / (.75 + .55 * (this.out0 || 0))); if (!this.began) this.b = .1 + .1 * sin(t * .9); }
+    if (this.down && this.spent && this.b < .1) { this.held = .12; this.spent = 0; this.start = this.b; this.top = this.b; this.path = [[this.fx, this.fy]]; }   // a finger that never lifts still breathes
+    if (this.began && !this.down && !this.self && t - this.last > 9 && !(t < this.auto)) { this.self = .001; this.start = this.b; }   // left alone, the sitter breathes unaided
+    this.v = mix(this.v, (this.b - b0) / dt, 1 - exp(-dt * 9));
+    for (let k = 0; k < 7; k++) { const g = k < this.stage ? 1 : k === this.stage ? .9 * this.light / NEED[k] : 0; this.aw[k] += (g - this.aw[k]) * (1 - exp(-dt * .9)); }
+    this.clear += ((this.done ? ss(1.5, 9, t - this.done) : 0) - this.clear) * min(1, dt * 2);
+    for (let i = this.due.length - 1; i >= 0; i--) { const d = this.due[i]; if (d.at <= t && !(d.k === 1 && this.water() < zed(d.y) + .22)) { this.due.splice(i, 1); this.grow(d.k, d.x, d.y, d.f, d.ch); } }
+    // breathing in gathers light from all around, and from under the finger
+    const inn = max(0, this.v); if (inn > .04 && this.began && random() < dt * 60 * min(1, inn * 2.2) && this.motes.length < 220) { const c = this.center(min(6, this.stage)), f = random() < .55 && this.down, a = random() * 6.3, r = rnd(.16, .5), x = f ? this.fx + rnd(-.03, .03) : c[0] + cos(a) * r, y = f ? this.fy + rnd(-.03, .03) : c[1] + sin(a) * r; this.motes.push({ k: 0, t: 0, d: rnd(.9, 1.7), x0: x, y0: y, x1: c[0], y1: this.seat + this.S * .1, w: rnd(-.14, .14), h: this.hue(), s: rnd(.4, .9) }); }
+    for (let i = this.motes.length - 1; i >= 0; i--) { const m = this.motes[i]; m.t += dt; if (m.t >= m.d) { this.motes[i] = this.motes[this.motes.length - 1]; this.motes.pop(); } }
+    for (let i = this.shoot.length - 1; i >= 0; i--) if (t - this.shoot[i].t > this.shoot[i].d) this.shoot.splice(i, 1); if (this.stage > 5 && random() < dt * .03) this.fall(0);
+    const c = this.center(2), sw = ss(0, 1.5, t - this.swirl) * ss(9, 5, t - this.swirl), up = this.done ? .16 * ss(9, 3, t - this.done) * ss(0, 2, t - this.done) : 0, pull = max(sw, this.b * this.b * 1.5), push = max(0, -this.v) * .9;
+    for (const f of this.flies) { const a = t * f.r + f.p, o = sw > .01 ? t * 1.5 + f.p : a * 1.6, R = sw > .01 ? .19 : .17 * (.6 + f.q), m = min(.86, pull), tx = mix(f.hx + .035 * sin(a * 1.3), cos(o) * R, m), ty = mix(f.hy + .03 * cos(a), c[1] + up * 2 + (sw > .01 ? (f.q - .35) * .34 + sin(o) * .03 : sin(o) * .1 * (.6 + f.q)), m); f.vx += ((tx - f.x) * 1.9 - f.vx * 1.5) * dt; f.vy += ((ty - f.y) * 1.9 - f.vy * 1.5) * dt; const dx = f.x - c[0], dy = f.y - c[1], d = hypot(dx, dy) + .05; f.vx += dx / d * push * dt * .6; f.vy += dy / d * push * dt * .6; if (this.down) { const ux = this.fx - f.x, uy = this.fy - f.y, u = hypot(ux, uy); if (u < .16) { f.vx += ux * dt * 4; f.vy += uy * dt * 4; } } f.x += f.vx * dt; f.y += f.vy * dt; }
+    for (const o of this.birds) { const a = o.p + t * o.w, e = ss(0, 3, t - o.t), tx = o.hx + cos(a) * o.r * 1.5, ty = o.hy + sin(a * 2) * o.r * .45 + .012 * this.b, x = mix(o.x, tx, 1 - exp(-dt * (.6 + 2.4 * e))), y = mix(o.y, ty, 1 - exp(-dt * (.6 + 2.4 * e))); o.px = mix(o.px, (x - o.x) / dt, .2); o.py = mix(o.py, (y - o.y) / dt, .2); o.x = x; o.y = y; o.sing = max(0, o.sing - dt * .7); if (t > o.next && e > .5) { o.sing = 1; o.next = t + rnd(9, 24); this.say('sing', o.song, o.x, .6); } }
+  },
+  answer() { const L = this.birds.filter(o => o.sing < .2 && this.t - o.t > 3); if (L.length) { const o = L[floor(random() * L.length)]; o.sing = 1; o.next = this.t + rnd(9, 24); this.say('sing', o.song, o.x, 1); } },
+}.reset();
 
+// ---------- Drawing: WebGL 2. Trees are painted once; light, water, sky and every plant move with the breath.
+const HEAD = `#version 300 es
+precision highp float;precision highp int;
+`, NOISE = `
+float h1(float n){return fract(sin(n*127.1)*43758.5453);}
+float h2(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x*7.13);}
+float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+1.),f.x),f.y);}
+float fb(vec2 p){float a=.5,s=0.;for(int i=0;i<4;i++){s+=a*vn(p);p=mat2(1.6,1.2,-1.2,1.6)*p+3.1;a*=.5;}return s;}
+const float YH=.455;
+float zed(float y){return clamp((YH-y)/YH,0.,1.);}
+float creekX(float y){float z=zed(y);return -.02-.205*smoothstep(0.,.4,z)+.235*smoothstep(.42,.74,z)+.07*smoothstep(.7,1.,z)+.008*sin(z*19.);}
+float creekW(float y){float z=zed(y),d=(creekX(y+.004)-creekX(y-.004))/.008,g=(z-.70)/.13;return (.004+.066*pow(z,1.6)+.05*exp(-g*g))*sqrt(1.+d*d*.8);}
+`, FULL = HEAD + `out vec2 uv;void main(){uv=vec2(gl_VertexID==1?2.:0.,gl_VertexID==2?2.:0.);gl_Position=vec4(uv*2.-1.,0,1);}`;
+// the trees, once: r distance haze, g the edge that catches light, b leaf and ground grain, a open sky
+const TREES = HEAD + `in vec2 uv;out vec4 o;uniform float A,px;` + NOISE + `
+void main(){vec2 p=vec2((uv.x-.5)*A,uv.y);float sky=1.,haze=1.,rim=0.,leaf=0.;float gn=fb(p*vec2(14.,40.));
+ float hill=YH+.012*fb(vec2(p.x*9.,1.))+.02*p.x*p.x;
+ for(int i=0;i<6;i++){float d=float(i)/5.,by=mix(YH+.004,.325,d*d),sp=mix(.034,.21,d*d),w=mix(.0036,.027,d*d);
+  float clr=min(mix(.02,.25,d),A*.5*mix(.1,.84,d));
+  for(int k=-1;k<=1;k++){float c=floor(p.x/sp)+float(k),r=h1(c*3.7+float(i)*17.3),r2=h1(c*9.1+float(i)*5.7),cx=(c+.5+(r-.5)*.75)*sp;if(abs(cx)<clr||(d<.9&&abs(cx+min(A*.17,.11))<.05))continue;
+   float g=sign(cx),yy=p.y-by-.02*r2*d,Y=max(yy,0.);cx+=-g*Y*Y*.16*(.3+d)*(.4+r2)+sin(Y*mix(13.,6.,d)+r*20.)*.008*(.25+d);
+   float ww=w*(.65+.7*r2)*(1.-.5*clamp(Y/.6,0.,1.))*(1.+1.9*exp(-Y*mix(70.,24.,d)));float dx=p.x-cx;
+   ww*=1.+.16*(vn(vec2(dx/ww*2.+r*9.,Y*26.))-.5)*d;
+   float tall=mix(.17,1.2,smoothstep(.0,.62,d))+.13*r2*(1.-d)+.5*abs(cx);float m=smoothstep(px,-px,abs(dx)-ww*(1.-.6*smoothstep(tall-.16,tall,Y)))*smoothstep(-.002,.002,yy)*smoothstep(tall,tall-.09,Y+.05*vn(p*60.));float R=pow(clamp(-g*dx/ww*.5+.5,0.,1.),2.6)*(.35+.9*vn(vec2(dx/w*3.3+r*40.,p.y*mix(60.,22.,d))));
+   for(int j=0;j<3;j++){float q=h1(r*31.+float(j)*7.),yb=.13+.15*float(j)+.07*q,si=mod(float(j)+floor(r*9.),2.)<.5?-g:g,bx=dx*si,len=(.05+.13*q)*(.35+.8*d);if(bx<0.||bx>len||yb>tall-.1)continue;float cy=yb+bx*(.5+q)+sin(bx*40.+q*9.)*.006*d-bx*bx*1.8;float bw=ww*.42*(1.-bx/len)+px*.3;float bm=smoothstep(px,-px,abs(yy-cy)-bw);m=max(m,bm);if(bm>.5&&abs(dx)>ww)R=.5*smoothstep(bw,-bw,yy-cy);}
+   sky*=1.-m;haze=mix(haze,1.-.93*pow(d,.62),m);rim=mix(rim,R*(.35+.65*d),m);leaf=mix(leaf,0.,m);}
+  // leaves: an opening to the sky stays clear above the sitter
+  vec2 q=vec2(p.x/(A*.5+.02),(p.y-.735)/.335);float op=length(q*vec2(1.02-.16*d,.95)),cl=op+(fb(p*mix(20.,7.,d)+float(i)*9.)-.5)*1.25-mix(.98,.66,d);float L=smoothstep(-.02,.42,cl)*smoothstep(.60,.76,p.y+.22*abs(p.x));
+  vec2 lp=p*mix(190.,70.,d);lp+=vec2(vn(lp*.3),vn(lp*.3+9.))*2.2;float a=h1(floor(lp.x*.3)+floor(lp.y*.3)*7.+float(i))*3.14;lp=mat2(cos(a),sin(a),-sin(a),cos(a))*lp;float n=vn(lp*vec2(1.,.52)),m=smoothstep(1.-L-.06,1.-L+.1,n*.86+.07);
+  if(i>0){sky*=1.-m;haze=mix(haze,1.-.9*pow(d,.6),m);rim=mix(rim,(.12+.88*smoothstep(.42,.9,n))*.62*(1.-.45*L)*smoothstep(1.7,.6,op),m);leaf=mix(leaf,.5+.5*n,m);}
+ }
+ if(p.y<hill){float z=clamp((YH-p.y)/YH,0.,1.);float m=smoothstep(0.,-px*2.,p.y-hill)*(1.-smoothstep(.0,.2,1.-haze)*step(.325,p.y)*0.);if(sky>.01||p.y<.33){float keep=p.y<.325?1.:clamp(haze,0.,1.);m*=keep>.55||p.y<.325?1.:0.;sky*=1.-m;haze=mix(haze,.9*pow(1.-z,2.6),m);rim=mix(rim,.0,m);leaf=mix(leaf,gn,m);}}
+ o=vec4(haze,rim,leaf,sky);}`;
+const LIT = `uniform vec4 W[7];uniform vec3 WH[7];
+vec3 wave(vec2 p){vec3 s=vec3(0);for(int i=0;i<7;i++){if(W[i].x<.001)continue;float d=length((p-vec2(0,W[i].y))*vec2(1.,.92)),x=(d-W[i].z)/(.05+.1*W[i].z);s+=WH[i]*W[i].x*exp(-x*x*(x>0.?5.:.9))*(1.-.35*d);}return s;}`;
+const WORLD = HEAD + `in vec2 uv;out vec4 o;uniform sampler2D T;uniform float A,t,b,bl,seat,S,clr,still;uniform float aw[7];uniform vec3 hue[7];uniform vec3 now;uniform vec4 C[6];uniform vec2 F;uniform float fin;` + NOISE + LIT + `
+void main(){vec2 p=vec2((uv.x-.5)*A,uv.y);vec2 tu=vec2(.5+(uv.x-.5)*(.945+.05*bl*smoothstep(.28,.9,uv.y))+.0016*still*sin(t*.5+uv.y*5.)*uv.y,uv.y);vec4 T0=texture(T,tu);float haze=T0.r,rim=T0.g,leaf=T0.b,sky=T0.a;
+ float life=(aw[0]+aw[1]+aw[2]+aw[3]+aw[4]+aw[5]+aw[6])/7.;vec3 wv=wave(p);
+ // sky
+ float h=clamp((p.y-YH)/(1.-YH),0.,1.);vec3 s=mix(vec3(.05,.095,.16),vec3(.014,.02,.06),pow(h,.7));s=mix(s,mix(vec3(.10,.10,.24),vec3(.03,.02,.11),h),aw[5]*.7);
+ vec2 mp=p-vec2(-min(A*.17,.11),.752);float md=length(mp),moon=smoothstep(.0262,.0240,md);s+=vec3(.36,.45,.6)*(.07*exp(-md*9.)+.2*exp(-md*34.));s=mix(s,vec3(.80,.85,.92)*(.50+.55*fb(mp*46.+4.))*(1.-.25*md/.026),moon);
+ for(int i=0;i<2;i++){vec2 g=p*(i<1?70.:38.);float a=t*.0012*still;g=mat2(cos(a),sin(a),-sin(a),cos(a))*(g-vec2(0,60.));vec2 c=floor(g);float r=h2(c+float(i)*31.);if(r>.86){vec2 q=fract(g)-.5-.7*vec2(h2(c+3.)-.5,h2(c+7.)-.5);float k=exp(-dot(q,q)*(i<1?75.:130.))*(.5+.5*sin(t*(.6+r*2.)+r*90.));s+=mix(vec3(.6,.7,1.),vec3(.8,.7,1.),r*3.-2.)*k*(.13+.95*aw[5]*(.65+.35*b))*(1.-moon);}}
+ // aurora: each breath hangs one curtain where he breathed
+ vec3 au=vec3(0);for(int i=0;i<6;i++){if(C[i].z<.001)continue;float y=p.y-.5,f=C[i].w,x=p.x-C[i].x-.06*sin(p.y*5.+t*.21+f)-.03*sin(p.y*11.-t*.33+f*2.);float e=x/(C[i].y*(1.+.35*b)),fold=.55+.45*sin(x*64.+sin(p.y*4.+t*.4+f)*1.7+f*5.);float body=exp(-e*e*1.1)*fold*smoothstep(.02,.16,y+.05*sin(x*22.+f+t*.3))*(1.-.5*smoothstep(.2,.6,y));au+=mix(mix(vec3(.25,.95,.72),vec3(.62,.36,1.),smoothstep(.05,.3,y+.06*sin(f*3.))),vec3(1.,.42,.78),smoothstep(.25,.52,y))*body*C[i].z;}
+ s+=au*(.25+.15*b)*(1.-.7*moon);
+vec3 s0=mix(vec3(.05,.09,.16),vec3(.07,.05,.17),aw[5]*.7);
+ // haze between the trunks
+ vec3 fog=mix(vec3(.065,.115,.165),vec3(.085,.15,.17),life)+au*.05;fog=mix(fog,vec3(.10,.095,.20),aw[5]*.35);float mst=fb(vec2(p.x*5.+t*.02*still,p.y*9.-t*.006));
+ vec3 col=mix(vec3(.0075,.013,.022),fog*(.8+.5*mst),haze);
+ float back=exp(-dot(p-vec2(0,seat+S*.55),p-vec2(0,seat+S*.55))*(16.-5.*b));
+ col+=vec3(.24,.34,.44)*rim*(.12+.34*back);{float ix=(p.y-.30)/.66*6.+.5*sin(p.x*9.);vec3 k=vec3(0);for(int i=0;i<7;i++){float q=ix-float(i);k+=hue[i]*aw[i]*exp(-q*q*.9);}col+=k*rim*(.10+.26*bl)+k*haze*.012*(1.+2.*bl);}
+ col+=rim*wv*.95+(haze*.16+.018)*wv*(.6+.8*mst);
+ col+=now*back*back*(.03+.1*b)*(.25+haze);
+ // ground
+ if(p.y<YH+.012&&sky<.5){float z=clamp((YH-p.y)/YH,0.,1.),g=step(rim,.002);float gr=vn(vec2(p.x/(.02+.3*z)*3.,z*60./(1.+3.*z)))*.6+.4*leaf;vec3 soil=mix(fog*.8,vec3(.010,.021,.022),smoothstep(0.,.5,z))*(.55+.75*gr);soil+=vec3(.01,.035,.018)*aw[0]*gr*(1.-.3*z);
+  float pool=length((p-vec2(0,seat-.012))*vec2(1.,2.9))/S;soil+=mix(vec3(.10,.16,.22),now,.45)*exp(-pool*pool*2.6)*(.16+.35*b)*(.5+.8*gr);soil*=1.-.62*exp(-pow(length((p-vec2(0,seat+.004))*vec2(1.,4.2))/S/.40,4.));soil+=wv*.34*(.35+gr)*(.5+.5*z);
+  if(p.y<.325||haze>.02)col=mix(col,soil,g*smoothstep(YH+.004,YH-.01,p.y));
+  float e=(p.x-creekX(p.y))/creekW(p.y),front=smoothstep(0.,.10,aw[1]*3.8-z-.06*vn(p*40.)),wet=smoothstep(1.03,.90,abs(e)+.13*(vn(vec2(p.x*46.,p.y*90.))-.5))*front;
+  if(wet>.003){float sc=1./(.12+z);vec2 rp=vec2(p.x*26.*sc,p.y*120.*sc);float r1=vn(rp+vec2(t*.22,t*.5)*still),r2=vn(rp*vec2(1.9,2.3)+vec2(-t*.3,t*.4)*still),rr=(r1+r2-1.);
+   float X=p.x+rr*.016*(.4+z),yr=seat+.006,Y=seat+S*.03+(seat-.058-p.y)*2.65+rr*.03;vec3 wa=mix(vec3(.008,.020,.036),s0*.55,.35+.35*r1)+fog*.10;
+   for(int i=0;i<7;i++){float cy=i==0?.075:i==1?.205:i==2?.345:i==3?.515:i==4?.712:i==5?.864:1.02;float dy=(Y-(seat+S*cy)),g=exp(-X*X*1500.-dy*dy*1300.)*1.25+.17*exp(-X*X*150.-dy*dy*420.);wa+=hue[i]*aw[i]*g*(.42+.75*b)*(.7+.6*r2);}
+   for(int i=0;i<6;i++){if(C[i].z<.001)continue;float q=(p.x-C[i].x+rr*.03)/(C[i].y*1.5);wa+=mix(vec3(.55,.3,.9),vec3(.2,.8,.7),smoothstep(.05,.2,p.y))*exp(-q*q)*C[i].z*(.045+.045*b)*(.5+r1);}
+   float sp=pow(clamp(r1*.55+r2*.55,0.,1.),9.);wa+=sp*vec3(.5,.62,.8)*(.35+.5*b)+wv*(.22+.9*sp);wa+=mix(vec3(.10,.15,.20),hue[1],.55)*exp(-pow((abs(e)-.97)*11.,2.))*(.10+.22*b);
+   wa+=hue[1]*smoothstep(.0,.05,aw[1])*(1.-smoothstep(.03,.14,aw[1]*3.8-z))*.5;col=mix(col,wa,wet);}}
+ col=mix(col,s,sky);
+ float fd=length((p-F));col+=now*fin*.07*exp(-fd*fd*260.);
+ o=vec4(col,1);}`;
+// the sitter: a quiet shape with the breath rising inside it
+const SIT_V = HEAD + `out vec2 q;out vec2 P;uniform float A,S,seat;void main(){vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1);q=mix(vec2(-.72,-.2),vec2(.72,1.32),c);P=vec2(q.x*S,seat+q.y*S);gl_Position=vec4(P.x/A*2.,P.y*2.-1.,0,1);}`;
+const SIT_F = HEAD + `in vec2 q;in vec2 P;out vec4 o;uniform float t,b,clr,top,A;uniform float aw[7];uniform vec3 hue[7];uniform vec3 now;uniform float ember;` + NOISE + LIT + `
+float cap(vec2 p,vec2 a,vec2 c,float r0,float r1){vec2 d=c-a;float h=clamp(dot(p-a,d)/dot(d,d),0.,1.);return length(p-a-d*h)-mix(r0,r1,h);}
+float sm(float a,float c,float k){float h=max(k-abs(a-c),0.)/k;return min(a,c)-h*h*k*.25;}
+float wid(float y){float w=mix(.136,.112,smoothstep(.10,.32,y));w=mix(w,.143,smoothstep(.33,.57,y));w=mix(w,.112,smoothstep(.60,.69,y));w=mix(w,.036,smoothstep(.655,.755,y));return w;}
+float body(vec2 p){p.y-=.010*b*smoothstep(.1,.6,p.y);float x=abs(p.x),y=p.y,w=wid(y)*(1.+.06*b*smoothstep(.25,.5,y));float sl=(wid(y-.012)-wid(y+.012))/.024;vec2 q=vec2(x,y);
+ float d=max((x-w)/sqrt(1.+sl*sl),max(y-.77,.08-y));d=sm(d,cap(q,vec2(0,.668),vec2(.120,.632),.040,.050),.05);
+ float a=cap(q,vec2(.136+.006*b,.618),vec2(.196,.405),.047,.037);a=sm(a,cap(q,vec2(.196,.405),vec2(.262,.178),.037,.024),.035);a=sm(a,cap(q,vec2(.262,.172),vec2(.283,.150),.022,.016),.02);d=sm(d,a,.03);
+ float l=cap(q,vec2(.06,.104),vec2(.308,.086),.092,.063);l=sm(l,cap(q,vec2(.308,.078),vec2(.03,.036),.056,.044),.04);d=sm(d,l,.04);d=sm(d,cap(q,vec2(0,.71),vec2(0,.79),.039,.034),.035);
+ vec2 hd=(p-vec2(0,.858))/vec2(.0585+.0055*clamp((y-.858)*12.,-1.,1.),.080);return sm(d,(length(hd)-1.)*.065,.022);}
+float ros(vec2 v,float n,float r,float sp){float a=atan(v.y,v.x)+sp,l=length(v)/r,k=abs(cos(a*n*.5)),e=.5+.5*pow(k,.7);float line=exp(-pow((l-e)*9.,2.))*(.35+.65*k),in2=exp(-pow((l-e*.58)*10.,2.))*.5*k;return (line+in2)*smoothstep(1.3,1.,l);}
+void main(){float d=body(q),px=fwidth(q.y)*1.2,m=smoothstep(px,-px,d);vec2 g=vec2(dFdx(d),dFdy(d));g/=length(g)+1e-5;
+ float edge=exp(-abs(d)*46.),thin=exp(-abs(d)*190.);vec3 wv=wave(P);
+ float fu=q.x/max(.04,wid(q.y-.009*b)),cloth=smoothstep(.80,.70,q.y);float fold=vn(vec2(fu*5.5+sin(q.y*5.)*.35,q.y*1.7+3.))*.6+.4*vn(vec2(fu*13.,q.y*2.6));float lap=smoothstep(.20,.15,q.y);fold=mix(fold,vn(vec2(abs(q.x)*3.2,(q.y+.30*q.x*q.x)*26.)),lap);fold=mix(.5,smoothstep(.1,.9,fold),max(lap*.5,.6*smoothstep(.66,.5,q.y)*smoothstep(1.05,.8,abs(fu))));
+ vec3 c=(vec3(.011,.017,.032)+vec3(.014,.022,.034)*smoothstep(0.,1.,q.y))*(.6+.8*fold);c+=vec3(.32,.42,.56)*edge*(.10+.30*clamp(g.y*.8-g.x*.35,0.,1.));c+=wv*edge*.35;
+ c=mix(c,vec3(.02,.016,.055)+.035*fb(q*7.+t*.02),clr*.8);if(clr>.01){vec2 gg=q*34.;vec2 ce=floor(gg);float r=h2(ce);vec2 f=fract(gg)-.5-.74*vec2(h2(ce+3.)-.5,h2(ce+8.)-.5);c+=clr*step(.72,r)*exp(-dot(f,f)*60.)*(.6+.4*sin(t*(1.+r*2.)+r*60.))*vec3(.8,.85,1.)*(.7+.6*b);c+=clr*thin*(.3+.5*b)*mix(vec3(.7,.75,1.),now,.3);}
+ float fr=mix(.02,top,smoothstep(0.,.9,b)),cw=.011+.02*b;vec3 glow=vec3(0),soft=vec3(0);
+ // the breath climbs the spine as far as it has woken
+ {float y=clamp(q.y,.05,min(fr,1.05));vec3 h=hue[0];for(int i=1;i<7;i++){float a=i==1?.075:i==2?.205:i==3?.345:i==4?.525:i==5?.725:.885,e=i==1?.205:i==2?.345:i==3?.515:i==4?.712:i==5?.864:1.02;h=mix(h,hue[i],smoothstep(a,e,y));}float dd=length(vec2(q.x,q.y-y));float bb=b*(.45+.55*smoothstep(.0,.35,b));glow+=h*exp(-dd*dd/(cw*cw))*.34*bb;soft+=h*exp(-dd*9.)*.30*bb;}
+ {float f=1.04*smoothstep(0.,.95,b),y=clamp(q.y,.05,f),dd=length(vec2(q.x,q.y-y));soft+=mix(vec3(.45,.60,.85),now,.45)*(exp(-dd*7.5)*.17+exp(-dd*dd*900.)*.10)*b;}
+ for(int i=0;i<7;i++){float a=aw[i];float y=i==0?.075:i==1?.205:i==2?.345:i==3?.515:i==4?.712:i==5?.864:1.02;y+=.008*b*smoothstep(.1,.6,y);float n=i==0?4.:i==1?6.:i==2?10.:i==3?12.:i==4?16.:i==5?2.:24.;vec2 v=q-vec2(0,y);float l=length(v);float e=ember==float(i)?.28+.2*sin(t*1.7):0.;float lit=max(a,e*.55);if(lit<.004)continue;
+  float r=(i==6?.072:.05)*(.55+.45*a)*(1.+.2*b);glow+=hue[i]*(exp(-l*l*1500.)*(.5+.9*lit)*lit*1.5+ros(v,n,r,i==5?0.:t*.05*(mod(float(i),2.)<.5?1.:-1.))*a*(.44+.46*b));glow+=vec3(1.)*exp(-l*l*6200.)*lit*.5;soft+=hue[i]*exp(-l*12.)*.30*a*(.4+.9*b);}
+ float halo=exp(-max(d,0.)*20.)*(1.-m)*(.035+.11*b);vec3 hz=mix(vec3(.3,.42,.6),now,.5)*halo;
+ glow+=soft*mix(.55,.35+1.0*fold,m);o=vec4(c*m+glow*(.25+.75*max(m,.55))+hz,m*(1.-.35*clr));}`;
+// plants: one shared shape each, bent and unrolled as they grow
+const PL_V = HEAD + `layout(location=0)in vec4 v;layout(location=1)in vec4 i0;layout(location=2)in vec4 i1;layout(location=3)in vec4 i2;out vec4 c0;out vec3 c1;out vec3 c2;flat out int K;out vec2 P;uniform float A,t,b,bl,still;uniform int kind;
+mat2 R(float a){return mat2(cos(a),sin(a),-sin(a),cos(a));}
+void main(){float z=i0.z,sd=i2.w,age=max(0.,t-i1.z);vec2 p=vec2(0),root=i0.xy;float g,s=v.x,sway=sin(t*.8+root.x*9.+sd*6.)*.05*still+.03*sin(t*1.9+sd*20.)*still;K=kind;
+ if(kind<2){g=1.-exp(-age*(kind==1?1.1:1.8));float a=i1.x+(i1.y+sway*3.-i1.x*.25*bl)*s*.8;p=vec2(sin(a),cos(a))*s*z*g;vec2 n=vec2(cos(a),-sin(a));float w=kind==0?.10*(1.-.8*s):mix(.018,.011,s);if(kind==1&&s>.84){float u=(s-.92)*12.5;w=.042*sqrt(max(0.,1.-u*u))*(1.-.25*u)+.002;}p+=n*v.y*w*z*min(1.,g*1.3);c0=vec4(s,v.y,sd,g);}
+ else if(kind==2){g=1.-exp(-age*.62);g=clamp(g*1.06,0.,1.);float L=z*(.25+.75*g),coil=mix(11.,.95-.8*bl,smoothstep(0.,1.,g))*sign(i1.y),th=i1.x*(.55+.45*g);vec2 q=vec2(0);float ds=s/11.;for(int i=0;i<11;i++){float u=(float(i)+.5)*ds;float a=th+(i1.y*.5+sway*1.6)*u+coil*u*u*u*(1.15);q+=vec2(sin(a),cos(a))*ds*L;if(i==10)th=a;}
+  float side=v.y,u=v.z;if(side==0.){p=q+vec2(cos(th),-sin(th))*v.w*(.016-.011*s)*z;c0=vec4(s,v.w*.5,sd,g);}else{float pr=pow(sin(3.14*clamp(s*.93+.07,0.,1.)),.6)*(1.-.55*s),op=smoothstep(s*.85,s*.85+.35,g*1.2);float ln=.34*pr*z*op,a=th+side*(1.18-.35*s)*(.35+.65*op)+side*.35*u-side*.1*bl;vec2 dr=vec2(sin(a),cos(a)),n=vec2(dr.y,-dr.x);float wd=.036*z*(.35+pr)*sin(3.14*min(1.,u*.86+.12))*op;p=q+dr*ln*u+n*v.w*wd;c0=vec4(s,v.w,sd,g);c1.x=u;}}
+ else{g=1.-exp(-age*.8);float op=(.42+.58*smoothstep(0.,1.,bl))*g,ring=v.z,a=v.y+i1.x+ring*.35,u=s;float R0=z*(ring<.5?1.:.62)*g;float e=mix(1.15,.16+ring*.45,op);vec2 f=vec2(cos(a),sin(a));float w=.30*sin(3.14*pow(u,.72))*(ring<.5?1.:.85);vec2 d=f*u*cos(e)+vec2(-f.y,f.x)*v.w*w*(.45+.55*op);p=vec2(d.x,d.y*.40+u*sin(e)*.72)*R0;p.y+=.0016*sin(t*1.3+sd*9.)*still;root.x+=.002*sin(t*.5+sd*30.)*still;c0=vec4(u,v.w,sd,g);c1.x=ring;}
+ c2=i2.xyz;P=root+p;c1.yz=vec2(root.y,i2.y);gl_Position=vec4(P.x/A*2.,P.y*2.-1.,0,1);c1=vec3(c1.x,root.y,age);}`;
+const PL_F = HEAD + `in vec4 c0;in vec3 c1;in vec3 c2;flat in int K;in vec2 P;out vec4 o;uniform float b,t;uniform vec3 tint[4];uniform float life;` + LIT + `
+void main(){float s=c0.x,e=abs(c0.y),sd=c0.z,g=c0.w;vec3 w=wave(P);float dep=clamp(1.-c1.y/.455,0.,1.);vec3 h=K>=2?c2:tint[K];float fresh=exp(-c1.z*.55),al,fogk=.55*(1.-dep)*(1.-dep);vec3 c;
+ if(K==0){al=smoothstep(1.,.5,e);c=mix(vec3(.012,.04,.02),vec3(.07,.23,.09)*(.6+.8*sd),s)*(.5+.55*b+.4*life);c+=h*s*s*(fresh*.5+.05);c+=w*(.06+.45*s);}
+ else if(K==1){al=smoothstep(1.,.45,e);float cp=smoothstep(.82,.86,s);c=mix(vec3(.10,.035,.022),h*(.55+.65*b+fresh)*(1.25-.6*e*e),cp);c+=w*(.1+.5*cp)+vec3(1,.7,.6)*cp*.25*exp(-pow((c0.y+.3)*3.,2.));}
+ else if(K==2){float u=c1.x;al=smoothstep(1.,.62,e);vec3 dk=vec3(.006,.030,.026),lt=h*vec3(.30,.34,.30);c=mix(dk,lt,.12+.45*s+.3*sd)*(.55+.22*b+.25*life)*(.7+.45*(1.-e));float vein=exp(-e*e*26.);c+=h*vec3(.8,1.,.8)*vein*(.05+.34*b+.5*fresh)*(.25+.75*s)*(1.-.6*u);c+=h*fresh*.22*s+h*.14*smoothstep(.8,1.,s)*(.4+b);c+=w*(.05+.3*vein+.12*s);}
+ else{float u=s;al=smoothstep(1.,.75,e);c=mix(h*1.1+vec3(.1,.12,.1),h*vec3(1.,.55,.5),smoothstep(.0,1.,u))*(.36+.44*b+.4*fresh)*(.6+.5*(1.-e))*(c1.x>.5?1.2:.8)*(.55+.45*u);c+=vec3(1.,.8,.45)*exp(-u*7.)*(.3+.45*b);c+=w*.4;}
+ c=mix(c,c*.6+vec3(.05,.09,.13)*.6,fogk);al*=smoothstep(0.,.05,g);o=vec4(c*al,al*(K==3?.9:.96));}`;
+const SP_V = HEAD + `layout(location=0)in vec4 a;layout(location=1)in vec4 c;layout(location=2)in vec2 k;out vec2 q;out vec4 h;flat out float kd;uniform float A;uniform sampler2D T;void main(){vec2 u=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;q=u;h=c;kd=k.y;float L=length(a.zw);vec2 p;if(k.y==1.||k.y==4.){vec2 d=a.zw-a.xy,n=normalize(vec2(-d.y,d.x)+1e-6);p=mix(a.xy,a.zw,u.x*.5+.5)+n*u.y*k.x;}else{vec2 x=a.zw,y=vec2(-x.y,x.x);if(k.x>0.)y*=k.x;p=a.xy+x*u.x+y*u.y;}if(k.y==2.||k.y==1.){h*=.06+.94*textureLod(T,vec2(a.x/A+.5,a.y),0.).a;}gl_Position=vec4(p.x/A*2.,p.y*2.-1.,0,1);}`;
+const SP_F = HEAD + `in vec2 q;in vec4 h;flat in float kd;out vec4 o;void main(){float d=dot(q,q),v;if(kd==1.||kd==4.)v=exp(-q.y*q.y*4.)*smoothstep(1.,.9,abs(q.x));else if(kd==2.){v=exp(-d*26.)*1.3+exp(-d*5.)*.3+.55*(exp(-abs(q.x)*7.-abs(q.y)*60.)+exp(-abs(q.y)*7.-abs(q.x)*60.));v*=smoothstep(1.,.5,d);}else if(kd==3.){float l=sqrt(d);v=exp(-pow((l-.82)*13.,2.));}else v=(exp(-d*22.)*1.2+exp(-d*4.5)*.26)*smoothstep(1.,.6,d);o=vec4(mix(h.rgb,vec3(1),kd==3.?0.:.5*exp(-d*30.))*v*h.a,0);}`;
+// a bird is two wings and a line, drawn by light on its edges
+const BD_V = HEAD + `layout(location=0)in vec2 v;layout(location=1)in vec4 a;layout(location=2)in vec4 c;out vec2 q;out float l;uniform float A;void main(){float s=v.x,u=abs(s),f=c.x;q=v;float ch=.34*pow(1.-u,.7)+.03;vec2 p=vec2(s*.98,-(v.y*.5+.5)*ch-u*u*.42*(1.-.3*f)+.12*u);p.y=p.y*.55+u*(1.1-.35*u)*f*.75;p.x*=1.-.28*abs(f);if(u<.07){p.y-=(v.y<0.?.0:-.10)+(v.y<0.?.26:0.)*(1.-u/.07);p.x*=.8;}vec2 d=a.zw;p=vec2(p.x*d.x-p.y*d.y,p.x*d.y*.5+p.y*abs(d.x)+p.y*.2)*c.y;vec2 P=a.xy+p;l=c.z;gl_Position=vec4(P.x/A*2.,P.y*2.-1.,0,1);}`;
+const BD_F = HEAD + `in vec2 q;in float l;out vec4 o;uniform vec3 H;void main(){float e=smoothstep(.2,1.,-q.y)*.25+smoothstep(-.1,1.,q.y)*.9+.25*smoothstep(.2,0.,abs(q.x));o=vec4(mix(vec3(.02,.05,.12),H*1.15+.08,e*(.45+.55*l)),.94);}`;
+const DOWN = HEAD + `in vec2 uv;out vec4 o;uniform sampler2D T;uniform vec2 d;uniform float k;void main(){vec3 s=vec3(0);for(int i=-4;i<=4;i++){float w=exp(-float(i*i)/7.);vec3 c=texture(T,uv+d*float(i)).rgb;if(k>.5)c=max(c-.16,0.)*1.1;s+=c*w;}o=vec4(s/4.62,1);}`;
+const COMP = HEAD + `in vec2 uv;out vec4 o;uniform sampler2D T,B;uniform float t,b,wk;` + NOISE + `void main(){vec3 c=texture(T,uv).rgb+texture(B,uv).rgb*(.72+.2*b);vec2 q=uv-.5;c*=1.-dot(q,q)*(.8-.35*b);c=1.-exp(-c*(1.5+.1*b));c=mix(vec3(dot(c,vec3(.3,.55,.15))),c,1.06);c*=wk;c+=(h2(gl_FragCoord.xy+fract(t)*91.)-.5)/210.;o=vec4(pow(max(c,0.),vec3(.86)),1);}`;
+const Look = {
+  init(cv) {
+    this.cv = cv; const gl = this.gl = cv.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance', preserveDrawingBuffer: !!window.__test }); if (!gl) return false; this.P = {};
+    const mk = (n, v, f) => { const p = gl.createProgram(); for (const [k, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const h = gl.createShader(k); gl.shaderSource(h, s); gl.compileShader(h); if (!gl.getShaderParameter(h, gl.COMPILE_STATUS)) console.error(n, gl.getShaderInfoLog(h)); gl.attachShader(p, h); } gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) console.error(n, gl.getProgramInfoLog(p)); const u = {}; for (let i = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) - 1; i >= 0; i--) { const a = gl.getActiveUniform(p, i); u[a.name.replace('[0]', '')] = gl.getUniformLocation(p, a.name); } this.P[n] = { p, u }; };
+    mk('trees', FULL, TREES); mk('world', FULL, WORLD); mk('sit', SIT_V, SIT_F); mk('plant', PL_V, PL_F); mk('spr', SP_V, SP_F); mk('bird', BD_V, BD_F); mk('down', FULL, DOWN); mk('comp', FULL, COMP);
+    this.none = gl.createVertexArray();
+    // shapes
+    const blade = [], frond = [], flower = [], fi = [], li = []; for (const s of [0, .2, .4, .6, .75, .84, .846, .856, .87, .89, .92, .95, .97, .984, .994, 1]) blade.push(s, -1, 0, 0, s, 1, 0, 0);
+    const quad = (V, I, n, f) => { const o = V.length / 4; for (let i = 0; i <= n; i++) for (const e of [-1, 1]) V.push(...f(i / n, e)); for (let i = 0; i < n; i++) I.push(o + i * 2, o + i * 2 + 1, o + i * 2 + 2, o + i * 2 + 1, o + i * 2 + 3, o + i * 2 + 2); };
+    for (let i = 1; i < 19; i++) for (const s of [-1, 1]) quad(frond, fi, 4, (u, e) => [i / 19.5 + .012 * s, s, u, e]); quad(frond, fi, 18, (u, e) => [u, 0, 0, e]);
+    for (let r = 0; r < 2; r++) for (let i = 0, n = r ? 7 : 11; i < n; i++) quad(flower, li, 6, (u, e) => [u, i / n * 2 * PI, r, e]);
+    const inst = (v, idx, n) => { const a = gl.createVertexArray(), vb = gl.createBuffer(), ib = gl.createBuffer(); gl.bindVertexArray(a); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0); if (idx) { const eb = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, eb); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(idx), gl.STATIC_DRAW); } gl.bindBuffer(gl.ARRAY_BUFFER, ib); for (let k = 0; k < 3; k++) { gl.enableVertexAttribArray(k + 1); gl.vertexAttribPointer(k + 1, 4, gl.FLOAT, false, 48, k * 16); gl.vertexAttribDivisor(k + 1, 1); } return { a, ib, n: idx ? idx.length : v.length / 4, idx: !!idx, cnt: 0, cut: 0 }; };
+    this.M = [inst(blade), inst(blade), inst(frond, fi), inst(flower, li)];
+    { const a = this.sv = gl.createVertexArray(), b = this.sb = gl.createBuffer(); gl.bindVertexArray(a); gl.bindBuffer(gl.ARRAY_BUFFER, b); for (const [k, n, o] of [[0, 4, 0], [1, 4, 16], [2, 2, 32]]) { gl.enableVertexAttribArray(k); gl.vertexAttribPointer(k, n, gl.FLOAT, false, 40, o); gl.vertexAttribDivisor(k, 1); } this.sd = new Float32Array(1100 * 10); }
+    { const w = []; for (let i = 0; i <= 28; i++) w.push(i / 14 - 1, -1, i / 14 - 1, 1); const a = this.bv = gl.createVertexArray(), v = gl.createBuffer(), b = this.bb = gl.createBuffer(); gl.bindVertexArray(a); gl.bindBuffer(gl.ARRAY_BUFFER, v); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(w), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.bindBuffer(gl.ARRAY_BUFFER, b); for (const [k, o] of [[1, 0], [2, 16]]) { gl.enableVertexAttribArray(k); gl.vertexAttribPointer(k, 4, gl.FLOAT, false, 32, o); gl.vertexAttribDivisor(k, 1); } this.bn = 58; this.bd = new Float32Array(20 * 8); }
+    gl.bindVertexArray(null); this.hueF = new Float32Array(HUE.flat()); this.soft = 1; this.wk = 0; return true;
+  },
+  tex(w, h) { const gl = this.gl, t = gl.createTexture(), f = gl.createFramebuffer(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); return { t, f, w, h }; },
+  size(w, h, dpr) { const gl = this.gl; w = max(2, floor(w * dpr)); h = max(2, floor(h * dpr)); if (this.w === w && this.h === h) return; this.w = this.cv.width = w; this.h = this.cv.height = h; for (const k of ['T', 'S', 'L', 'B1', 'B2']) if (this[k]) { gl.deleteTexture(this[k].t); gl.deleteFramebuffer(this[k].f); } const q = .72; this.T = this.tex(w, h); this.S = this.tex(w, h); this.L = this.tex(floor(w * q), floor(h * q)); this.B1 = this.tex(w >> 2 || 1, h >> 2 || 1); this.B2 = this.tex(w >> 2 || 1, h >> 2 || 1);
+    const { p, u } = this.P.trees; gl.useProgram(p); gl.disable(gl.BLEND); gl.bindFramebuffer(gl.FRAMEBUFFER, this.T.f); gl.viewport(0, 0, w, h); gl.uniform1f(u.A, w / h); gl.uniform1f(u.px, .8 / h); gl.bindVertexArray(this.none); gl.drawArrays(gl.TRIANGLES, 0, 3); this.mud = -1; },
+  waves(u, G) { const W = [], H = []; for (let i = 0; i < 7; i++) { const w = G.waves[i]; if (!w || G.t < w.t || G.t - w.t > 7) { W.push(0, 0, 0, 0); H.push(0, 0, 0); continue; } const a = G.t - w.t, r = .06 + a * (.30 + .05 * w.f) * (1 + .12 * a); W.push((.35 + .65 * w.f) * ss(0, .25, a) * ss(1.5, .5, r), w.y, r, 0); H.push(...w.h); } this.gl.uniform4fv(u.W, W); this.gl.uniform3fv(u.WH, H); },
+  // plants stand in order, far to near, and only move house when something new comes up
+  pack(G) { if (this.mud === G.mud) return; this.mud = G.mud; const gl = this.gl, L = [[], [], [], []]; for (const p of G.plants) L[p.k].push(p); this.kinds = L; L.forEach((l, k) => { l.sort((a, b) => b.y - a.y); const d = new Float32Array(l.length * 12); let cut = 0; l.forEach((p, i) => { if (p.y > G.seat - .012) cut = i + 1; d.set([p.x, p.y, p.z, 0, p.l, p.c, p.t, 0, p.h[0], p.h[1], p.h[2], p.q], i * 12); }); const m = this.M[k]; m.cnt = l.length; m.cut = cut; gl.bindBuffer(gl.ARRAY_BUFFER, m.ib); gl.bufferData(gl.ARRAY_BUFFER, d, gl.DYNAMIC_DRAW); }); },
+  plants(G, front) { const gl = this.gl, { p, u } = this.P.plant; gl.useProgram(p); gl.uniform1f(u.A, G.A); gl.uniform1f(u.t, G.t); gl.uniform1f(u.b, G.b); gl.uniform1f(u.bl, this.bl); gl.uniform1f(u.still, this.still); gl.uniform1f(u.life, G.aw.reduce((a, b) => a + b) / 7); gl.uniform3fv(u.tint, [...HUE[0], ...HUE[0], ...HUE[3], ...HUE[1]]); this.waves(u, G);
+    for (const k of [3, 0, 1, 2]) { const m = this.M[k], a = front ? m.cut : 0, n = front ? m.cnt - m.cut : m.cut; if (!n) continue; gl.uniform1i(u.kind, k); gl.bindVertexArray(m.a); gl.bindBuffer(gl.ARRAY_BUFFER, m.ib); for (let j = 0; j < 3; j++) gl.vertexAttribPointer(j + 1, 4, gl.FLOAT, false, 48, a * 48 + j * 16); m.idx ? gl.drawElementsInstanced(gl.TRIANGLES, m.n, gl.UNSIGNED_SHORT, 0, n) : gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, m.n, n); } },
+  spr(x, y, ax, ay, h, a, k = 0, r = 0) { if (this.sn > 1090) return; this.sd.set([x, y, ax, ay, h[0], h[1], h[2], a, r, k], this.sn++ * 10); },
+  sprites(G) { const gl = this.gl, t = G.t; this.sn = 0; const e = .0072, trail = (P, h, a) => { for (let i = 1; i < P.length; i++) { const k = a * (.35 + .65 * i / P.length); this.spr(P[i - 1][0], P[i - 1][1], P[i][0], P[i][1], h, .6 * k, 4, .0016); this.spr(P[i - 1][0], P[i - 1][1], P[i][0], P[i][1], h, .16 * k, 4, .011); this.spr(P[i][0], P[i][1], .008, 0, h, .75 * k); } };
+    const nh = HUE[G.stage > 6 ? (G.breaths + 1) % 7 : G.stage]; if (G.down && !G.spent && G.path.length) trail([...G.path, [G.fx, G.fy]], nh, .35 + .65 * G.b); if (G.trail.length) { const a = 1 - (t - G.trailT) / 2.2; if (a > 0) trail(G.trail, G.trailH, a * a); }
+    for (const o of G.shoot) { const k = (t - o.t) / o.d; if (k > 0) { const q = k - .22 * sin(PI * k); this.spr(o.x + o.dx * q, o.y + o.dy * q, o.x + o.dx * k, o.y + o.dy * k, [.8, .84, 1], sin(PI * k), 1, .0016); } }
+    for (const l of G.lines) this.spr(l.a.x, l.a.y, l.b.x, l.b.y, HUE[5], (.14 + .3 * G.b) * ss(0, 2, t - l.t), 1, .0009);
+    for (const s of G.stars) { const a = t - s.t, z = .0115 * s.s * (1 + 2.4 * exp(-a * 1.8)) * (.85 + .3 * G.b); this.spr(s.x, s.y, z, 0, [.74, .74, 1], ss(0, .4, a) * (.75 + .25 * sin(t * (1 + s.q * 2) + s.q * 50)), 2); }
+    for (const f of G.flies) { const v = hypot(f.vx, f.vy), c = f.vx / (v + .001), s = f.vy / (v + .001), z = e * f.s * (1 + min(.9, v * 3)), gl2 = .35 + .65 * clamp(.5 + .8 * sin(t * (1.1 + f.q) + f.p)); this.spr(f.x, f.y, c * z, s * z, [1, .86, .36], (gl2 + G.b * .7) * .95, 0, 1 / (1 + min(.9, v * 3))); }
+    for (const m of G.motes) { const k = m.t / m.d, q = m.k === 2 ? 1 - (1 - k) ** 2 : m.k ? 1 - (1 - k) ** 1.7 : k * k * (1.6 - .6 * k), nx = -(m.y1 - m.y0), ny = m.x1 - m.x0, c = sin(q * PI) * m.w, x = mix(m.x0, m.x1, q) + nx * c * 2, y = mix(m.y0, m.y1, q) + ny * c * 2, z = .0062 * m.s * (m.k === 1 ? 1.5 : 1), L = hypot(nx, ny) + .001, st = m.k === 2 ? 1 : 1.9; this.spr(x, y, ny / L * z * st, -nx / L * z * st, m.h, .85 * min(1, k * 7) * (m.k === 1 ? 1 : 1 - k * k), 0, 1 / st); }
+    for (const o of G.birds) if (o.sing > 0) for (let i = 0; i < 2; i++) { const k = 1 - o.sing - i * .22; if (k > 0) { const z = .012 + .06 * k; this.spr(o.x, o.y, z, 0, HUE[4], .55 * (1 - k) ** 1.5, 3); } }
+    if (this.press > .01) { const z = .034 + .05 * G.b; this.spr(G.fx, G.fy, z, 0, mixh(HUE[min(6, G.stage)], [1, 1, 1], .35), .13 * this.press * (1 - .5 * G.b), 3); this.spr(G.fx, G.fy, .03 + .03 * G.b, 0, HUE[min(6, G.stage)], .3 * this.press); }
+    if (!this.sn) return; const { p, u } = this.P.spr; gl.useProgram(p); gl.uniform1f(u.A, G.A); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.T.t); gl.bindVertexArray(this.sv); gl.bindBuffer(gl.ARRAY_BUFFER, this.sb); gl.bufferData(gl.ARRAY_BUFFER, this.sd.subarray(0, this.sn * 10), gl.DYNAMIC_DRAW); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.sn); },
+  birds(G) { if (!G.birds.length) return; const gl = this.gl, { p, u } = this.P.bird, d = this.bd; G.birds.forEach((o, i) => { const gld = .5 + .5 * sin(G.t * .7 + o.q * 9), f = sin(G.t * (7 - 1.6 * o.s) + o.q * 40) * (.12 + .88 * ss(.45, .6, gld)) * .8 + .16, v = hypot(o.px, o.py) + .01, tilt = clamp(o.px / v * .5 + o.py * 2, -.6, .6); d.set([o.x, o.y, cos(tilt), sin(tilt), f, .034 * o.s, .5 + .5 * o.sing + .3 * G.b, 0], i * 8); }); gl.useProgram(p); gl.uniform1f(u.A, G.A); gl.uniform3fv(u.H, HUE[4]); gl.bindVertexArray(this.bv); gl.bindBuffer(gl.ARRAY_BUFFER, this.bb); gl.bufferData(gl.ARRAY_BUFFER, d, gl.DYNAMIC_DRAW); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, this.bn, G.birds.length); },
+  bl: 0, press: 0, still: 1,
+  tick(G, dt) { this.bl += (G.b - this.bl) * (1 - exp(-dt * 1.9)); this.press += ((G.down && !G.spent ? 1 : 0) - this.press) * (1 - exp(-dt * 7)); this.wk += (1 - this.wk) * (1 - exp(-dt * .8)); const h = G.stage > 6 ? HUE[G.breaths % 7] : HUE[G.stage]; this.now = mixh(this.now || h, h, 1 - exp(-dt * 1.4)); this.top = (this.top || 0) + (SPINE[min(6, G.stage)] + .02 - (this.top || 0)) * (1 - exp(-dt * 1.2)); },
+  draw(G) { const gl = this.gl; this.pack(G); gl.disable(gl.BLEND); gl.bindVertexArray(this.none); let q = this.P.world, u = q.u; gl.useProgram(q.p); gl.bindFramebuffer(gl.FRAMEBUFFER, this.L.f); gl.viewport(0, 0, this.L.w, this.L.h); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.T.t);
+    const C = []; for (let i = 0; i < 6; i++) { const c = G.cur[i]; c ? C.push(c.x, c.w, ss(0, 5, G.t - c.t), c.p) : C.push(0, 1, 0, 0); }
+    for (const [k, v] of [['A', G.A], ['t', G.t], ['b', G.b], ['bl', this.bl], ['seat', G.seat], ['S', G.S], ['clr', G.clear], ['still', this.still], ['fin', this.press]]) if (u[k]) gl.uniform1f(u[k], v); gl.uniform1fv(u.aw, G.aw); gl.uniform3fv(u.hue, this.hueF); gl.uniform3fv(u.now, this.now); gl.uniform4fv(u.C, C); gl.uniform2f(u.F, G.fx, G.fy); this.waves(u, G); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.L.f); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.S.f); gl.blitFramebuffer(0, 0, this.L.w, this.L.h, 0, 0, this.w, this.h, gl.COLOR_BUFFER_BIT, gl.LINEAR); gl.bindFramebuffer(gl.FRAMEBUFFER, this.S.f); gl.viewport(0, 0, this.w, this.h); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    this.birds(G); this.plants(G, false); q = this.P.sit; u = q.u; gl.useProgram(q.p); for (const [k, v] of [['A', G.A], ['t', G.t], ['b', G.b], ['seat', G.seat], ['S', G.S], ['clr', G.clear], ['top', this.top], ['ember', G.stage]]) if (u[k]) gl.uniform1f(u[k], v); gl.uniform1fv(u.aw, G.aw); gl.uniform3fv(u.hue, this.hueF); gl.uniform3fv(u.now, this.now); this.waves(u, G); gl.bindVertexArray(this.none); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    this.plants(G, true); this.sprites(G); gl.disable(gl.BLEND); gl.bindVertexArray(this.none);
+    q = this.P.down; u = q.u; gl.useProgram(q.p); gl.viewport(0, 0, this.B1.w, this.B1.h); gl.bindFramebuffer(gl.FRAMEBUFFER, this.B1.f); gl.bindTexture(gl.TEXTURE_2D, this.S.t); gl.uniform2f(u.d, 1.6 / this.B1.w, 0); gl.uniform1f(u.k, 1); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindFramebuffer(gl.FRAMEBUFFER, this.B2.f); gl.bindTexture(gl.TEXTURE_2D, this.B1.t); gl.uniform2f(u.d, 0, 1.6 / this.B1.h); gl.uniform1f(u.k, 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    q = this.P.comp; u = q.u; gl.useProgram(q.p); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, this.w, this.h); gl.bindTexture(gl.TEXTURE_2D, this.S.t); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, this.B2.t); gl.activeTexture(gl.TEXTURE0); gl.uniform1i(u.T, 0); gl.uniform1i(u.B, 1); gl.uniform1f(u.t, G.t); gl.uniform1f(u.b, G.b); gl.uniform1f(u.wk, this.wk); gl.drawArrays(gl.TRIANGLES, 0, 3); },
+};
+const mixh = (a, b, k) => [mix(a[0], b[0], k), mix(a[1], b[1], k), mix(a[2], b[2], k)];
 
-/* ------------------------------ STATE ------------------------------ */
-const S = {
-  started: false,
-  restUntil: 0,     // the quiet moment after a completed exhale
-  shimmer: 0,
-  // physiology
-  capacity: 3.0,        // seconds of comfortable breath-hold (trainable)
-  capacityMax: 8.0,
-  holdStart: 0,
-  holding: false,
-  refractory: 0,        // breaths remaining at reduced capacity
-  recentExhales: [],    // timestamps, for hyperventilation detection
-  hazeUntil: 0,
-  startleUntil: 0,
-  // presence
-  absorption: 0,        // 0..1, never explained in UI
-  // discovery
-  discovered: {},
-  firstBreathDone: false,
-  lastMoth: 0,
-  mothActive: null,
+// ---------- Sound, all made here: one voice of a slow chord for each center, air, crickets, water, and a small note for whatever comes up
+const hz = m => 440 * 2 ** ((m - 69) / 12), PENT = [0, 2, 4, 7, 9], VOICE = [38, 45, 50, 54, 57, 64, 69], note = n => 62 + PENT[((n % 5) + 5) % 5] + 12 * floor(n / 5);
+const Sound = { c: null, gate: {},
+  wake() { if (!this.c) { const A = window.AudioContext || window.webkitAudioContext; if (!A) return; try { const c = this.c = new A(), l = c.createDynamicsCompressor(), g = c.createGain(); l.threshold.value = -16; l.ratio.value = 8; l.attack.value = .004; g.gain.value = .9; l.connect(g); g.connect(c.destination); const o = this.out = c.createGain(); o.connect(l);
+      const sr = c.sampleRate, b = this.nz = c.createBuffer(1, sr * 2, sr), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = random() * 2 - 1; const ir = c.createBuffer(2, sr * 3.6, sr); for (let k = 0; k < 2; k++) { const q = ir.getChannelData(k); let y = 0; for (let i = 0; i < q.length; i++) { const t = i / q.length; y += ((random() * 2 - 1) - y) * (.45 * (1 - t) + .04); q[i] = y * (1 - t) ** 2.8 * min(1, i / (sr * .02)); } } const cv = this.wet = c.createConvolver(), w = c.createGain(); cv.buffer = ir; w.gain.value = .8; cv.connect(w); w.connect(o);
+      const lp = this.lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 400; lp.connect(o); lp.connect(cv); this.v = VOICE.map((m, i) => { const g = c.createGain(); g.gain.value = 0; g.connect(lp); for (const [k, a, dt] of [[1, 1, -3], [1.002, .8, 4], [2, i < 3 ? .5 : .16, 0], [3, i < 2 ? .28 : .05, 2]]) { const q = c.createOscillator(), e = c.createGain(); q.type = i < 2 && k < 1.5 ? 'triangle' : 'sine'; q.frequency.value = hz(m) * k; q.detune.value = dt; e.gain.value = a; q.connect(e); e.connect(g); q.start(); } return g; });
+      const air = (type, f, Q) => { const n = c.createBufferSource(), b = c.createBiquadFilter(), g = c.createGain(); n.buffer = this.nz; n.loop = true; b.type = type; b.frequency.value = f; b.Q.value = Q; g.gain.value = 0; n.connect(b); b.connect(g); g.connect(o); g.connect(cv); n.start(0, random()); return { f: b.frequency, g: g.gain }; }; this.air = air('bandpass', 400, .7); this.w1 = air('bandpass', 620, 1.4); this.w2 = air('bandpass', 1500, 2.2);
+      const cg = this.cr = c.createGain(); cg.gain.value = 0; cg.connect(o); cg.connect(cv); for (const [f, r, s] of [[4150, 27, .31], [4680, 23, .23]]) { const q = c.createOscillator(), a = c.createGain(), m = c.createOscillator(), mg = c.createGain(), e = c.createGain(), m2 = c.createOscillator(), g2 = c.createGain(); q.frequency.value = f; a.gain.value = .5; m.type = 'square'; m.frequency.value = r; mg.gain.value = .5; m.connect(mg); mg.connect(a.gain); e.gain.value = .5; m2.frequency.value = s; g2.gain.value = .5; m2.connect(g2); g2.connect(e.gain); q.connect(a); a.connect(e); e.connect(cg); for (const z of [q, m, m2]) z.start(); } } catch { this.c = null; return; } } if (this.c.state !== 'running' && !document.hidden) this.c.resume().catch(() => {}); },
+  hush(h) { if (this.c) (h ? this.c.suspend() : this.c.resume()).catch(() => {}); }, get on() { return this.c && this.c.state === 'running'; },
+  pan(x, wet = .7) { const c = this.c, p = c.createStereoPanner ? c.createStereoPanner() : c.createGain(), s = c.createGain(); if (p.pan) p.pan.value = clamp(x * 2, -.8, .8); p.connect(this.out); s.gain.value = wet; p.connect(s); s.connect(this.wet); return p; },
+  ring(m, v, d, x, parts, at = .006, t0 = 0) { if (!this.on) return; const c = this.c, t = c.currentTime + t0, g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + at); g.gain.exponentialRampToValueAtTime(.0004, t + d); g.connect(this.pan(x)); for (const [k, a] of parts) { const o = c.createOscillator(), q = c.createGain(); o.frequency.value = hz(m) * k; q.gain.value = a; o.connect(q); q.connect(g); o.start(t); o.stop(t + d + .05); } },
+  slide(f0, f1, d, v, x, t0 = 0) { if (!this.on) return; const c = this.c, t = c.currentTime + t0, o = c.createOscillator(), g = c.createGain(); o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + d * .8); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .012); g.gain.exponentialRampToValueAtTime(.0004, t + d); o.connect(g); g.connect(this.pan(x)); o.start(t); o.stop(t + d + .03); },
+  // the breath moves the whole chord; air goes up with it and down with it
+  tick(G) { if (!this.on) return; const t = this.c.currentTime, b = G.b, v = G.v, set = (p, x, k = .12) => p.setTargetAtTime(x, t, k); this.v.forEach((g, i) => set(g.gain, (i ? G.aw[i] : .45 + .55 * G.aw[0]) * (.22 + .78 * b) * [.10, .062, .056, .040, .034, .024, .019][i], .25)); set(this.lp.frequency, 320 + 1500 * b * b, .2); set(this.air.g, G.began ? (v > 0 ? min(.15, v * .30) : min(.12, -v * .20)) : 0, .08); set(this.air.f, v > 0 ? 420 + 1100 * b : 300 + 620 * b, .1); set(this.cr.gain, .0065 * (1 - .45 * b), .6); set(this.w1.g, G.aw[1] * .045 * (.7 + .5 * sin(t * 1.3) * sin(t * .71)), .4); set(this.w2.g, G.aw[1] * .02 * (.6 + .6 * sin(t * 2.1) * sin(t * .9 + 1)), .3); set(this.w1.f, 620 + 130 * sin(t * .8), .4); set(this.w2.f, 1500 + 420 * sin(t * 1.7), .3); },
+  sing(song, x, v) { song.forEach((n, i) => { const f = hz(note(n + 7)); this.slide(f * .94, f * (i % 2 ? 1.06 : 1), .17, .10 * v, x, i * .15 + (i > 1 ? .06 : 0)); }); },
+  ev(e, G) { const k = e[0]; if (k === 'tap') return this.slide(330, 560, .16, .2, e[1]); if (k === 'sing') return this.sing(e[1], e[2], e[3]);
+    if (k === 'wake') { const m = VOICE[e[1]] + 24; [0, 7, 12].forEach((s, i) => this.ring(m + s, .15 / (1 + i * .5), 5.5, (i - 1) * .2, [[1, 1], [2.003, .25], [2.99, .1]], .03, .25 * i)); return; } if (k === 'all') { [0, 2, 4, 5, 7, 9, 10].forEach((n, i) => this.ring(note(n), .12, 6, (i - 3) * .07, [[1, 1], [2.004, .3]], .03, .5 + .62 * i)); return; }
+    if (k !== 'grow') return; const [, q, x, y, f] = e, now = G.t; if (now - (this.gate[q] || -9) < [.09, .1, .11, .13, .3, .12, .8][q]) return; this.gate[q] = now; const n = floor(clamp(y / (q > 3 ? 1 : .5)) * 7);
+    if (q === 0) this.ring(note(n) - 12, .30 * f, .34, x, [[1, 1], [2.76, .22], [5.4, .05]], .003); else if (q === 1) this.slide(hz(note(n)) * .8, hz(note(n)) * 1.5, .2, .26 * f, x); else if (q === 2) this.ring(note(n) + 24, .06 * f, .5, x, [[1, 1], [2.01, .3]], .002); else if (q === 3) [0, 2].forEach((z, i) => this.ring(note(n + z), .17 * f, .9, x, [[1, 1], [3.01, .16], [6.2, .04]], .004, i * .11)); else if (q === 4) this.sing([n, n + 1, n - 1], x, .8); else if (q === 5) this.ring(note(n) + 12, .10 * f, 3, x, [[1, 1], [1.003, .6], [2.76, .12]], .02); else [0, 2, 4].forEach((z, i) => this.ring(note(z) + (i ? 0 : -12), .05, 5, x, [[1, 1], [1.004, .8]], 1.4)); },
 };
 
+// ---------- Playing: one finger breathes, the grove keeps what it is given
+const cv = document.getElementById('grove'), elT = document.getElementById('title'), elH = document.getElementById('hint');
+const Play = {
+  q: 1, slow: 0, id: null, last: 0, said: 0,
+  fit() { const w = innerWidth, h = innerHeight; Grove.size(w / h); Look.size(w, h, min(window.devicePixelRatio || 1, 2) * this.q); },
+  xy: e => [(e.clientX / innerWidth - .5) * Grove.A, 1 - e.clientY / innerHeight],
+  hint(s) { if (this.h === s) return; this.h = s; if (s) elH.textContent = s; elH.classList.toggle('on', !!s); },
+  step(dt) {
+    Grove.step(dt); Look.tick(Grove, dt); for (const e of Grove.ev.splice(0)) { Sound.ev(e, Grove); if (e[0] === 'out' && e[1] > .45) { this.said = 2; if (Grove.aw[4] > .6) setTimeout(() => Grove.answer(), 900); } } Sound.tick(Grove, dt);
+    if (this.said < 2) { const G = Grove; if (G.down && G.held > .25) { this.said = 1; elT.classList.remove('on'); } this.hint(G.down ? (G.held > 3.4 ? 'let go' : '') : (G.began ? G.t - G.last > .8 : G.t > 3.5) && !G.self ? 'press and hold, to breathe' : ''); } else { this.hint(''); elT.classList.remove('on'); }
+  },
+  paint() { Look.draw(Grove); },
+  loop(now) { requestAnimationFrame(n => Play.loop(n)); if (document.hidden) { this.last = now; return; } const d = (now - this.last) / 1000; this.last = now; const dt = clamp(d, .001, .05); this.step(dt); this.paint(); if (d < .2) { this.slow = mix(this.slow, d, .03); if (this.slow > .027 && this.q > .5 && Grove.t > 3) { this.q *= .82; this.slow = .016; this.fit(); } } },   // a phone that can't keep up gets a softer picture
+  start() {
+    if (!Look.init(cv)) { elH.textContent = 'This needs a newer browser.'; elH.classList.add('on'); return; }
+    Look.still = matchMedia('(prefers-reduced-motion:reduce)').matches ? .25 : 1; this.fit(); addEventListener('resize', () => this.fit());
+    const wake = () => Sound.wake();
+    addEventListener('pointerdown', e => { if (e.target.closest && e.target.closest('a')) return; wake(); if (this.id !== null) return; this.id = e.pointerId; Grove.press(...this.xy(e)); });
+    addEventListener('pointermove', e => { if (e.pointerId === this.id) Grove.move(...this.xy(e)); });
+    for (const k of ['pointerup', 'pointercancel']) addEventListener(k, e => { wake(); if (e.pointerId === this.id) { this.id = null; Grove.lift(); } });
+    addEventListener('touchmove', e => e.preventDefault(), { passive: false }); addEventListener('contextmenu', e => e.preventDefault());
+    addEventListener('keydown', e => { if (e.code === 'Space' && !e.repeat && !Grove.down) { wake(); Grove.press(rnd(-.4, .4) * Grove.A, rnd(.1, .9)); } }); addEventListener('keyup', e => { if (e.code === 'Space') Grove.lift(); });
+    document.addEventListener('visibilitychange', () => { Sound.hush(document.hidden); if (document.hidden) { this.id = null; Grove.lift(); } }); cv.addEventListener('webglcontextlost', e => e.preventDefault()); cv.addEventListener('webglcontextrestored', () => { Look.w = 0; Look.T = Look.S = Look.L = Look.B1 = Look.B2 = null; Look.init(cv); this.fit(); });
+    requestAnimationFrame(() => elT.classList.add('on')); requestAnimationFrame(n => { this.last = n; this.loop(n); });
+  },
+};
+if (window.__test) window.__g = { Grove, Look, Sound, Play, creekX, wetAt }; Play.start();
 
-const CHAKRAS = [
-  { key:'root',   name:'Root · Moss',        color:'#c0504d', base:30,   growth:1.38, lvl:0,
-    desc:'Soft moss remembers every rain. Generates shimmer on its own.' },
-  { key:'sacral', name:'Sacral · Creek',     color:'#e08a3c', base:70,   growth:1.5,  lvl:0,
-    desc:'Water finds the low way. Everything flows a little richer.' },
-  { key:'solar',  name:'Solar · Swarm',      color:'#e6c84f', base:160,  growth:1.42, lvl:0,
-    desc:'More fireflies gather at dusk.' },
-  { key:'heart',  name:'Heart · Ferns',      color:'#5da05f', base:400,  growth:1.45, lvl:0,
-    desc:'Ferns unfurl and join the web of living things.' },
-  { key:'throat', name:'Throat · Birdsong',  color:'#4f86c6', base:1000, growth:1.6,  lvl:0,
-    desc:'The grove learns to answer. Song chains carry further.' },
-  { key:'eye',    name:'Third Eye · Stars',  color:'#6b5b9a', base:2600, growth:1.7,  lvl:0,
-    desc:'The veil thins. Rare visitors find their way more often.' },
-  { key:'crown',  name:'Crown · Aurora',     color:'#a06bb0', base:7000, growth:1.8,  lvl:0,
-    desc:'Light moves through the web without being asked.' },
-];
-
-
-const CREATURES = [
-  { key:'firefly', glyph:'✦', name:'Firefly',  hint:'—',
-    note:'It glows because it can.', found:true },
-  { key:'moss',    glyph:'❃', name:'Moss',     hint:'something waits beneath the roots…',
-    note:'Older than the trees it climbs.' },
-  { key:'frog',    glyph:'◉', name:'Frog',     hint:'something listens near the water…',
-    note:'It arrived when the creek did. It sings after your exhale.' },
-  { key:'fern',    glyph:'❦', name:'Fern',     hint:'something green is coiled, waiting…',
-    note:'Unfurls in spirals, like a slow breath.' },
-  { key:'wren',    glyph:'❥', name:'Wren',     hint:'something small clears its throat…',
-    note:'First voice of the grove.' },
-  { key:'moth',    glyph:'✧', name:'Luna Moth',hint:'something pale crosses the dark…',
-    note:'It cannot be kept. It was never yours to keep.' },
-  { key:'owl',     glyph:'☉', name:'Owl',      hint:'something watches from the high branch…',
-    note:'It leaves a feather sometimes, where you will find it.' },
-];
-
-
-/* ------------------------------ AUDIO ------------------------------ */
-const AudioEngine = (() => {
-  let ready = false, building = false;
-  let reverb, chime, pad, breathNoise, breathFilter, padGain, pluck, low, birdSynth, cricketLoop, heart, tapNoise;
-  const PENTA = ['C4','D4','E4','G4','A4','C5','D5','E5','G5','A5'];
-  let lastTapSound = 0;
-  function tapGate(){
-    const n = Tone.now();
-    if (n - lastTapSound < 0.09) return false;
-    lastTapSound = n; return true;
-  }
-
-
-  async function init() {
-    if (ready) return;
-    await Tone.start();
-    if (building) return;
-    building = true;
-    reverb = new Tone.Reverb({ decay: 6, wet: 0.45 }).toDestination();
-    const limiter = new Tone.Limiter(-6).connect(reverb);
-
-
-    chime = new Tone.PolySynth({ voice: Tone.FMSynth, maxPolyphony: 64, options: {
-      harmonicity: 2.5, modulationIndex: 6,
-      envelope: { attack: 0.004, decay: 0.9, sustain: 0, release: 1.0 },
-      modulationEnvelope: { attack: 0.01, decay: 0.3, sustain: 0 },
-      volume: -16,
-    }}).connect(limiter);
-
-
-    pluck = new Tone.PolySynth({ voice: Tone.AMSynth, maxPolyphony: 48, options: {
-      envelope: { attack: 0.002, decay: 0.35, sustain: 0, release: 0.5 },
-      volume: -18,
-    }}).connect(limiter);
-
-
-    low = new Tone.PolySynth({ voice: Tone.Synth, maxPolyphony: 32, options: {
-      oscillator: { type: 'sine' },
-      envelope: { attack: 0.03, decay: 1.2, sustain: 0, release: 0.9 },
-      volume: -14,
-    }}).connect(limiter);
-
-
-    // inhale: filtered noise swell + rising sine
-    breathFilter = new Tone.Filter(300, 'lowpass').connect(limiter);
-    breathNoise = new Tone.Noise('pink').connect(breathFilter);
-    breathNoise.volume.value = -60;
-    breathNoise.start();
-    pad = new Tone.Oscillator(110, 'sine').connect(limiter);
-    padGain = pad.volume; pad.volume.value = -60; pad.start();
-
-
-    // crickets: tiny filtered noise pulses
-    const cricketNoise = new Tone.Noise('white');
-    const cricketFilt = new Tone.Filter(4200, 'bandpass', -24).connect(limiter);
-    const cricketEnv = new Tone.AmplitudeEnvelope({ attack:0.005, decay:0.05, sustain:0, release:0.02 });
-    cricketNoise.connect(cricketEnv); cricketEnv.connect(cricketFilt);
-    cricketNoise.volume.value = -30; cricketNoise.start();
-    cricketLoop = new Tone.Loop((t) => {
-      if (Math.random() < 0.55) cricketEnv.triggerAttackRelease(0.04, t);
-    }, 0.13).start(0);
-
-
-    heart = new Tone.MembraneSynth({
-      pitchDecay: 0.03, octaves: 1.6, volume: -18,
-      envelope: { attack: 0.001, decay: 0.22, sustain: 0 },
-    }).connect(limiter);
-
-
-    tapNoise = new Tone.NoiseSynth({
-      noise: { type: 'pink' },
-      envelope: { attack: 0.005, decay: 0.13, sustain: 0 },
-      volume: -22,
-    }).connect(limiter);
-
-
-    birdSynth = new Tone.Synth({
-      oscillator: { type: 'triangle' },
-      envelope: { attack: 0.01, decay: 0.15, sustain: 0.1, release: 0.2 },
-      portamento: 0.04, volume: -20,
-    }).connect(limiter);
-
-
-    Tone.Transport.start();
-    ready = true;
-  }
-
-
-  return {
-    init,
-    get ready(){ return ready; },
-    inhale(fill /*0..1+*/, over) {
-      if (!ready) return;
-      breathNoise.volume.rampTo(-34 + fill * 8, 0.1);
-      breathFilter.frequency.rampTo(300 + fill * 1400, 0.1);
-      pad.frequency.rampTo(110 + fill * 130 + (over ? Math.sin(performance.now()/60)*14 : 0), 0.08);
-      pad.volume.rampTo(-34 + fill * 6 + (over ? 4 : 0), 0.1);
-    },
-    inhaleStop() {
-      if (!ready) return;
-      breathNoise.volume.rampTo(-60, 0.25);
-      pad.volume.rampTo(-60, 0.3);
-    },
-    exhale(strength /*0..1*/, absorption, dur = 1.6 /*seconds*/) {
-      if (!ready) return;
-      const n = 3 + Math.floor(strength * 5 + absorption * 3);
-      const now = Tone.now();
-      const spread = Math.max(0.12, (dur * 0.85) / n);
-      for (let i = 0; i < n; i++) {
-        const note = PENTA[Math.min(PENTA.length - 1, Math.floor(Math.random()*3) + i)];
-        chime.triggerAttackRelease(note, 0.8, now + i * spread, 0.45 + strength * 0.35);
-      }
-      // the long falling breath under the chimes
-      breathNoise.volume.rampTo(-32 + strength * 4, 0.18);
-      breathFilter.frequency.rampTo(1500, 0.1);
-      breathNoise.volume.rampTo(-60, dur);
-      breathFilter.frequency.rampTo(220, dur);
-    },
-    cascade(step) { // web hop — rising
-      if (!ready) return;
-      const note = PENTA[Math.min(PENTA.length - 1, 2 + step)];
-      chime.triggerAttackRelease(note, 0.4, Tone.now(), 0.35);
-    },
-    tapNote() {
-      if (!ready || !tapGate()) return;
-      pluck.triggerAttackRelease(PENTA[Math.floor(Math.random()*5)+2], 0.3, Tone.now(), 0.5);
-    },
-    tapVariant(kind) {
-      if (!ready || !tapGate()) return;
-      const n = Tone.now();
-      if (kind === 'moss'){
-        low.triggerAttackRelease('C3', 0.25, n, 0.3);            // soft earthen thump
-      } else if (kind === 'creek'){
-        pluck.triggerAttackRelease('A5', 0.15, n, 0.5);          // water plink
-        pluck.triggerAttackRelease('E5', 0.2, n + 0.07, 0.35);
-        if (Math.random() < 0.25)                                 // sometimes the frog answers
-          setTimeout(()=> frogCroak(), 260);
-      } else if (kind === 'fern'){
-        tapNoise.triggerAttackRelease(0.12, n, 0.5);              // leaf rustle
-      } else {
-        pluck.triggerAttackRelease(PENTA[Math.floor(Math.random()*5)+2], 0.3, n, 0.5);
-      }
-    },
-    breakChord() {
-      if (!ready) return;
-      const now = Tone.now();
-      low.triggerAttackRelease(['C2','C#2','G2'], 1.2, now, 0.7);
-      breathNoise.volume.rampTo(-60, 0.1);
-      pad.volume.rampTo(-60, 0.1);
-    },
-    bird() {
-      if (!ready) return;
-      const now = Tone.now();
-      const seq = ['E5','G5','E5','C5'];
-      seq.forEach((n,i)=> birdSynth.triggerAttackRelease(n, 0.09, now + i*0.11));
-    },
-    croak() {
-      if (!ready) return;
-      const n = Tone.now();
-      low.triggerAttackRelease('E2', 0.12, n, 0.5);
-      low.triggerAttackRelease('G2', 0.1,  n + 0.14, 0.4);
-    },
-    hoot() {
-      if (!ready) return;
-      const n = Tone.now();
-      birdSynth.triggerAttackRelease('G3', 0.25, n, 0.7);
-      birdSynth.triggerAttackRelease('E3', 0.35, n + 0.32, 0.6);
-    },
-    heartbeat(strength = 0.4) {
-      if (!ready) return;
-      const n = Tone.now();
-      heart.triggerAttackRelease('C2', 0.1, n, strength);        // lub
-      heart.triggerAttackRelease('G1', 0.08, n + 0.14, strength * 0.7); // dub
-    },
-    departBell() {
-      if (!ready) return;
-      low.triggerAttackRelease('G2', 2.2, Tone.now(), 0.4);
-    },
-  };
-})();
-</script>
-<script>
-/* ------------------------------ SCENE ------------------------------ */
-const stage = document.getElementById('stage');
-const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-renderer.setSize(window.innerWidth, window.innerHeight);
-stage.appendChild(renderer.domElement);
-
-
-const scene = new THREE.Scene();
-scene.background = new THREE.Color('#0b1026');
-scene.fog = new THREE.FogExp2('#0b1026', 0.045);
-
-
-const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.1, 200);
-camera.position.set(0, 3.1, 12.5);
-camera.lookAt(0, 2.2, 0);
-
-
-const amb = new THREE.AmbientLight('#33405f', 1.25); scene.add(amb);
-const moonLight = new THREE.DirectionalLight('#b8c7e0', 0.5);
-moonLight.position.set(-6, 12, -4); scene.add(moonLight);
-
-
-/* --- sprite texture helper (radial glow) --- */
-function glowTexture(inner, outer) {
-  const c = document.createElement('canvas'); c.width = c.height = 64;
-  const g = c.getContext('2d');
-  const grad = g.createRadialGradient(32,32,2, 32,32,30);
-  grad.addColorStop(0, inner); grad.addColorStop(0.4, outer); grad.addColorStop(1, 'rgba(0,0,0,0)');
-  g.fillStyle = grad; g.fillRect(0,0,64,64);
-  const tex = new THREE.CanvasTexture(c); return tex;
 }
-const fireflyTex = glowTexture('rgba(255,240,180,1)', 'rgba(216,242,107,0.55)');
-const softTex    = glowTexture('rgba(200,215,255,0.9)', 'rgba(120,140,200,0.3)');
-
-
-/* --- ground --- */
-const ground = new THREE.Mesh(
-  new THREE.CircleGeometry(60, 40),
-  new THREE.MeshLambertMaterial({ color:'#0a1712' })
-);
-ground.rotation.x = -Math.PI/2; scene.add(ground);
-
-
-/* --- moon --- */
-const moon = new THREE.Mesh(
-  new THREE.CircleGeometry(1.6, 32),
-  new THREE.MeshBasicMaterial({ color:'#dfe8f5', fog:false })
-);
-moon.position.set(-7.5, 14, -34); scene.add(moon);
-const moonHalo = new THREE.Sprite(new THREE.SpriteMaterial({ map:softTex, transparent:true, opacity:0.5, fog:false }));
-moonHalo.scale.set(9,9,1); moonHalo.position.copy(moon.position); scene.add(moonHalo);
-
-
-/* --- tree silhouettes: rings of cones/trunks --- */
-const treeMat = new THREE.MeshLambertMaterial({ color:'#0d2018' });
-const trunkMat = new THREE.MeshLambertMaterial({ color:'#0a141d' });
-function tree(x, z, s) {
-  const g = new THREE.Group();
-  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.12*s, 0.2*s, 2.4*s, 6), trunkMat);
-  trunk.position.y = 1.2*s; g.add(trunk);
-  for (let i = 0; i < 3; i++) {
-    const cone = new THREE.Mesh(new THREE.ConeGeometry((1.5 - i*0.35)*s, 2.1*s, 7), treeMat);
-    cone.position.y = (2.2 + i*1.15)*s; g.add(cone);
-  }
-  g.position.set(x, 0, z); scene.add(g); return g;
-}
-const rng = (a,b)=> a + Math.random()*(b-a);
-for (let i=0;i<26;i++){
-  const ang = rng(0, Math.PI*2), r = rng(9, 26);
-  const x = Math.sin(ang)*r, z = -Math.abs(Math.cos(ang))*r - 3;
-  tree(x, z, rng(0.7, 1.7));
-}
-tree(-6.5, -5, 1.3); tree(6.8, -6, 1.5); tree(-8.5, -9, 1.8); tree(8.9, -10, 1.2);
-
-
-/* --- stars (bloom with third eye + absorption) --- */
-const starGeo = new THREE.BufferGeometry();
-const starN = 260, starPos = new Float32Array(starN*3);
-for (let i=0;i<starN;i++){
-  starPos[i*3] = rng(-50,50); starPos[i*3+1] = rng(8,40); starPos[i*3+2] = rng(-45,-20);
-}
-starGeo.setAttribute('position', new THREE.BufferAttribute(starPos,3));
-const starMat = new THREE.PointsMaterial({ color:'#b8c7e0', size:0.16, transparent:true, opacity:0.35, fog:false });
-scene.add(new THREE.Points(starGeo, starMat));
-
-
-/* --- the seated figure --- */
-const figure = new THREE.Group();
-figure.userData.slump = 0;
-const figMat = new THREE.MeshLambertMaterial({ color:'#0c1327', emissive:'#070d1e' });
-const torso = new THREE.Mesh(new THREE.SphereGeometry(0.62, 18, 14), figMat);
-torso.scale.set(1, 1.25, 0.7); torso.position.y = 1.15; figure.add(torso);
-const head = new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 12), figMat);
-head.position.y = 2.15; figure.add(head);
-const legs = new THREE.Mesh(new THREE.SphereGeometry(0.72, 16, 12), figMat);
-legs.scale.set(1.25, 0.42, 0.9); legs.position.y = 0.32; figure.add(legs);
-/* moonlit backlight halo — the silhouette reads against the dark */
-const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map:softTex, transparent:true, opacity:0.55, depthWrite:false }));
-halo.scale.set(4.8, 5.4, 1); halo.position.set(0, 1.4, -0.7); figure.add(halo);
-/* soft pool of light beneath the sitter */
-const seatGlow = new THREE.Mesh(new THREE.CircleGeometry(1.7, 24),
-  new THREE.MeshBasicMaterial({ color:'#24334f', transparent:true, opacity:0.55 }));
-seatGlow.scale.setScalar(1.3);
-seatGlow.rotation.x = -Math.PI/2; seatGlow.position.set(0, 0.03, 2.5); scene.add(seatGlow);
-const chestGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map:fireflyTex, transparent:true, opacity:0.0, depthWrite:false }));
-chestGlow.position.set(0, 1.35, 0.5); figure.add(chestGlow);
-const FIG_SCALE = 1.45;
-figure.scale.setScalar(FIG_SCALE);
-figure.position.set(0, 0, 2.5); scene.add(figure);
-const BREATH_CENTER = new THREE.Vector3(0, 1.95, 3.2);
-
-
-/* --- fireflies --- */
-const FF_BASE = 34;
-let fireflies = [];
-const ffGeo = new THREE.BufferGeometry();
-let ffPositions = new Float32Array(0);
-const ffMat = new THREE.PointsMaterial({
-  map: fireflyTex, size: 0.42, transparent: true, depthWrite: false,
-  blending: THREE.AdditiveBlending, color: '#fff2c0', sizeAttenuation: true,
-});
-const ffPoints = new THREE.Points(ffGeo, ffMat); scene.add(ffPoints);
-
-
-function spawnFireflies(n) {
-  for (let i=0;i<n;i++) {
-    fireflies.push({
-      p: new THREE.Vector3(rng(-7,7), rng(0.4,5.5), rng(-6,6)),
-      v: new THREE.Vector3(rng(-.1,.1), rng(-.05,.05), rng(-.1,.1)),
-      phase: rng(0, Math.PI*2), scatter: 0,
-    });
-  }
-  ffPositions = new Float32Array(fireflies.length*3);
-  ffGeo.setAttribute('position', new THREE.BufferAttribute(ffPositions, 3));
-}
-spawnFireflies(FF_BASE);
-
-
-/* --- pulse rings --- */
-const rings = [];
-const ringMat = (color) => new THREE.MeshBasicMaterial({ color, transparent:true, opacity:0.7, side:THREE.DoubleSide });
-function emitRing(strength, dur = 1.2, pos = null, color = '#d8f26b') {
-  const m = new THREE.Mesh(new THREE.RingGeometry(0.1, 0.16, 48), ringMat(color));
-  m.rotation.x = -Math.PI/2;
-  if (pos) m.position.set(pos.x, 0.06, pos.z); else m.position.set(0, 0.06, 2.5);
-  m.userData = { t:0, strength, dur };
-  scene.add(m); rings.push(m);
-}
-/* colored motes that ride the exhale outward — one per contributing chakra */
-const radialMotes = [];
-function emitRadialMote(color, dur) {
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: softTex, color, transparent:true, opacity:0.95,
-    depthWrite:false, blending:THREE.AdditiveBlending }));
-  s.scale.set(0.8,0.8,1);
-  const ang = rng(0, Math.PI*2);
-  s.position.set(0, 0.6, 2.5);
-  s.userData = { t:0, dur, dir:new THREE.Vector3(Math.sin(ang), 0.12, Math.cos(ang)*0.6) };
-  scene.add(s); radialMotes.push(s);
-}
-
-
-/* --- web of living things --- */
-const webNodes = [];  // {pos:Vector3, kind}
-let webLines = null;
-const webMat = new THREE.LineBasicMaterial({ color:'#7fd4a0', transparent:true, opacity:0.0 });
-function addWebNode(pos, kind) {
-  webNodes.push({ pos: pos.clone(), kind });
-  rebuildWeb();
-}
-function rebuildWeb() {
-  if (webLines) { scene.remove(webLines); webLines.geometry.dispose(); }
-  if (webNodes.length < 1) return;
-  const pts = [];
-  const all = [{pos: BREATH_CENTER.clone().setY(0.9)}].concat(webNodes);
-  for (let i=1;i<all.length;i++){
-    // connect each node to its nearest earlier node — organic mycelial look
-    let best = 0, bd = 1e9;
-    for (let j=0;j<i;j++){
-      const d = all[i].pos.distanceTo(all[j].pos);
-      if (d < bd){ bd = d; best = j; }
-    }
-    pts.push(all[i].pos.clone().setY(0.15), all[best].pos.clone().setY(0.15));
-  }
-  const g = new THREE.BufferGeometry().setFromPoints(pts);
-  webLines = new THREE.LineSegments(g, webMat);
-  scene.add(webLines);
-}
-/* pulses traveling the web */
-const webPulses = [];
-function emitWebPulse() {
-  if (webNodes.length === 0) return;
-  let step = 0;
-  const visit = (idx, delay) => {
-    setTimeout(() => {
-      const node = webNodes[idx]; if (!node) return;
-      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map:fireflyTex, transparent:true, opacity:0.9, depthWrite:false, blending:THREE.AdditiveBlending }));
-      s.scale.set(0.9,0.9,1); s.position.copy(node.pos).setY(0.35);
-      s.userData = { life: 0 };
-      scene.add(s); webPulses.push(s);
-      if (step < 12) AudioEngine.cascade(step);   // large webs stay musical, not clogged
-      gainShimmer(1 + step, node.pos);  // cascade bonus grows per hop
-      step++;
-    }, delay);
-  };
-  webNodes.forEach((n, i) => visit(i, 240 + i * 190));
-}
-
-
-/* everything planted must be seen: half-width of the visible frame at depth z */
-function visibleHalfWidthAtZ(z){
-  const dist = camera.position.z - z;
-  return Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * dist * camera.aspect;
-}
-
-
-/* --- moss patches / ferns / creek (chakra visuals) --- */
-const grown = new THREE.Group(); scene.add(grown);
-const mossPatches = [], fernGroups = [];
-const tapTargets = [];  // meshes the fingers can touch
-function growMoss() {
-  const m = new THREE.Mesh(new THREE.CircleGeometry(rng(0.5,0.9), 10),
-    new THREE.MeshLambertMaterial({ color:'#1d3a24' }));
-  m.rotation.x = -Math.PI/2;
-  const mz = rng(-3, 6);
-  let mx = rng(-1, 1) * visibleHalfWidthAtZ(mz) * 0.8;
-  if (Math.abs(mx) < 1.5 && mz > 0.5) mx = Math.sign(mx || 1) * rng(1.5, 2.2); // not under the sitter
-  const p = new THREE.Vector3(mx, 0.02, mz);
-  m.position.copy(p); grown.add(m);
-  m.userData.kind = 'moss';
-  mossPatches.push(m); tapTargets.push(m);
-  addWebNode(p, 'moss');
-  discover('moss');
-}
-let creek = null, creekPoints = [];
-function growCreek() {
-  if (creek) { creek.material.opacity = Math.min(0.85, creek.material.opacity + 0.1); return; }
-  /* winding ribbon strip built directly in world XZ — no rotations to degenerate */
-  const way = [];
-  for (let i = 0; i <= 14; i++){
-    const wz = 8 - i * (24 / 14);
-    way.push(new THREE.Vector3(
-      -visibleHalfWidthAtZ(wz) * 0.72 + Math.sin(i * 0.72) * 0.5,
-      0,
-      wz
-    ));
-  }
-  const curve = new THREE.CatmullRomCurve3(way);
-  creekPoints = [0.25, 0.45, 0.65].map(u => curve.getPoint(u).clone().setY(0.15));
-  const SEG = 60;
-  const pos = new Float32Array((SEG + 1) * 2 * 3);
-  const idx = [];
-  for (let i = 0; i <= SEG; i++){
-    const u = i / SEG;
-    const pt = curve.getPoint(u), tg = curve.getTangent(u);
-    const nx = -tg.z, nz = tg.x;                       // perpendicular in the ground plane
-    const w = 0.75 * (0.72 + 0.28 * Math.sin(u * 9));  // gentle width variation
-    pos[i*6]   = pt.x + nx*w; pos[i*6+1] = 0.04; pos[i*6+2] = pt.z + nz*w;
-    pos[i*6+3] = pt.x - nx*w; pos[i*6+4] = 0.04; pos[i*6+5] = pt.z - nz*w;
-    if (i < SEG){
-      const a = i*2, b = i*2+1, c = i*2+2, d = i*2+3;
-      idx.push(a, b, c, b, d, c);
-    }
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geo.setIndex(idx);
-  geo.computeVertexNormals();
-  creek = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
-    color:'#2a5a80', transparent:true, opacity:0.6, side:THREE.DoubleSide, depthWrite:false }));
-  creek.userData.kind = 'creek';
-  scene.add(creek); tapTargets.push(creek);
-  discover('frog');
-  buildFrog();
-  moment('a creek murmurs at the grove edge');
-}
-function growFern() {
-  const g = new THREE.Group();
-  const mat = new THREE.MeshLambertMaterial({ color:'#2c5a35' });
-  for (let i=0;i<5;i++){
-    const blade = new THREE.Mesh(new THREE.ConeGeometry(0.06, rng(0.7,1.2), 5), mat);
-    blade.position.y = blade.geometry.parameters.height/2;
-    blade.rotation.z = rng(-0.7,0.7); blade.rotation.x = rng(-0.4,0.1);
-    g.add(blade);
-  }
-  const fz = rng(-4, 5.5);
-  let fx = rng(-1, 1) * visibleHalfWidthAtZ(fz) * 0.8;
-  if (Math.abs(fx) < 1.5 && fz > 0.5) fx = Math.sign(fx || 1) * rng(1.5, 2.2);
-  const p = new THREE.Vector3(fx, 0, fz);
-  g.position.copy(p); grown.add(g);
-  g.userData.kind = 'fern';
-  fernGroups.push(g); tapTargets.push(g);
-  addWebNode(p, 'fern');
-  discover('fern');
-}
-let aurora = null;
-function growAurora() {
-  if (aurora) return;
-  aurora = new THREE.Mesh(new THREE.PlaneGeometry(46, 7, 24, 1),
-    new THREE.MeshBasicMaterial({ color:'#7fd4a0', transparent:true, opacity:0.12, side:THREE.DoubleSide, fog:false }));
-  aurora.position.set(0, 22, -38); scene.add(aurora);
-  moment('light moves along the sky, unasked');
-}
-
-
-/* --- creatures: the grove's visible citizens --- */
-const creatures = { frog:null, wren:null, owl:null };
-const cre = { frogHop:null, nextHop:0, croak:0, nextSong:0, sing:0,
-              nextBlink:0, blinkUntil:0, nextTurn:0, owlRot:0, nextHoot:0 };
-
-
-function buildFrog(){
-  if (creatures.frog || !creekPoints.length) return;
-  const g = new THREE.Group();
-  const skin = new THREE.MeshLambertMaterial({ color:'#2f5238' });
-  const body = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), skin);
-  body.scale.set(1.15, 0.8, 1.3); body.position.y = 0.16; g.add(body);
-  const eyeMat = new THREE.MeshBasicMaterial({ color:'#e8f2d8' });
-  [-0.09, 0.09].forEach(x => {
-    const e = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), eyeMat);
-    e.position.set(x, 0.33, 0.16); g.add(e);
-  });
-  const home = creekPoints[0].clone(); home.x += 0.7; home.y = 0;
-  g.position.copy(home);
-  g.userData = { kind:'frog', home };
-  scene.add(g); tapTargets.push(g);
-  creatures.frog = g;
-  cre.nextHop = performance.now() + 5000;
-}
-function buildWren(){
-  if (creatures.wren) return;
-  const g = new THREE.Group();
-  const feathers = new THREE.MeshLambertMaterial({ color:'#5a4a3a' });
-  const body = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), feathers);
-  body.scale.set(1, 0.95, 1.35); g.add(body);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), feathers);
-  head.position.set(0, 0.12, 0.12); g.add(head);
-  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.09, 6),
-    new THREE.MeshLambertMaterial({ color:'#c9a15a' }));
-  beak.rotation.x = Math.PI/2; beak.position.set(0, 0.12, 0.24); g.add(beak);
-  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.2, 6), feathers);
-  tail.rotation.x = -Math.PI/2 - 0.5; tail.position.set(0, 0.05, -0.2); g.add(tail);
-  const branch = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 1.4, 6), trunkMat);
-  branch.rotation.z = Math.PI/2 - 0.15; branch.position.set(4.1, 3.05, -5.4);
-  scene.add(branch);
-  g.position.set(3.55, 3.22, -5.4);
-  g.rotation.y = -0.7;
-  g.userData = { kind:'wren', perchY: 3.22 };
-  scene.add(g); tapTargets.push(g);
-  creatures.wren = g;
-  cre.nextSong = performance.now() + 8000;
-}
-function buildOwl(){
-  if (creatures.owl) return;
-  const g = new THREE.Group();
-  const feathers = new THREE.MeshLambertMaterial({ color:'#3a3348' });
-  const body = new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 10), feathers);
-  body.scale.set(1, 1.3, 0.9); g.add(body);
-  const head = new THREE.Group();
-  head.add(new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), feathers));
-  [-0.12, 0.12].forEach(x => {
-    const tuft = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.14, 5), feathers);
-    tuft.position.set(x, 0.2, 0); head.add(tuft);
-  });
-  const eyeMat = new THREE.MeshBasicMaterial({ color:'#ffd97a', fog:false });
-  const eyes = [];
-  [-0.08, 0.08].forEach(x => {
-    const e = new THREE.Mesh(new THREE.CircleGeometry(0.045, 10), eyeMat);
-    e.position.set(x, 0.03, 0.185); head.add(e); eyes.push(e);
-  });
-  head.position.set(0, 0.42, 0.02); g.add(head);
-  const branch = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 1.8, 6), trunkMat);
-  branch.rotation.z = Math.PI/2 + 0.12; branch.position.set(-4.6, 4.35, -8.4);
-  scene.add(branch);
-  g.position.set(-4.05, 4.75, -8.4);
-  g.rotation.y = 0.55;
-  g.userData = { kind:'owl', head, eyes };
-  scene.add(g); tapTargets.push(g);
-  creatures.owl = g;
-  const bnow = performance.now();
-  cre.nextBlink = bnow + 3000; cre.nextTurn = bnow + 5000; cre.nextHoot = bnow + 20000;
-}
-function frogCroak(){
-  if (!creatures.frog) return;
-  AudioEngine.croak();
-  cre.croak = 1;
-}
-function wrenSing(){
-  if (!creatures.wren) return;
-  AudioEngine.bird();
-  cre.sing = 1;
-  for (let i = 0; i < 2; i++)
-    setTimeout(()=> glowAt(creatures.wren.position, CHAKRAS[4].color), i * 200);
-}
-function owlHoot(){
-  if (!creatures.owl) return;
-  AudioEngine.hoot();
-  glowAt(creatures.owl.position, CHAKRAS[5].color);
-}
-function creatureTick(now, dt, t){
-  const f = creatures.frog;
-  if (f){
-    if (!cre.frogHop && now > cre.nextHop){
-      const to = f.userData.home.clone().add(new THREE.Vector3(rng(-0.9,0.9), 0, rng(-0.9,0.9)));
-      cre.frogHop = { from: f.position.clone().setY(0), to, t:0, dur:0.55 };
-      cre.nextHop = now + rng(6000, 15000);
-    }
-    if (cre.frogHop){
-      const h = cre.frogHop; h.t += dt;
-      const k = Math.min(1, h.t / h.dur);
-      f.position.lerpVectors(h.from, h.to, k);
-      f.position.y = Math.sin(k * Math.PI) * 0.4;
-      f.rotation.y = Math.atan2(h.to.x - h.from.x, h.to.z - h.from.z);
-      if (k >= 1){ f.position.y = 0; cre.frogHop = null; }
-    }
-    cre.croak = Math.max(0, cre.croak - dt * 3);
-    f.scale.y = 1 + cre.croak * 0.35;   // the throat swells with the call
-  }
-  const wr = creatures.wren;
-  if (wr){
-    if (now > cre.nextSong){ wrenSing(); cre.nextSong = now + rng(22000, 45000); }
-    cre.sing = Math.max(0, cre.sing - dt * 2);
-    wr.position.y = wr.userData.perchY + cre.sing * Math.abs(Math.sin(t * 18)) * 0.12;
-    wr.rotation.z = cre.sing * Math.sin(t * 14) * 0.15;
-  }
-  const o = creatures.owl;
-  if (o){
-    if (now > cre.nextBlink){ cre.blinkUntil = now + 140; cre.nextBlink = now + rng(4500, 9000); }
-    const blink = now < cre.blinkUntil ? 0.12 : 1;
-    o.userData.eyes.forEach(e => e.scale.y = blink);
-    if (now > cre.nextTurn){ cre.owlRot = rng(-0.5, 0.5); cre.nextTurn = now + rng(7000, 16000); }
-    o.userData.head.rotation.y += (cre.owlRot - o.userData.head.rotation.y) * dt * 2.5;
-    if (now > cre.nextHoot){ owlHoot(); cre.nextHoot = now + rng(35000, 70000); }
-  }
-}
-
-
-/* --- luna moth (transient — can never be kept) --- */
-function trySpawnMoth(now) {
-  if (S.mothActive) return;
-  const eyeLvl = CHAKRAS[5].lvl;
-  const interval = Math.max(45, 140 - eyeLvl * 18) * 1000;
-  if (now - S.lastMoth < interval) return;
-  if (Math.random() < 0.006) {
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map:softTex, color:'#cdf5e0', transparent:true, opacity:0.95, depthWrite:false, blending:THREE.AdditiveBlending }));
-    s.scale.set(1.4,1.4,1);
-    const fromLeft = Math.random() < 0.5;
-    s.position.set(fromLeft ? -10 : 10, rng(2.5,5), rng(-1,3));
-    s.userData = { vx: (fromLeft?1:-1) * rng(0.9,1.3), t:0 };
-    scene.add(s); S.mothActive = s; S.lastMoth = now;
-    discover('moth');
-    moment('something pale crosses the dark');
-  }
-}
-</script>
-<script>
-/* --------------------------- GAME LOGIC ---------------------------- */
-const $ = id => document.getElementById(id);
-const shimmerVal = $('shimmerVal');
-
-
-function fmt(n){
-  if (n < 1000) return Math.floor(n).toString();
-  if (n < 1e6) return (n/1e3).toFixed(1).replace(/\.0$/,'') + 'k';
-  return (n/1e6).toFixed(2) + 'm';
-}
-function absorbMult(){ return 1 + S.absorption * 1.5; }
-function breathMult(){ let m = 1; CHAKRAS.forEach(c => m += c.lvl * 0.12); return m; }
-function creekMult(){ return Math.pow(1.25, CHAKRAS[1].lvl); }
-function globalMult(){ return absorbMult() * creekMult(); }
-
-
-/* floating gain motes */
-const motes = [];
-function gainShimmer(amount, at) {
-  const v = amount * globalMult();
-  S.shimmer += v;
-  shimmerVal.textContent = fmt(S.shimmer);
-  if (at) {
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map:fireflyTex, transparent:true, opacity:0.9, depthWrite:false, blending:THREE.AdditiveBlending }));
-    s.scale.set(0.5,0.5,1); s.position.copy(at);
-    s.userData = { life:0 };
-    scene.add(s); motes.push(s);
-  }
-  refreshChakraUI();
-}
-
-
-/* pre-multiplied stream (used by the exhale payout, mult frozen at release) */
-function gainShimmerRaw(v){
-  S.shimmer += v;
-  shimmerVal.textContent = fmt(S.shimmer);
-}
-
-
-/* passive generation */
-function passivePerSecond(){
-  let g = 0;
-  g += CHAKRAS[0].lvl * 0.5;         // moss
-  g += CHAKRAS[3].lvl * 2.0;         // ferns
-  return g * globalMult();
-}
-
-
-/* discovery + journal */
-function discover(key){
-  if (S.discovered[key]) return;
-  S.discovered[key] = true;
-  const c = CREATURES.find(c=>c.key===key);
-  if (c) moment(`the journal remembers: ${c.name.toLowerCase()}`);
-  renderJournal();
-}
-S.discovered.firefly = true;
-
-
-function renderJournal(){
-  const list = $('jList'); list.innerHTML = '';
-  CREATURES.forEach(c => {
-    const known = !!S.discovered[c.key];
-    const div = document.createElement('div');
-    div.className = 'jEntry' + (known ? '' : ' unknown');
-    div.innerHTML = `<div class="glyph">${c.glyph}</div>
-      <div><div class="name">${known ? c.name : '. . .'}</div>
-      <div class="note">${known ? c.note : c.hint}</div></div>`;
-    list.appendChild(div);
-  });
-}
-renderJournal();
-
-
-/* moments — always stated as what IS */
-let momentTimer = null;
-function moment(text){
-  const el = $('moment');
-  el.textContent = text; el.classList.add('show');
-  clearTimeout(momentTimer);
-  momentTimer = setTimeout(()=> el.classList.remove('show'), 4200);
-}
-
-
-/* ----------------------------- CHAKRAS ----------------------------- */
-const chakraEls = [];
-const chakraWrap = $('chakras');
-CHAKRAS.forEach((ch, i) => {
-  const el = document.createElement('div');
-  el.className = 'chakra locked';
-  el.style.color = ch.color;
-  el.innerHTML = `<div class="core" style="background:${ch.color}; box-shadow:0 0 8px ${ch.color}55"></div>`;
-  chakraWrap.appendChild(el);
-  chakraEls.push(el);
-});
-let touchedSeed = -1;   // the seed under the finger, if any
-let wish = -1;          // once all seven live, a seed touched before it can be afforded
-/* one touch, always: awaken it, deepen it, or hear why not yet. Held longer, a touch on the body breathes. */
-function seedAnswer(i){
-  const el = chakraEls[i], ch = CHAKRAS[i];
-  if (!chakraUnlocked(i)){
-    costWhisper(el, 'still sleeping', 'rgba(184,199,224,.85)');
-  } else if (S.shimmer >= chakraCost(i)){
-    buyChakra(i);
-  } else {
-    costWhisper(el, fmt(chakraCost(i)) + ' shimmer', ch.color);
-    /* the bar rescales to this wish and shows, in this color, how far remains */
-    barPreview = { cost: chakraCost(i), color: ch.color, until: performance.now() + 2600 };
-    if (CHAKRAS.every(c => c.lvl > 0)) wish = i;
-  }
-}
-/* local-space anchors on the body, root ascending to crown */
-const SPINE = [
-  [0, 0.30, 0.62],  // root — base of the seat
-  [0, 0.64, 0.64],  // sacral — low belly
-  [0, 0.98, 0.64],  // solar plexus
-  [0, 1.35, 0.58],  // heart
-  [0, 1.76, 0.44],  // throat
-  [0, 2.15, 0.30],  // third eye — brow
-  [0, 2.58, 0.00],  // crown — above the head
-];
-const _spineV = new THREE.Vector3();
-function chakraCost(i){ const c = CHAKRAS[i]; return Math.ceil(c.base * Math.pow(c.growth, c.lvl)); }
-function chakraUnlocked(i){ return i === 0 || CHAKRAS[i-1].lvl > 0; }
-function refreshChakraUI(){
-  CHAKRAS.forEach((ch, i) => {
-    const el = chakraEls[i];
-    const unlocked = chakraUnlocked(i);
-    el.classList.toggle('locked', !unlocked);
-    el.classList.toggle('owned', ch.lvl > 0);
-    el.classList.toggle('afford', unlocked && S.shimmer >= chakraCost(i));
-    const core = el.querySelector('.core');
-    const d = 11 + Math.min(ch.lvl, 6) * 1.5;      // the core swells with depth
-    core.style.width = core.style.height = d + 'px';
-    if (ch.lvl > 0){
-      const alphas = ['55','40','30','22'];
-      let sh = `0 0 ${8 + ch.lvl * 3}px ${ch.color}`;
-      for (let r = 0; r < Math.min(ch.lvl - 1, 4); r++)   // one ring of light per deepening
-        sh += `, 0 0 0 ${4 + r * 3.5}px ${ch.color}${alphas[r]}`;
-      core.style.boxShadow = sh;
-    } else {
-      core.style.boxShadow = `0 0 8px ${ch.color}55`;
-    }
-  });
-  if (typeof updateAwakenBtn === 'function') updateAwakenBtn();
-}
-function costWhisper(el, text, color){
-  const r = el.getBoundingClientRect();
-  const d = document.createElement('div');
-  d.className = 'costWhisper';
-  d.textContent = text;
-  d.style.color = color;
-  d.style.left = (r.right + 10) + 'px';
-  d.style.top = (r.top + 4) + 'px';
-  if (r.right + 120 > window.innerWidth){ d.style.left = 'auto'; d.style.right = (window.innerWidth - r.left + 10) + 'px'; }
-  document.body.appendChild(d);
-  d.animate([
-    { opacity: 0, transform: 'translateY(4px)' },
-    { opacity: 1, transform: 'translateY(0)', offset: 0.2 },
-    { opacity: 1, transform: 'translateY(-2px)', offset: 0.7 },
-    { opacity: 0, transform: 'translateY(-8px)' },
-  ], { duration: 1400, easing: 'ease-out', fill: 'forwards' }).onfinish = () => d.remove();
-}
-const awakenTextEl = $('awakenText');
-function updateAwakenBtn(){
-  const i = frontierIndex();
-  const can = S.shimmer >= chakraCost(i);
-  chakraEls.forEach((el, k)=> el.classList.toggle('flourish', can && k === i));
-  awakenTextEl.classList.toggle('show', can);
-  if (can){
-    const nm = CHAKRAS[i].name.split(' ·')[0].toLowerCase();
-    awakenTextEl.textContent = (CHAKRAS[i].lvl === 0 ? 'awaken the ' : 'deepen the ') + nm;
-    awakenTextEl.style.color = CHAKRAS[i].color;
-  }
-}
-function buyChakra(i){
-  const cost = chakraCost(i);
-  if (S.shimmer < cost) return;
-  S.shimmer -= cost; CHAKRAS[i].lvl++;
-  if (i === wish) wish = -1;
-  shimmerVal.textContent = fmt(S.shimmer);
-  applyChakra(i);
-  /* the vessel pours its color down into the body */
-  _spineV.set(SPINE[i][0], SPINE[i][1], SPINE[i][2]);
-  figure.localToWorld(_spineV);
-  streamFromBar(_spineV, CHAKRAS[i].color);
-  refreshChakraUI();
-}
-function applyChakra(i){
-  const k = CHAKRAS[i].key;
-  if (k==='root')  growMoss();
-  if (k==='sacral')growCreek();
-  if (k==='solar') spawnFireflies(12);
-  if (k==='heart') growFern();
-  if (k==='throat'){ discover('wren'); buildWren(); wrenSing(); moment('a small voice tries the morning, early'); }
-  if (k==='eye')  { starMat.opacity = Math.min(0.9, 0.35 + CHAKRAS[5].lvl*0.15); discover('owl'); buildOwl(); }
-  if (k==='crown'){ growAurora(); }
-}
-
-
-/* ----------------------------- JOURNAL ----------------------------- */
-$('journalBtn').addEventListener('pointerdown', (e)=>{ e.stopPropagation(); $('journal').classList.add('open'); });
-/* any touch, anywhere, returns to the now */
-$('journal').addEventListener('pointerdown', (e)=>{
-  e.stopPropagation();
-  $('journal').classList.remove('open');
-  AudioEngine.exhale(0.3, S.absorption); // the release gesture: a long exhale, to return
-});
-
-
-/* ------------------------- VESSEL + SLOSH -------------------------- */
-const vesselEl = $('vessel');
-const vesselSvg = vesselEl.querySelector('svg');
-const liquidG  = document.getElementById('liquid');
-const liqRect  = document.getElementById('liqRect');
-const ghostRect = document.getElementById('ghostRect');
-let vFillNow = 0;
-let barPreview = null;   // { cost, color, until } — set when a too-costly orb is pressed
-
-
-/* ---- attribution streams: colored light flows from its source to the bar ---- */
-function worldToScreen(worldPos){
-  const v = worldPos.clone().project(camera);
-  return { x:(v.x*0.5+0.5)*window.innerWidth, y:(-v.y*0.5+0.5)*window.innerHeight };
-}
-function streamToBar(worldPos, color, delay = 0){
-  const from = worldToScreen(worldPos);
-  if (from.y < 0 || from.y > window.innerHeight) return;
-  from.x = Math.max(10, Math.min(window.innerWidth - 10, from.x));
-  const rect = vesselEl.getBoundingClientRect();
-  const to = { x: rect.left + rect.width * Math.min(1, vFillNow), y: rect.top + rect.height/2 };
-  const el = document.createElement('div');
-  el.style.cssText = `position:fixed; left:0; top:0; width:9px; height:9px; border-radius:50%;
-    pointer-events:none; z-index:8; background:radial-gradient(circle, #fff 0%, ${color} 45%, transparent 72%);
-    transform:translate(${from.x}px,${from.y}px);`;
-  document.body.appendChild(el);
-  // curved flight: a sideways drift as the light settles down into the bar
-  const midX = (from.x + to.x)/2 + (Math.random()-0.5)*70;
-  const midY = from.y + (to.y - from.y) * 0.45;
-  el.animate([
-    { transform:`translate(${from.x}px,${from.y}px) scale(1)`,   opacity:0.95 },
-    { transform:`translate(${midX}px,${midY}px) scale(0.85)`,    opacity:0.9  },
-    { transform:`translate(${to.x}px,${to.y}px) scale(0.4)`,     opacity:0    },
-  ], { duration: 950 + Math.random()*250, delay, easing:'cubic-bezier(.4,.1,.6,1)', fill:'forwards' })
-    .onfinish = () => el.remove();
-}
-const slosh = { a:0, v:0, target:0, sensor:false, asked:false };
-function sloshImpulse(deg){ slosh.v += deg; }
-function requestMotion(){
-  if (slosh.asked) return; slosh.asked = true;
-  try {
-    if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission){
-      // iOS: must be inside a user gesture
-      DeviceOrientationEvent.requestPermission()
-        .then(state => { if (state === 'granted') attachOrientation(); })
-        .catch(()=>{ /* preview iframes often deny — the vessel sways on its own */ });
-    } else {
-      attachOrientation();
-    }
-  } catch(e){}
-}
-function attachOrientation(){
-  window.addEventListener('deviceorientation', (e)=>{
-    if (e.gamma == null) return;
-    slosh.sensor = true;
-    slosh.target = Math.max(-24, Math.min(24, -e.gamma * 0.8));
-  });
-}
-function frontierIndex(){
-  // the next chakra not yet awakened; once all seven live, the one wished for, or the cheapest deepening
-  for (let i = 0; i < CHAKRAS.length; i++){
-    if (chakraUnlocked(i) && CHAKRAS[i].lvl === 0) return i;
-  }
-  if (wish >= 0) return wish;
-  let bi = 0, bc = Infinity;
-  CHAKRAS.forEach((c,i)=>{ const cost = chakraCost(i); if (cost < bc){ bc = cost; bi = i; } });
-  return bi;
-}
-function nextAwakeningCost(){ return chakraCost(frontierIndex()); }
-function streamFromBar(worldPos, color){
-  const to = worldToScreen(worldPos);
-  const rect = vesselEl.getBoundingClientRect();
-  const from = { x: rect.left + rect.width * Math.min(1, vFillNow), y: rect.top + rect.height/2 };
-  const el = document.createElement('div');
-  el.style.cssText = `position:fixed; left:0; top:0; width:11px; height:11px; border-radius:50%;
-    pointer-events:none; z-index:8; background:radial-gradient(circle, #fff 0%, ${color} 45%, transparent 72%);
-    transform:translate(${from.x}px,${from.y}px);`;
-  document.body.appendChild(el);
-  el.animate([
-    { transform:`translate(${from.x}px,${from.y}px) scale(0.5)`, opacity:0.95 },
-    { transform:`translate(${to.x}px,${to.y}px) scale(1.3)`,     opacity:0    },
-  ], { duration: 850, easing:'cubic-bezier(.3,.1,.5,1)', fill:'forwards' })
-    .onfinish = () => el.remove();
-}
-
-
-/* --------------------- CHAKRA ROLL-CALL (exhale) -------------------- */
-const flash = { creek:0, stars:0, aurora:0, swarm:0 };
-const CREEK_BLUE = new THREE.Color('#20415f'), CREEK_GOLD = new THREE.Color('#e08a3c');
-function glowAt(pos, color){
-  const s = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: softTex, color, transparent:true, opacity:0.85,
-    depthWrite:false, blending:THREE.AdditiveBlending }));
-  s.scale.set(1.3, 1.3, 1);
-  s.position.copy(pos); s.position.y += 0.3;
-  s.userData = { life:0 };
-  scene.add(s); motes.push(s);
-}
-function orbBurst(el, color){
-  const r = el.getBoundingClientRect();
-  const cx = r.left + r.width/2, cy = r.top + r.height/2;
-  /* two expanding rings of the chakra's color */
-  for (let n = 0; n < 2; n++){
-    const d = document.createElement('div');
-    d.style.cssText = `position:fixed; left:${cx}px; top:${cy}px; width:30px; height:30px;
-      margin:-15px 0 0 -15px; border-radius:50%; pointer-events:none; z-index:9;
-      border:2px solid ${color}; box-shadow:0 0 12px ${color};`;
-    document.body.appendChild(d);
-    d.animate([
-      { transform:'scale(0.5)', opacity:0.95 },
-      { transform:`scale(${2.8 + n*1.5})`, opacity:0 },
-    ], { duration: 950 + n*250, delay: n*140, easing:'cubic-bezier(.2,.6,.4,1)', fill:'forwards' })
-      .onfinish = () => d.remove();
-  }
-  /* white-hot core flash at the moment the breath passes through */
-  const c = document.createElement('div');
-  c.style.cssText = `position:fixed; left:${cx}px; top:${cy}px; width:20px; height:20px;
-    margin:-10px 0 0 -10px; border-radius:50%; pointer-events:none; z-index:9;
-    background:radial-gradient(circle, #fff 0%, ${color} 55%, transparent 78%);`;
-  document.body.appendChild(c);
-  c.animate([
-    { transform:'scale(1)',   opacity:1 },
-    { transform:'scale(2.4)', opacity:0 },
-  ], { duration: 700, easing:'ease-out', fill:'forwards' }).onfinish = () => c.remove();
-}
-function chakraFlash(i){
-  const ch = CHAKRAS[i], el = chakraEls[i];
-  orbBurst(el, ch.color);
-  el.classList.add('bloom');
-  el.querySelector('.core').style.boxShadow = `0 0 26px 7px ${ch.color}`;
-  setTimeout(()=>{ el.classList.remove('bloom'); refreshChakraUI(); }, 650);
-  emitRadialMote(ch.color, 1.7);
-  const k = ch.key;
-  /* every object of this tier releases its color and it climbs to the bar */
-  const homes = [];
-  if (k==='root'){
-    mossPatches.forEach(m => { glowAt(m.position, ch.color); homes.push(m.position); });
-  }
-  if (k==='sacral'){
-    flash.creek = 1;
-    creekPoints.forEach(p => homes.push(p));
-  }
-  if (k==='solar'){
-    flash.swarm = 1;
-    for (let n = 0; n < 3 && fireflies.length; n++)
-      homes.push(fireflies[Math.floor(Math.random()*fireflies.length)].p.clone());
-  }
-  if (k==='heart'){
-    fernGroups.forEach(g => { const fp = g.position.clone().setY(0.8); glowAt(fp, ch.color); homes.push(fp); });
-  }
-  if (k==='throat'){
-    if (Math.random() < 0.6) wrenSing();
-    homes.push(new THREE.Vector3(-6.5, 5.5, -5), new THREE.Vector3(6.8, 6.2, -6), new THREE.Vector3(3, 4.5, -3));
-  }
-  if (k==='eye'){
-    flash.stars = 1;
-    for (let n = 0; n < 3; n++){
-      const si = Math.floor(Math.random()*starN);
-      homes.push(new THREE.Vector3(starPos[si*3], starPos[si*3+1], starPos[si*3+2]));
-    }
-  }
-  if (k==='crown'){
-    flash.aurora = 1;
-    homes.push(new THREE.Vector3(-8, 20, -36), new THREE.Vector3(0, 22, -38), new THREE.Vector3(8, 20, -36));
-  }
-  if (!homes.length) homes.push(BREATH_CENTER);
-  homes.slice(0, 6).forEach((h, n) => streamToBar(h, ch.color, n * 110));
-}
-
-
-/* ------------------------------ INPUT ------------------------------ */
-/* hold = breathe; short touch = tap a firefly */
-let pointerDownAt = 0, pointerPos = { x:0, y:0 };
-const raycaster = new THREE.Raycaster();
-
-
-function screenToWorldDir(x, y){
-  const v = new THREE.Vector2((x/window.innerWidth)*2-1, -(y/window.innerHeight)*2+1);
-  raycaster.setFromCamera(v, camera);
-  return raycaster;
-}
-
-
-async function onDown(e){
-  if (!S.started){
-    S.started = true;
-    $('intro').classList.add('diffuse');
-    setTimeout(()=> { const el = $('intro'); if (el) el.remove(); }, 950);
-    requestMotion();
-    AudioEngine.init().catch(()=>{});
-    return; // this first touch only wakes the grove — the next one breathes
-  }
-  if (e.target.closest && (e.target.closest('#journal') || e.target.closest('#journalBtn'))) return;
-  requestMotion();
-  AudioEngine.init().catch(()=>{});   // the breath never waits for the sound
-  pointerDownAt = performance.now();
-  pointerPos.x = e.clientX; pointerPos.y = e.clientY;
-  const seed = e.target.closest && e.target.closest('.chakra');
-  touchedSeed = seed ? chakraEls.indexOf(seed) : -1;
-  // begin potential hold — confirmed after 180ms in the loop
-}
-function onUp(e){
-  const now = performance.now();
-  const dur = now - pointerDownAt;
-  if (S.started) AudioEngine.init().catch(()=>{});   // some phones only allow sound as the finger lifts
-  if (pointerDownAt && touchedSeed >= 0 && (!S.holding || dur < 400)){
-    if (S.holding){ S.holding = false; AudioEngine.inhaleStop(); }   // too brief to be a breath
-    seedAnswer(touchedSeed);
-  }
-  else if (S.holding) endBreath(now);
-  else if (pointerDownAt && dur < 200) tryTap(pointerPos.x, pointerPos.y);
-  touchedSeed = -1;
-  pointerDownAt = 0;
-}
-window.addEventListener('pointerdown', onDown);
-window.addEventListener('pointerup', onUp);
-window.addEventListener('pointercancel', onUp);
-window.addEventListener('touchmove', e => e.preventDefault(), { passive:false });
-
-
-function tryTap(x, y){
-  /* the glowing words answer like the seed they name */
-  if (awakenTextEl.classList.contains('show')){
-    const r = awakenTextEl.getBoundingClientRect();
-    if (x > r.left - 14 && x < r.right + 14 && y > r.top - 12 && y < r.bottom + 12){ buyChakra(frontierIndex()); return; }
-  }
-  const ray = screenToWorldDir(x, y);
-  /* fireflies first — the nearest, liveliest layer */
-  let best = -1, bd = 1.4;
-  fireflies.forEach((f, i) => {
-    const d = ray.ray.distanceToPoint(f.p);
-    if (d < bd){ bd = d; best = i; }
-  });
-  if (best >= 0){
-    const f = fireflies[best];
-    gainShimmer(1, f.p);
-    f.v.add(new THREE.Vector3(rng(-1,1), rng(0.5,1.5), rng(-1,1)).multiplyScalar(0.8));
-    AudioEngine.tapNote();
-    return;
-  }
-  /* then the grove itself */
-  const hits = ray.intersectObjects(tapTargets, true);
-  if (!hits.length) return;
-  let o = hits[0].object, kind = null;
-  while (o && !kind){ kind = o.userData.kind; o = o.parent; }
-  const pt = hits[0].point.clone();
-  if (kind === 'moss'){
-    gainShimmer(2, pt);
-    glowAt(pt, CHAKRAS[0].color);
-    AudioEngine.tapVariant('moss');
-  } else if (kind === 'creek'){
-    gainShimmer(3, pt);
-    emitRing(0.3, 0.9, pt, '#7fb8e0');               // ripple where the finger touched
-    flash.creek = Math.max(flash.creek, 0.7);
-    AudioEngine.tapVariant('creek');
-  } else if (kind === 'fern'){
-    pt.y = 0.8;
-    gainShimmer(2, pt);
-    glowAt(pt, CHAKRAS[3].color);
-    AudioEngine.tapVariant('fern');
-  } else if (kind === 'frog'){
-    gainShimmer(3, pt);
-    frogCroak();
-  } else if (kind === 'wren'){
-    gainShimmer(4, pt);
-    wrenSing();
-  } else if (kind === 'owl'){
-    gainShimmer(5, pt);
-    owlHoot();
-  }
-}
-
-
-/* --------------------------- BREATH MODEL --------------------------- */
-function effectiveCapacity(){
-  return S.capacity * (S.refractory > 0 ? 0.6 : 1);
-}
-function beginBreath(now){
-  S.holding = true; S.holdStart = now;
-  S.readyToWake = S.shimmer >= nextAwakeningCost();
-}
-function endBreath(now){
-  S.holding = false;
-  AudioEngine.inhaleStop();
-  const held = (now - S.holdStart) / 1000;
-  const cap = effectiveCapacity();
-  const sweetLo = cap * 0.6;
-
-
-  if (S.refractory > 0) S.refractory--;
-
-
-  // hyperventilation check
-  S.recentExhales.push(now);
-  S.recentExhales = S.recentExhales.filter(t => now - t < 4000);
-  if (S.recentExhales.length >= 4){
-    S.hazeUntil = now + 5000;
-    $('haze').classList.add('on');
-    S.absorption = Math.max(0, S.absorption - 0.2);
-    moment('the grove softens; one slow breath brings it back');
-    setTimeout(()=> $('haze').classList.remove('on'), 5000);
-  }
-
-
-  const inSweet = held >= sweetLo && held <= cap;
-  let strength = Math.min(held / cap, 1);
-  let gain = Math.pow(held, 1.3) * 6 * (inSweet ? 2 : 1);
-  gain *= breathMult();   // an awakened body draws more from every breath
-  if (performance.now() < S.hazeUntil) gain *= 0.5;
-
-
-  // presence responds to the quality of the breath
-  if (inSweet){
-    S.absorption = Math.min(1, S.absorption + 0.08);
-    S.capacity = Math.min(S.capacityMax, S.capacity + 0.02); // trainable
-  } else if (held > cap){
-    S.capacity = Math.min(S.capacityMax, S.capacity + 0.1);   // a long breath is grown into
-  } else if (held < sweetLo * 0.5){
-    S.absorption = Math.max(0, S.absorption - 0.02); // shallow grasping
-  }
-
-
-  /* the exhale is a phase, not an event — duration follows the depth of the inhale */
-  const dur = Math.min(4.5, Math.max(1.5, held * 1.15)); // seconds
-  if (S.readyToWake) buyChakra(frontierIndex());   // only breath will wake it (a touch still can, sooner)
-  const owned = CHAKRAS.map((c,i)=> c.lvl>0 ? i : -1).filter(i=> i>=0);
-  S.exhalePhase = {
-    start: now, dur: dur*1000,
-    total: gain * globalMult(),   // multiplier frozen at the moment of release
-    paid: 0, strength,
-    glowStart: chestGlow.material.opacity,
-    rollcall: owned.map((idx,k)=> ({ idx, t: dur*1000 * (k+1)/(owned.length+1), fired:false })),
-  };
-  AudioEngine.exhale(strength, S.absorption, dur);
-  emitRing(strength, dur * 0.8);
-  sloshImpulse((Math.random()<0.5?-1:1) * (4 + strength*7));
-  emitWebPulse();
-  if (creatures.frog && Math.random() < 0.4)
-    setTimeout(frogCroak, dur * 500);   // the frog answers mid-exhale
-
-
-  if (!S.firstBreathDone){ S.firstBreathDone = true; $('hint').classList.add('gone'); }
-}
-function involuntaryBreak(now){
-  S.holding = false; pointerDownAt = 0;
-  AudioEngine.inhaleStop(); AudioEngine.breakChord();
-  // the gathered light scatters — nothing is gained
-  scatterFrom(BREATH_CENTER, 6, 2.2);
-  S.startleUntil = now + 4000;
-  S.refractory = S.refractory > 0 ? 0 : 2;                  // tired once, never locked there
-  S.capacity = Math.min(S.capacityMax, S.capacity + 0.5);   // the edge gives a little each time it is met
-  S.absorption = Math.max(0, S.absorption - 0.3);
-  $('vignette').style.opacity = 0;
-  chestGlow.material.opacity = 0;
-  // figure slumps briefly
-  figure.userData.slump = 1;
-  moment('the body knows its edge');
-}
-function scatterFrom(center, radius, force){
-  fireflies.forEach(f => {
-    const d = f.p.distanceTo(center);
-    if (d < radius + 4){
-      const dir = f.p.clone().sub(center).normalize();
-      f.v.add(dir.multiplyScalar(force * (1 - Math.min(d/(radius+4),1))));
-      f.scatter = 1;
-    }
-  });
-}
-
-
-/* ------------------------------ LOOP ------------------------------- */
-let lastT = performance.now();
-let lastBeat = 0, heartPulse = 0, lastUiSync = 0;
-function loop(){
-  requestAnimationFrame(loop);
-  const now = performance.now();
-  const dt = Math.min((now - lastT)/1000, 0.05);
-  lastT = now;
-  const t = now / 1000;
-
-
-  /* hold detection + inhale physiology — a new breath waits for the last to finish settling */
-  const exhaleTail = !S.exhalePhase || (now - S.exhalePhase.start) / S.exhalePhase.dur > 0.66;
-  if (pointerDownAt && !S.holding && now - pointerDownAt > 180 &&
-      now > S.restUntil && exhaleTail) beginBreath(now);
-  if (S.holding){
-    const held = (now - S.holdStart)/1000;
-    const cap = effectiveCapacity();
-    const fill = held / cap;
-    const over = fill > 1;
-    AudioEngine.inhale(Math.min(fill,1.3), over);
-    chestGlow.material.opacity = Math.min(0.85, fill * 0.75);
-    chestGlow.scale.setScalar(1.2 + fill * 1.6 + (over ? Math.sin(t*26)*0.25 : 0)); // quiver past limit
-    $('vignette').style.opacity = over ? Math.min(0.95, (fill-1)*2.6) : 0;
-    if (fill > 1.35) involuntaryBreak(now); // the diaphragm wins
-  } else {
-    $('vignette').style.opacity = 0;
-  }
-
-
-  /* the extended exhale — payout streams, chakras answer in sequence */
-  if (S.exhalePhase){
-    const ep = S.exhalePhase;
-    const k = Math.min(1, (now - ep.start) / ep.dur);
-    const due = ep.total * k;
-    if (due > ep.paid){ gainShimmerRaw(due - ep.paid); ep.paid = due; }
-    if (!S.holding){
-      chestGlow.material.opacity = ep.glowStart * (1 - k);
-      chestGlow.scale.setScalar(1.2 + (1 - k) * 1.6);
-    }
-    ep.rollcall.forEach(r => {
-      if (!r.fired && (now - ep.start) >= r.t){ r.fired = true; chakraFlash(r.idx); }
-    });
-    // gold rises from the chest to the bar for the length of the exhale
-    if (!ep.lastStream || now - ep.lastStream > 320){
-      ep.lastStream = now;
-      streamToBar(BREATH_CENTER, '#ffd97a');
-    }
-    if (k >= 1){
-      S.exhalePhase = null;
-      S.restUntil = now + 550;   // the breath settles before the next can begin
-      refreshChakraUI();
-    }
-  }
-
-
-  /* absorption: slow decay — presence cannot be stored */
-  S.absorption = Math.max(0, S.absorption - dt * 0.008);
-
-
-  /* heartbeat — the grove's passive life arrives with each beat, never a silent drip */
-  const beatInterval = (1.25 - S.absorption * 0.18) * 1000; // deepens slightly with presence
-  if (now - lastBeat > beatInterval){
-    lastBeat = now;
-    heartPulse = 1;
-    const p = passivePerSecond() * (beatInterval / 1000);
-    if (p > 0){
-      gainShimmerRaw(p);
-      AudioEngine.heartbeat(0.32 + Math.min(0.28, p * 0.01));
-      // the income is visible: light leaves the moss and ferns and climbs to the bar
-      const sources = [];
-      mossPatches.forEach(m => sources.push({ p:m.position, c:CHAKRAS[0].color }));
-      fernGroups.forEach(g => sources.push({ p:g.position.clone().setY(0.8), c:CHAKRAS[3].color }));
-      sources.sort(()=> Math.random()-0.5).slice(0, 4)
-        .forEach((src,k)=> streamToBar(src.p, src.c, k*90));
-      if (Math.random() < 0.15) refreshChakraUI();
-    }
-  }
-
-
-  /* fireflies */
-  const startled = now < S.startleUntil;
-  const inhalePull = S.holding ? Math.min((now - S.holdStart)/1000 / effectiveCapacity(), 1.2) : 0;
-  const exhalePush = (S.exhalePhase && !S.holding)
-    ? (1 - Math.min(1, (now - S.exhalePhase.start)/S.exhalePhase.dur)) * S.exhalePhase.strength : 0;
-  for (let i=0;i<fireflies.length;i++){
-    const f = fireflies[i];
-    // wander
-    f.v.x += Math.sin(t*0.7 + f.phase) * 0.012;
-    f.v.y += Math.cos(t*0.9 + f.phase*1.3) * 0.008;
-    f.v.z += Math.sin(t*0.5 + f.phase*0.7) * 0.012;
-    if (startled){
-      const away = f.p.clone().sub(BREATH_CENTER).normalize();
-      f.v.add(away.multiplyScalar(0.03));
-    } else if (inhalePull > 0){
-      const toward = BREATH_CENTER.clone().sub(f.p);
-      const d = toward.length();
-      if (d > 1.1) f.v.add(toward.normalize().multiplyScalar(0.05 * inhalePull));
-      else f.v.add(new THREE.Vector3(-toward.z, 0.2, toward.x).normalize().multiplyScalar(0.04)); // slow spiral
-    } else if (exhalePush > 0){
-      const away = f.p.clone().sub(BREATH_CENTER);
-      if (away.length() < 8) f.v.add(away.normalize().multiplyScalar(0.018 * exhalePush)); // carried on the breath
-    }
-    f.v.multiplyScalar(0.965);
-    f.p.add(f.v.clone().multiplyScalar(dt*60*0.016));
-    // soft bounds
-    if (f.p.y < 0.3) { f.p.y = 0.3; f.v.y = Math.abs(f.v.y)*0.4; }
-    if (f.p.y > 7)   f.v.y -= 0.02;
-    if (Math.abs(f.p.x) > 9) f.v.x -= Math.sign(f.p.x)*0.03;
-    if (f.p.z > 8)  f.v.z -= 0.03;
-    if (f.p.z < -8) f.v.z += 0.03;
-    ffPositions[i*3] = f.p.x; ffPositions[i*3+1] = f.p.y; ffPositions[i*3+2] = f.p.z;
-  }
-  ffGeo.attributes.position.needsUpdate = true;
-  // twinkle + absorption saturation
-  ffMat.opacity = 0.7 + Math.sin(t*2.4)*0.12 + S.absorption*0.18;
-  ffMat.size = 0.42 + S.absorption * 0.14 + flash.swarm * 0.3;
-
-
-  /* rings — expansion paced to the exhale */
-  for (let i=rings.length-1;i>=0;i--){
-    const r = rings[i]; r.userData.t += dt;
-    const prog = Math.min(1, r.userData.t / r.userData.dur);
-    r.scale.setScalar(1 + prog * (6 + r.userData.strength*7));
-    r.material.opacity = Math.max(0, 0.7 * (1 - prog));
-    if (prog >= 1){ scene.remove(r); r.geometry.dispose(); rings.splice(i,1); }
-  }
-
-
-  /* chakra motes riding outward on the breath */
-  for (let i=radialMotes.length-1;i>=0;i--){
-    const s = radialMotes[i]; s.userData.t += dt;
-    const p = s.userData.t / s.userData.dur;
-    s.position.add(s.userData.dir.clone().multiplyScalar(dt * 3.4));
-    s.material.opacity = Math.max(0, 0.95 * (1 - p));
-    if (p >= 1){ scene.remove(s); radialMotes.splice(i,1); }
-  }
-
-
-  /* roll-call scene pulses decay */
-  flash.creek  = Math.max(0, flash.creek  - dt * 1.1);
-  flash.stars  = Math.max(0, flash.stars  - dt * 1.1);
-  flash.aurora = Math.max(0, flash.aurora - dt * 1.1);
-  flash.swarm  = Math.max(0, flash.swarm  - dt * 1.1);
-  if (creek) creek.material.color.copy(CREEK_BLUE).lerp(CREEK_GOLD, flash.creek * 0.8);
-
-
-  /* vessel: slosh physics + fill toward the next awakening */
-  if (!slosh.sensor) slosh.target = Math.sin(t * 0.55) * 2.2; // idle sway fallback
-  const sacc = (slosh.target - slosh.a) * 6 - slosh.v * 2.4;
-  slosh.v += sacc * dt; slosh.a += slosh.v * dt;
-  const previewOn = barPreview && now < barPreview.until;
-  if (!previewOn) barPreview = null;
-  const targetCost = nextAwakeningCost();   // scale is fixed by the highest awakening
-  const rawFill = S.shimmer / targetCost;
-  const vFill = Math.min(1, rawFill);
-  vFillNow = vFill;
-  const w = vFill * 296;
-  /* overflow: past the brim, the bar radiates outward instead of stopping cold */
-  const over = Math.max(0, rawFill - 1);
-  if (over > 0){
-    const glow = Math.min(26, 8 + over * 10);
-    vesselSvg.style.filter =
-      `drop-shadow(0 0 ${glow.toFixed(0)}px rgba(255,217,122,${Math.min(0.85, 0.45 + over*0.15).toFixed(2)}))`;
-  } else {
-    vesselSvg.style.filter = '';
-  }
-  /* tilt pools the liquid toward the low end — a spirit level of light */
-  const lean = Math.max(-30, Math.min(30, slosh.a)) * 1.1 * Math.min(1, vFill * 3) * (1 - vFill * 0.7);
-  liqRect.setAttribute('width', w.toFixed(1));
-  liquidG.setAttribute('transform', `translate(${lean.toFixed(1)},0)`);
-  if (previewOn){
-    /* the wished-for cost marked on the same fixed scale: fill -> cost */
-    const costPos = Math.min(296, (barPreview.cost / targetCost) * 296);
-    ghostRect.setAttribute('x', (2 + w).toFixed(1));
-    ghostRect.setAttribute('width', Math.max(0, costPos - w).toFixed(1));
-    ghostRect.setAttribute('fill', barPreview.color);
-    ghostRect.setAttribute('opacity', (0.2 + 0.14 * Math.sin(t * 5)).toFixed(2));
-  } else {
-    ghostRect.setAttribute('opacity', '0');
-  }
-  vesselEl.classList.toggle('brim', vFill >= 1);
-
-
-  /* motes + web pulses fade */
-  const fade = (arr) => {
-    for (let i=arr.length-1;i>=0;i--){
-      const s = arr[i]; s.userData.life += dt;
-      s.position.y += dt * 0.7;
-      s.material.opacity = Math.max(0, 0.9 - s.userData.life*1.1);
-      if (s.material.opacity <= 0){ scene.remove(s); arr.splice(i,1); }
-    }
-  };
-  fade(motes); fade(webPulses);
-
-
-  /* web visibility breathes with absorption */
-  webMat.opacity = 0.05 + S.absorption * 0.4 + heartPulse * 0.12;
-
-
-  /* aurora drift */
-  if (aurora){
-    aurora.material.opacity = 0.08 + S.absorption*0.15 + Math.sin(t*0.3)*0.03 + flash.aurora*0.28;
-    aurora.position.x = Math.sin(t*0.07)*3;
-  }
-  /* crown tier: light moves without being asked */
-  if (CHAKRAS[6].lvl > 0 && Math.random() < dt * 0.05) emitWebPulse();
-
-
-  /* stars breathe with presence */
-  starMat.opacity = (0.35 + CHAKRAS[5].lvl*0.12) * (0.8 + S.absorption*0.5) + flash.stars*0.45;
-
-
-  /* figure: heartbeat pulse + slump recovery */
-  heartPulse = Math.max(0, heartPulse - dt * 2.2);
-  if (figure.userData.slump > 0) figure.userData.slump = Math.max(0, figure.userData.slump - dt * 0.6);
-  const beatScale = (1 + heartPulse * 0.035) * FIG_SCALE;
-  figure.scale.set(beatScale, (1 - figure.userData.slump * 0.12) * beatScale, beatScale);
-  if (!S.holding && !S.exhalePhase){
-    chestGlow.material.opacity = heartPulse * 0.4;   // the chest blips with each beat
-    chestGlow.scale.setScalar(1.1 + heartPulse * 0.5);
-  }
-
-
-  /* the grove's citizens go about their lives */
-  creatureTick(now, dt, t);
-
-
-  /* moth — transient by nature */
-  trySpawnMoth(now);
-  if (S.mothActive){
-    const m = S.mothActive;
-    m.userData.t += dt;
-    m.position.x += m.userData.vx * dt;
-    m.position.y += Math.sin(m.userData.t*3)*dt*0.8;
-    // caught in an exhale ring?
-    for (const r of rings){
-      if (r.userData.t / r.userData.dur < 0.6 && m.position.distanceTo(new THREE.Vector3(0, m.position.y, 2.5)) < r.scale.x * 0.16 + 2.2){
-        gainShimmer(60, m.position);
-        moment('for a moment, it circles you');
-        m.userData.vx *= 1.8; // then it leaves — it was never yours to keep
-      }
-    }
-    if (Math.abs(m.position.x) > 11){
-      scene.remove(m); S.mothActive = null;
-      AudioEngine.departBell();
-      moment('the grove is quiet where it passed');
-    }
-  }
-
-
-  /* afford-glow and awaken button track streamed income */
-  if (now - lastUiSync > 500){ lastUiSync = now; refreshChakraUI(); }
-
-
-  /* chakra orbs ride the figure's anatomy */
-  figure.updateMatrixWorld();
-  for (let i = 0; i < 7; i++){
-    _spineV.set(SPINE[i][0], SPINE[i][1], SPINE[i][2]);
-    figure.localToWorld(_spineV);
-    const sc = worldToScreen(_spineV);
-    chakraEls[i].style.transform = `translate(${(sc.x - 15).toFixed(1)}px, ${(sc.y - 15).toFixed(1)}px)`;
-  }
-  _spineV.set(0, -0.3, 0.8);
-  figure.localToWorld(_spineV);
-  const below = worldToScreen(_spineV);
-  awakenTextEl.style.left = below.x.toFixed(1) + 'px';
-  awakenTextEl.style.top  = (below.y + 6).toFixed(1) + 'px';
-
-
-  /* scene saturation with absorption — the now deepens */
-  const bg = scene.background;
-  bg.setHSL(0.66, 0.42 + S.absorption*0.15, 0.098 + S.absorption*0.02);
-  scene.fog.color.copy(bg);
-
-
-  renderer.render(scene, camera);
-}
-loop();
-
-
-window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth/window.innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
-});
-
-
-refreshChakraUI();
-/* PERSIST: add save/load of S + CHAKRAS levels here when running locally */
 </script>
 </body>
 </html>
