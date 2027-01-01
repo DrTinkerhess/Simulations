@@ -11,7 +11,7 @@ sims/index.html            List of simulations, one row each
 sims/<name>/index.html     One folder per simulation (placeholder until you replace it)
 templates/index.html       List of templates and prompts
 games/index.html           List of games, one row each
-games/<name>/index.html    One folder per game (Rainbow Rain is in games/rainbow-rain/)
+games/<name>/index.html    One folder per game (Rainy Pup is in games/rainy-pup/)
 templates/<name>/index.html   The page for one template (you don't need to edit it)
 templates/<name>/template.txt The template text itself: paste yours here
 assets/style.css           Shared look for every page
@@ -92,7 +92,7 @@ the folder name, title and description.
 ## Add a game
 
 Same as a new simulation, but under `games/`: make a folder such as `games/my-game/`,
-put the game in it as `index.html`, then copy the Rainbow Rain row in `games/index.html`
+put the game in it as `index.html`, then copy the Rainy Pup row in `games/index.html`
 and change its link, title and description.
 
 ## Add or update a template
