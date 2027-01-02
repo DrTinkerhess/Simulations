@@ -62,27 +62,38 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 #cv{position:absolute;inset:0;width:100%;height:100%;display:block}
 #pull{position:absolute;border-radius:28px;touch-action:none}
 #top{position:absolute;left:0;right:0;top:0;padding:calc(8px + env(safe-area-inset-top,0px)) max(14px,env(safe-area-inset-right,0px)) 0 max(18px,env(safe-area-inset-left,0px));display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none}
-#btns{display:flex;gap:4px}
+#btns{display:flex;gap:4px;align-items:center}
+#all{pointer-events:auto;color:inherit;text-decoration:none;font-weight:500;font-size:13px;line-height:44px;padding:0 6px;opacity:.75;white-space:nowrap}
 #btns button{pointer-events:auto;width:44px;height:44px;opacity:.75}
 #btns svg{display:block;margin:auto}
 #meter{transition:opacity 2.5s}
 #count{font:400 38px/1 "Bagel Fat One",Figtree,system-ui,sans-serif;font-variant-numeric:tabular-nums;transform-origin:0 60%}
+#sum{display:flex;align-items:center;gap:6px}
+#star{width:17px;height:17px}
 #dots{display:flex;gap:5px;margin-top:6px}
 #dots i{width:7px;height:7px;border-radius:4px;background:#ffffff30;transition:background .6s}
 #cups{transition:opacity 1.5s}
 #cups b{position:absolute;transform:translate(-50%,-50%);font:400 15px/1 "Bagel Fat One",Figtree,sans-serif;pointer-events:none;text-shadow:0 0 6px #0d0710,0 0 3px #0d0710;transition:scale .25s}
 #cups b.hit{scale:1.75;transition:scale .04s}
-#bar{position:absolute;left:0;right:0;bottom:0;padding-bottom:calc(10px + env(safe-area-inset-bottom,0px));display:flex;justify-content:center;gap:26px;transition:opacity 1s}
+#bar{position:absolute;left:0;right:0;bottom:0;padding-bottom:calc(10px + env(safe-area-inset-bottom,0px));display:flex;justify-content:center;gap:10px;transition:opacity 1s}
 #bar.off{opacity:0;pointer-events:none}
-.up{--f:0;position:relative;width:60px;height:60px;border-radius:50%;background:conic-gradient(var(--c) calc(var(--f)*1turn),#ffffff24 0);display:grid;place-items:center;transition:transform .12s}
-.up::before{content:"";position:absolute;inset:4px;border-radius:50%;background:#160c1c}
-.up svg{position:relative;width:34px;height:34px;opacity:.72}
-.up.ok::before{background:var(--c)}
-.up.ok svg{opacity:1;color:#160a18}
-.up.ok{animation:beat 1.5s ease-in-out infinite}
-.up:active{transform:scale(.88)}
+.up{--f:0;width:108px;display:flex;flex-direction:column;align-items:center;text-shadow:0 0 6px #0d0710}
+.up .d{position:relative;width:50px;height:50px;border-radius:50%;background:conic-gradient(var(--c) calc(var(--f)*1turn),#ffffff2b 0);display:grid;place-items:center;transition:transform .12s}
+.up .d::before{content:"";position:absolute;inset:3.5px;border-radius:50%;background:#160c1c}
+.up svg{position:relative;width:31px;height:31px;opacity:.8}
+.up .n{font-weight:700;font-size:13.5px;line-height:1.15;margin-top:5px;white-space:nowrap;color:#dccdd9}
+.up .p{display:flex;align-items:center;gap:3px;margin-top:3px;padding:0 8px 0 6px;height:19px;border-radius:10px;font-weight:700;font-size:13px;line-height:19px;font-variant-numeric:tabular-nums;color:#c9b8c6;background:#ffffff17;text-shadow:none}
+.up .p svg,#star{width:11px;height:11px;opacity:1;flex:none}
+.up.ok .d::before{background:var(--c)}
+.up.ok .d svg{opacity:1;color:#160a18}
+.up.ok .n{color:#fff}
+.up.ok .p{background:var(--c);color:#160a18}
+.up.ok .d{animation:beat 1.5s ease-in-out infinite}
+.up:active .d{transform:scale(.88)}
 .up.no{animation:no .25s}
-.up.full{opacity:.28;background:none}
+.up.no .p{background:#ff4f6455;color:#fff}
+.up.full{opacity:.55}
+.up.full .d{background:none}
 @keyframes beat{50%{box-shadow:0 0 26px 3px var(--c)}}
 @keyframes no{30%{transform:translateX(-5px)}70%{transform:translateX(5px)}}
 #sheet{position:absolute;inset:0;background:#140a18f9;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;padding:calc(18px + env(safe-area-inset-top,0px)) 22px calc(28px + env(safe-area-inset-bottom,0px))}
@@ -100,7 +111,9 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .act{display:block;width:100%;min-height:50px;border-radius:25px;font-weight:700;margin-top:12px;background:#ffffff1f}
 .act.main{background:var(--ink);color:#160a18;margin-top:26px}
 #fail{position:absolute;inset:auto 24px 45%;text-align:center;font-size:18px}
-@media(prefers-reduced-motion:reduce){.up.ok,.up.no{animation:none}}
+@media(prefers-reduced-motion:reduce){.up.ok .d,.up.no{animation:none}}
+@media(max-width:359px){.up{width:98px}#bar{gap:4px}#count{font-size:31px}#star{width:13px}}
+@media(max-height:480px){.up{display:grid;width:auto;grid-template-columns:auto auto;column-gap:8px;justify-items:start}.up .d{width:40px;height:40px;grid-row:1/3}.up .d svg{width:25px;height:25px}#bar{gap:26px}}
 a.act{color:inherit;text-decoration:none;text-align:center;line-height:50px}
 </style>
 </head>
@@ -109,8 +122,9 @@ a.act{color:inherit;text-decoration:none;text-align:center;line-height:50px}
 <button id="pull" aria-label="Spin the reels, or stop one"></button>
 <div id="cups" aria-hidden="true"></div>
 <div id="top">
-  <div id="meter"><div id="count" aria-label="Light">0</div><div id="dots" aria-hidden="true"></div></div>
+  <div id="meter"><div id="sum"><svg id="star" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 0q.6 5.400 6 6-5.400.6-6 6-.6-5.400-6-6 5.400-.6 6-6z" fill="#ffd76b"/></svg><div id="count" aria-label="Light">0</div></div><div id="dots" aria-hidden="true"></div></div>
   <div id="btns">
+    <a id="all" href="../">All games</a>
     <button id="snd" aria-label="Turn sound off" aria-pressed="true"></button>
     <button id="info" aria-label="How it works"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="9"/><path d="M11 10.300v5M11 6.700v.1"/></svg></button>
   </div>
@@ -588,10 +602,10 @@ const fmt = n => { n = Math.floor(n + 1e-6); return n < 1e6 ? n.toLocaleString("
 const dot = (x, y, r, o) => `<circle cx="${x}" cy="${y}" r="${r}" ${o || 'fill="currentColor"'}/>`, ln = 'fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"';
 const bar = (n, t) => Array.from({ length: n }, (_, i) => { const w = 28 / n; return `<rect x="${(3 + i * w + .8).toFixed(1)}" y="7" width="${(w - 1.6).toFixed(1)}" height="20" rx="${(w / 2 - .8).toFixed(1)}" ${i === n - 1 ? 'fill="currentColor"' : `fill="none" stroke="currentColor" stroke-width="1.800"`}/>`; }).join("");
 const ICON = {
-  prism: '<path d="M6 25a11 11 0 0 1 22 0" fill="none" stroke="currentColor" stroke-width="3.400"/><path d="M9.500 25a7.500 7.500 0 0 1 15 0" fill="none" stroke="#ffab2e" stroke-width="3.400"/><path d="M13 25a4 4 0 0 1 8 0" fill="none" stroke="#38bbff" stroke-width="3.400"/>',
+  prism: '<g stroke-width="4.400" fill="none"><path d="M7.300 21.500a11 11 0 0 1 0-9" stroke="#ff4f64"/><path d="M11.300 26V8" stroke="#ffab2e"/><path d="M15.500 28V6" stroke="#4fe08a"/><path d="M19.700 28V6" stroke="#38bbff"/><path d="M23.900 26.500v-19" stroke="#ab70ff"/></g><circle cx="17" cy="17" r="11.600" fill="none" stroke="currentColor" stroke-width="2.600"/><path d="M11.500 13.500a7 7 0 0 1 4-4" fill="none" stroke="#fff" stroke-width="2.400" stroke-linecap="round"/>',
   again: `<path d="M27 17a10 10 0 1 1-3-7.100" ${ln}/><path d="M25 4.500v6h-6" ${ln}/>` + dot(17, 17, 3.6),
-  four: bar(4), five: bar(5), auto: `<path d="M8 22a11 11 0 0 1 18 0M8 12a11 11 0 0 0 18 0" ${ln}/><path d="M26 27v-5h-5M8 7v5h5" ${ln}/>`,
-  more: dot(17, 9, 4.6) + dot(10.500, 20.500, 4.6) + dot(23.500, 20.500, 4.6), gold: '<circle cx="17" cy="17" r="10" fill="#ffc93c"/><path d="M11.500 14.500a7 7 0 0 1 5-4" fill="none" stroke="#fff6d8" stroke-width="2.600" stroke-linecap="round"/>',
+  four: bar(4), five: bar(5), auto: `<path d="M7.600 14a10 10 0 0 1 18.400-1.500M26.800 6.500v6.300h-6.300" ${ln}/><path d="M26.400 20a10 10 0 0 1-18.400 1.500M7.200 27.500v-6.300h6.300" ${ln}/>`,
+  more: dot(17, 9, 4.6) + dot(10.500, 20.500, 4.6) + dot(23.500, 20.500, 4.6), gold: '<circle cx="17" cy="17" r="10.500" fill="#ffc93c" stroke="currentColor" stroke-width="2.600"/><path d="M11.500 14.500a7 7 0 0 1 5-4" fill="none" stroke="#fff6d8" stroke-width="2.600" stroke-linecap="round"/>',
   split: `<path d="M17 3l6 7-6 7-6-7z" fill="currentColor"/><path d="M14 19l-5 6M20 19l5 6" ${ln}/>` + dot(7.500, 28, 3) + dot(26.500, 28, 3),
   sparks: dot(17, 17, 4.500) + `<path d="M17 4v5M17 25v5M4 17h5M25 17h5M8 8l3.400 3.400M22.600 22.600L26 26M26 8l-3.400 3.400M11.400 22.600L8 26" ${ln}/>`,
   double: [[10, 9], [24, 9], [10, 25], [24, 25], [17, 17], [31, 17], [3, 17]].map(([x, y]) => dot(x, y, 3.300)).join(""),
@@ -600,6 +614,13 @@ const ICON = {
   fountain: `<path d="M17 28V11M11 16l6-6 6 6" ${ln}/><path d="M6 28q5.500-5 11 0t11 0" ${ln}/>` + dot(17, 5, 2.800),
   last: '<path d="M4 22a13 13 0 0 1 26 0" fill="none" stroke="#ff4f64" stroke-width="3.200"/><path d="M8 22a9 9 0 0 1 18 0" fill="none" stroke="#ffab2e" stroke-width="3.200"/><path d="M12 22a5 5 0 0 1 10 0" fill="none" stroke="#38bbff" stroke-width="3.200"/>' + dot(8, 29, 2.200) + dot(17, 28, 2.200) + dot(26, 29, 2.200)
 };
+/* what each one is called on its button: two or three short words, never a sentence */
+const LABEL = {
+  prism: "Wild pearl", again: "Second try", four: "4th reel", five: "5th reel", auto: "Auto spin",
+  more: "More balls", gold: "Gold balls", split: "Ball splitters", sparks: "Pins pay", double: "Even more balls",
+  tulips: "Ball catchers", bumpers: "Bumpers", wheel: "Spinner", wide: "Wider 50", fountain: "Bounce back", last: "Grand finale"
+};
+const STAR = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 0q.6 5.400 6 6-5.400.6-6 6-.6-5.400-6-6 5.400-.6 6-6z" fill="currentColor"/></svg>';
 const PCOL = { reels: "#ff4f64", balls: "#ffc04a", board: "#38bbff", last: "#fff4ea" };
 let ups = {}, barKey = "";
 function drawBar() {
@@ -609,7 +630,9 @@ function drawBar() {
   if (S.free) { box.classList.add("off"); return; }
   const mk = (p, id) => {
     const b = document.createElement("button"); b.className = "up"; b.dataset.p = p; b.style.setProperty("--c", PCOL[p]);
-    if (id) { b.innerHTML = `<svg viewBox="0 0 34 34" aria-hidden="true">${ICON[id]}</svg>`; b.setAttribute("aria-label", Core.NAMES[id] + ", costs " + fmt(Core.goal(S))); b.onclick = () => purchase(p); ups[p] = { b }; } else { b.classList.add("full"); b.disabled = true; b.setAttribute("aria-label", "All picked"); b.innerHTML = '<svg viewBox="0 0 34 34" aria-hidden="true"><path d="M9 18l6 6 11-13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>'; }
+    const say = (pic, name, cost) => { b.innerHTML = `<span class="d"><svg viewBox="0 0 34 34" aria-hidden="true">${pic}</svg></span><span class="n">${name}</span>` + (cost ? `<span class="p">${STAR}${cost}</span>` : ""); };
+    if (id) { const cost = fmt(Core.goal(S)); say(ICON[id], LABEL[id], cost); b.setAttribute("aria-label", LABEL[id] + ", costs " + cost + ". " + Core.NAMES[id]); b.onclick = () => purchase(p); ups[p] = { b }; }
+    else { b.classList.add("full"); b.disabled = true; say('<path d="M9 18l6 6 11-13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>', "All yours"); }
     box.append(b);
   };
   if (Core.allDone(S)) mk("last", "last"); else for (const p in Core.PATHS) mk(p, Core.next(S, p));
@@ -662,7 +685,7 @@ $("snd").onclick = () => Snd.toggle();
 /* ---------- Touch ---------- */
 const handR = () => hand.r, inReels = y => !S.free && y < cy + reelH * .5;
 function down(e) {
-  if (!$("sheet").hidden || (e.target.closest && e.target.closest("#top button,#bar button")) || e.button) return;
+  if (!$("sheet").hidden || (e.target.closest && e.target.closest("#top button,#top a,#bar button")) || e.button) return;
   Snd.unlock(); lastTouch = now; const x = e.clientX, y = e.clientY;
   if (inReels(y)) { drag = { y, id: e.pointerId, d: 0, n: 0, spun: phase === "idle" }; if (phase !== "idle") press(x); else R.forEach(r => { r.bv += 60; }); }
   else {                                 // a finger on the board is solid: balls bounce off it and can be steered
