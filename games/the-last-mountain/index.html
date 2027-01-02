@@ -2,6 +2,46 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<script>
+/* Sound on at the first touch. iPhones count the end of a tap (touchend,
+   pointerup, click), not its start, as the gesture that may start audio.
+   This notes every audio context the page makes and resumes it on those
+   events, and again when the page comes back from the background. A pause
+   the page asks for while on screen (a mute) is left alone. */
+(function () {
+  var A = window.AudioContext || window.webkitAudioContext;
+  if (!A || A.__unlock) return;
+  var all = [];
+  function Ctx(o) {
+    var c = o === undefined ? new A() : new A(o);
+    c.__want = true;
+    var sus = c.suspend, res = c.resume;
+    c.suspend = function () { if (!document.hidden) c.__want = false; return sus.apply(c, arguments); };
+    c.resume = function () { c.__want = true; return res.apply(c, arguments); };
+    c.__res = res;
+    all.push(c);
+    return c;
+  }
+  Ctx.prototype = A.prototype;
+  Ctx.__unlock = true;
+  window.AudioContext = Ctx;
+  if (window.webkitAudioContext) window.webkitAudioContext = Ctx;
+  function wake(gesture) {
+    for (var i = 0; i < all.length; i++) {
+      var c = all[i];
+      if (!c.__want || c.state === 'running' || c.state === 'closed' || document.hidden) continue;
+      try { var p = c.__res.call(c); if (p && p.catch) p.catch(function () {}); } catch (e) {}
+      if (gesture) try { var s = c.createBufferSource(); s.buffer = c.createBuffer(1, 1, 22050); s.connect(c.destination); s.start(0); } catch (e) {}
+    }
+  }
+  ['touchend', 'pointerup', 'click', 'keydown', 'touchstart', 'pointerdown', 'mousedown'].forEach(function (t) {
+    window.addEventListener(t, function () { wake(true); }, { capture: true, passive: true });
+  });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) setTimeout(function () { wake(false); }, 0); });
+  window.addEventListener('pageshow', function () { wake(false); });
+  window.addEventListener('focus', function () { wake(false); });
+})();
+</script>
 <title>The Last Mountain | Martin Tinkerhess, MD</title>
 <meta name="description" content="Pick a Greek god, leap up Mount Olympus while the Titans throw rocks, and find the throne with that god’s name on it.">
 <meta property="og:title" content="The Last Mountain">
