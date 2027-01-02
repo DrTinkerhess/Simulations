@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Digestion | Martin Tinkerhess, MD</title>
+<meta name="description" content="Choose a meal, then stroke it through the gut with your finger.">
+<meta property="og:title" content="Digestion | Martin Tinkerhess, MD">
+<meta property="og:description" content="Choose a meal, then stroke it through the gut with your finger.">
+<link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+:root{color-scheme:dark}
+html,body{height:100%;margin:0;background:#0a2b2d;overflow:hidden;overscroll-behavior:none}
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+#app{position:fixed;left:0;top:0;width:100%;height:100%;overflow:hidden;touch-action:none;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px);box-sizing:border-box}
+canvas{position:absolute;left:0;top:0;width:100%;height:100%;display:block;outline:none}
+#say{position:absolute;left:0;margin:0;color:#dcebe8;font:400 15px/1.3 -apple-system,"Segoe UI",sans-serif;pointer-events:none;text-align:center;text-wrap:balance;box-sizing:border-box;padding:0 18px}
+#say b{display:block;font-weight:650;font-size:1.2em;line-height:1.2;margin-bottom:3px;color:#fff}
+.sugar{color:#fff;font-weight:600}.protein{color:#c6a6ff;font-weight:600}.fat{color:#ffc552;font-weight:600}.bile{color:#b2ec5c;font-weight:600}.water{color:#7fd0ff;font-weight:600}
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="c" tabindex="0" role="application" aria-label="A glowing gut. Touch bread for carbs, fish for protein or olive oil for fat. Stroke the bowel to push food along, or press the gallbladder for bile. With a keyboard, use the arrow keys to choose a place and Space to act."></canvas>
+  <p id="say" aria-live="polite"><b id="name">Feed it, then help it along</b><span id="loss">Stroke the gut to move it. Press the gallbladder for <span class="bile">bile</span>.</span></p>
+</div>
+<a id="back" href="../" style="position:fixed;left:0;top:calc(env(safe-area-inset-top,0px) + 2px);z-index:5;padding:14px 6px 14px 12px;color:#cfe3df;font:400 14px/1.2 -apple-system,'Segoe UI',sans-serif;text-decoration:none;opacity:.8">&larr; All simulations</a>
+<script id="model">
+/* ---------- The gut ----------
+   Food leaves the stomach in small packets. Each packet is split by the enzymes and bile it meets, and taken up by the wall it touches.
+   Everything works by contact time, so what is lost depends on how long food stays, whether bile was there, and how crowded it is.
+   Nothing below says what a hurried meal looks like: that comes out of the same rates that give a resting gut its usual 5% loss.
+   Amounts: 1 = one food (three make a full meal). Water in liters a day at three meals. Bile: 1 = what one fatty food needs. Time: one second is about 5 minutes. */
+const FOODS = ['sugar', 'protein', 'fat'];
+const MENU = { bread: { sugar: .82, protein: .14, fat: .04 }, fish: { sugar: 0, protein: .9, fat: .1 }, oil: { sugar: 0, protein: 0, fat: 1 } };
+const SB = 600, DUO = 25, JEJ = 265, COL = 150, GULLET = 1.3;             // small bowel ends at 600 cm: duodenum to 25, jejunum to 265, then ileum
+const STEP = 10, NS = SB / STEP, NC = COL / STEP, LAST = SB - 100;
+const mk = () => ({ small: new Array(NS).fill(1), colon: new Array(NC).fill(1), stomach: 1, bile: 1, pancreas: 1 });   // only the tests switch parts off
+const vSmall = s => s < DUO ? 3.6 : s < JEJ ? 12 : 14, vColon = 5;            // the gut's own slow pace, cm per second on screen: about 4 hours for the small bowel, and the colon drawn faster still
+const K = {
+  tough: { sugar: .05, protein: .055, fat: .045 },                          // the few percent nothing here can split
+  saliva: .3, pepsin: .15, gastricLipase: .16,                             // share split in the stomach
+  // from here on: rates per cm at the gut's own pace, so rate x pace = rate per second of contact
+  amylase: .06, protease: .036, lipase: .058, spare: .06, stray: .0021,     // splitting by pancreatic enzymes; `spare` = why a tenth of the pancreas is nearly enough; `stray` = stomach lipase carrying on alone
+  decay: { amylase: .0006, protease: .0028, lipase: .0085 },                // enzymes wear out on the way down, lipase first
+  wallStarch: .0031, wallProtein: .00135,                                   // the wall's own enzymes, slow without the pancreas
+  sugar: [.024, .012], protein: [.022, .0105], fat: [.0195, .0105],         // uptake: upper bowel, ileum
+  noBile: .11, micelle: .95,                                               // fat uptake with no bile at all; bile level that gives half the help
+  bileLast: .031, bileUp: .00035, bileColon: .0006,                         // bile pulled back: last 100 cm, everywhere above, colon
+  pouch: 1, stock: 1.7, liver: .009,                                        // bile the gallbladder holds; all the bile there is; new bile the liver can make per second (healthy needs a tenth of that)
+  clench: .02, squirt: .55,                                                // bile per second: the most the gallbladder gives by itself when fat arrives, and under a finger
+  drink: 5.5 / 3, juice: 2.25 / 3, wall: 1.25 / 3,                          // liters a day for each food: drink + saliva + stomach; bile + pancreas; bowel wall
+  waterUp: .0045, waterIleum: .0031, waterColon: .034, colonCap: .034 / 3,
+  hold: 1.9, bileWet: 13, soapWet: 1.6, ferment: .002,                      // unabsorbed sugar holds water; bile and split fat make the colon leak
+  empty: .2, full: 6, crowd: .55, knead: .7,                                // foods per second out of a full-meal stomach; most it holds; crowding that halves uptake; how much kneading speeds contact
+};
+const TICK = .42, sum = p => p.sugar.all + p.protein.all + p.fat.all;
+class Gut {
+  constructor(on = mk(), o = {}) {
+    this.on = on; this.t = 0; this.packets = []; this.hook = o.hook || {}; this.pancreas = o.pancreas ?? 1; this.reflex = o.reflex || 1;
+    this.belly = []; this.next = 0; this.push = 0; this.pouch = K.pouch; this.liver = K.stock - K.pouch; this.fatIn = 0; this.spare = 1; this.load = new Array(NS).fill(0); this.mic = new Array(NS).fill(0); this.out = { sugar: 0, protein: 0, fat: 0, water: 0, q: 0, bile: 0 }; this.up = { sugar: 0, protein: 0, fat: 0 }; this.eaten = { sugar: 0, protein: 0, fat: 0 }; this.clenching = 0; this.log = []; this.dams = [];
+  }
+  get content() { return this.belly.reduce((a, m) => a + (m.t > 0 ? m.left : 0), 0); }
+  eat(food) { if (this.belly.reduce((a, m) => a + m.left, 0) + 1 > K.full) return null; const m = { food: typeof food === 'string' ? MENU[food] : food, t: -GULLET, left: 1, split: { sugar: 0, protein: 0, fat: 0 } }; this.belly.push(m); for (const f of FOODS) this.eaten[f] += m.food[f]; return m; }
+  step(dt) {
+    this.t += dt; const on = this.on, sealed = on.stomach;
+    for (const m of this.belly) { m.t += dt; if (m.t < 0) continue; const w = 1 - Math.exp(-m.t * (sealed ? .55 : 3)); m.split.sugar = Math.max(m.split.sugar, K.saliva * (sealed ? w : .45 * w)); if (sealed) { m.split.protein = Math.max(m.split.protein, K.pepsin * w); m.split.fat = Math.max(m.split.fat, K.gastricLipase * w); } }
+    // the stomach lets food go little by little, slower when there is fat; a stroke along it hurries that
+    const ready = this.belly.filter(m => m.t > (sealed ? 1.6 : .1)), c = ready.reduce((a, m) => a + m.left, 0); this.next -= dt;
+    if (c > 0 && this.next <= 0) { this.next = TICK; const fat = ready.reduce((a, m) => a + m.left * m.food.fat, 0) / c, calm = K.empty * Math.min(1, .45 + c * .2) * (sealed ? 1.35 / (1 + .9 * fat) : 8); let q = Math.min(c, calm * TICK + this.push); if (c - q < .02) q = c; this.push = 0; this.release(ready, c, q); }
+    this.belly = this.belly.filter(m => m.left > 1e-6);
+    // liver: gives back what returned, makes only what is missing, and refills the gallbladder
+    let held = this.pouch + this.liver; for (const p of this.packets) held += p.bile; if (held < K.stock) this.liver += Math.min(K.stock - held, K.liver * dt);
+    if (on.bile) { const d = Math.min(this.liver, K.pouch - this.pouch, .05 * dt); if (d > 0) { this.liver -= d; this.pouch += d; } }
+    // fat arriving makes the gallbladder clench by itself, up to a point
+    this.fatIn *= Math.exp(-dt / 1.6); const want = Math.min(K.clench * this.reflex, this.fatIn / 1.6 * Math.min(.95, .5 * this.reflex)); this.clenching += ((want > .0004 ? want / K.clench : 0) - this.clenching) * Math.min(1, dt * 5); if (want > .0004) this.bile(want * dt);
+    this.spare = Math.min(1, this.spare + dt * .12);
+    // how crowded each stretch is, and how much bile there is for its fat
+    const L = this.load.fill(0), B = new Array(NS).fill(0), F = new Array(NS).fill(0); for (const p of this.packets) if (!p.colon) { const i = Math.min(NS - 1, p.s / STEP | 0), n = p.sugar.whole + p.sugar.split + p.protein.whole + p.protein.split + p.fat.whole + p.fat.split; L[i] += n; B[i] += p.bile; F[i] += p.fat.all; }
+    const near = (A, i) => (A[i - 1] || 0) + A[i] + (A[i + 1] || 0); for (let i = 0; i < NS; i++) { const b = near(B, i) / (near(F, i) + .001); this.mic[i] = Math.min(1, b * b / (b * b + K.micelle ** 2) * (1 + K.micelle ** 2)); }
+    for (const p of this.packets) this.move(p, dt); this.packets = this.packets.filter(p => !p.gone);
+  }
+  release(ready, c, q) {
+    const p = { q, s: 0, t0: this.t, colon: false, gone: false, slip: .72 + .26 * ((this.log.n = (this.log.n || 0) + .618034) % 1), bile: 0, bile0: 0, took: 0, mix: 0, wet: 0, micT: 0, dwell: 0 }; for (const f of FOODS) p[f] = { all: 0, tough: 0, whole: 0, split: 0, took: 0 };
+    for (const m of ready) { const a = q * m.left / c; m.left -= a; for (const f of FOODS) { const n = a * m.food[f], k = K.tough[f]; p[f].all += n; p[f].tough += n * k; p[f].whole += n * (1 - k) * (1 - m.split[f]); p[f].split += n * (1 - k) * m.split[f]; } }
+    // the pancreas answers at a limited pace, so food that rushes in gets a thinner share
+    const pace = Math.min(1, 1.5 * K.empty * TICK / q); p.am = p.pr = p.li = this.on.pancreas ? this.pancreas * pace : 0;
+    p.water = (K.drink + K.juice) * q; this.fatIn += p.fat.all; this.packets.push(p); this.hook.packet?.(p);
+  }
+  bile(d) {                                                                // bile runs into whatever is at the opening of the duct, mostly onto the fat
+    if (!this.on.bile) return 0; d = Math.min(d, this.pouch); if (d <= 0) return 0; this.pouch -= d; const at = this.packets.filter(p => !p.colon && p.s < 34 && p.s >= 3); const need = p => Math.max(p.fat.all * .08, p.fat.all - p.bile) + .004; let w = at.reduce((a, p) => a + need(p), 0);
+    if (!at.length) { let p = this.packets.find(p => p.empty && p.s < 14 && !p.colon); if (!p) { p = { q: 0, s: 9, t0: this.t, colon: false, gone: false, slip: .8, bile: 0, bile0: 0, took: 0, mix: 0, am: 0, pr: 0, li: 0, water: .02, wet: 0, empty: 1, micT: 0, dwell: 0 }; for (const f of FOODS) p[f] = { all: 0, tough: 0, whole: 0, split: 0, took: 0 }; this.packets.push(p); } at.push(p); w = need(p); }
+    for (const p of at) { const a = d * need(p) / w; p.bile += a; p.bile0 += a; } this.hook.bile?.(d, at); return d;
+  }
+  juice(d) { d = Math.min(d, this.spare); this.spare -= d; const at = this.packets.filter(p => !p.colon && p.s < 45 && p.q); if (this.on.pancreas) for (const p of at) for (const k of ['am', 'pr', 'li']) p[k] = Math.min(1, p[k] + d * 1.5); this.hook.juice?.(d, at); return d; }
+  /* a squeeze moving along the gut from a to b (cm) carries the food in front of it, and leaves a little behind */
+  sweep(colon, a, b, ahead, dt) {
+    const d = b - a, end = colon ? COL : SB, v = Math.abs(d) / Math.max(dt, 1e-3), gentle = 1 / (1 + (v / 60) ** 2);
+    for (const p of this.packets) { if (p.colon !== colon) continue; const lead = ahead * (.35 + .65 * p.slip), hit = d >= 0 ? p.s >= a - 1 && p.s < b + lead : p.s <= a + 1 && p.s > b - lead; if (!hit) { if (Math.abs(p.s - b) < 15) p.mix = Math.min(1, p.mix + gentle * dt * .8); continue; }
+      const to = d >= 0 ? b + lead : b - lead, go = (to - p.s) * Math.min(1, p.slip + .1); p.s = Math.min(end, Math.max(.5, p.s + go)); p.mix = Math.min(1, p.mix + gentle * (dt * 1.2 + Math.abs(go) * .012)); }
+  }
+  move(p, dt) {
+    const on = this.on, q = p.q; p.mix *= Math.exp(-dt * .16); const M = 1 + K.knead * p.mix;
+    if (!p.colon) {
+      const s = p.s, c = Math.min(NS - 1, s / STEP | 0), wall = on.small[c], up = s < JEJ ? 0 : 1, v = vSmall(s), slow = 1 / (1 + Math.max(0, this.load[c] - (s < DUO ? 1 : .3)) / K.crowd); let ds = v * dt * M;   // ds = contact, counted in cm at the gut's own pace
+      if (!this.dam(p, false)) p.s += v * dt; if (s < JEJ) { const w = Math.min(K.wall * q * v * dt / JEJ, Math.max(0, K.wall * q - p.wet)); p.water += w; p.wet += w; }
+      const act = e => e / (e + K.spare) * (1 + K.spare), S = p.sugar, P = p.protein, F = p.fat;
+      let d = S.whole * (1 - Math.exp(-ds * (K.amylase * act(p.am) + wall * K.wallStarch))); S.whole -= d; S.split += d;
+      d = P.whole * (1 - Math.exp(-ds * (K.protease * act(p.pr) + wall * K.wallProtein))); P.whole -= d; P.split += d;
+      d = F.whole * (1 - Math.exp(-ds * (K.lipase * act(p.li) + (on.stomach ? K.stray * Math.exp(-s / 260) : 0)))); F.whole -= d; F.split += d;
+      const wear = v * dt; p.am *= Math.exp(-wear * K.decay.amylase); p.pr *= Math.exp(-wear * K.decay.protease); p.li *= Math.exp(-wear * K.decay.lipase); const mic = this.mic[c]; p.micT += mic * dt; p.dwell += dt;
+      if (wall) {
+        ds *= slow; const take = (x, r) => { const d = x.split * (1 - Math.exp(-ds * r)); x.split -= d; x.took += d; this.up[x === S ? 'sugar' : x === P ? 'protein' : 'fat'] += d; };
+        take(S, K.sugar[up]); take(P, K.protein[up]); take(F, K.fat[up] * (K.noBile + (1 - K.noBile) * mic));
+        this.back(p, p.bile * (1 - Math.exp(-ds * (s >= LAST ? K.bileLast : K.bileUp))));
+        const free = Math.max(0, p.water - 3 * K.hold / 3 * S.split - .25 / 3 * q); p.water -= free * (1 - Math.exp(-ds * (up ? K.waterIleum : K.waterUp)));
+      }
+      if (p.s >= SB) { p.colon = true; p.s = 0; this.hook.valve?.(p); }
+    } else {
+      const ds = vColon * dt, c = Math.min(NC - 1, p.s / STEP | 0); if (!this.dam(p, true)) p.s += ds;
+      if (on.colon[c]) {
+        const S = p.sugar; S.whole += S.tough; S.tough = 0; const load = S.whole + S.split; let d = Math.min(load * (1 - Math.exp(-ds * .03)), K.ferment * ds * q / 3 * 3); const a = Math.min(S.split, d); S.split -= a; S.whole -= d - a; S.took += d; this.up.sugar += d;   // bacteria turn leftover sugar into short fatty acids, up to a limit
+        this.back(p, p.bile * (1 - Math.exp(-ds * K.bileColon))); const n = q / 3 || 1, leak = 1 / (1 + K.bileWet * Math.max(0, p.bile / n - .03) + K.soapWet * Math.max(0, p.fat.split / n - .05));
+        const free = Math.max(0, p.water - .03 * q - .5 * K.hold * S.split); p.water -= Math.min(free * (1 - Math.exp(-ds * K.waterColon * leak)), 3 * K.colonCap * ds * q * leak);
+      }
+      if (p.s >= COL) { p.gone = true; const T = this.out; for (const f of FOODS) T[f] += p[f].tough + p[f].whole + p[f].split; T.water += p.water; T.q += q; T.bile += p.bile; this.hook.gone?.(p); }
+    }
+    this.hook.moved?.(p);
+  }
+  dam(p, colon) { for (const d of this.dams) if (d.colon === colon && p.s <= d.s && p.s > d.s - 9 * p.slip) return true; return false; }   // a finger held still keeps food waiting behind it
+  back(p, d) { p.bile -= d; p.took += d; this.liver += d; }
+}
+/* One steady diet, run fast with nobody touching: what share of each food is lost once it has settled. */
+function settle(on = mk(), o = {}) {
+  const g = new Gut(on, { reflex: 9, ...o }), dt = o.dt || .1, every = o.every || 26, meal = o.meal || { sugar: 1, protein: 1, fat: 1 }, n = o.meals || 9; let a = null;
+  for (let k = 0; k < n; k++) { if (k === n - 3) a = { ...g.out }; for (const f of FOODS) if (meal[f]) for (let j = 0; j < meal[f]; j++) g.eat({ sugar: 0, protein: 0, fat: 0, [f]: 1 }); for (let t = 0; t < every; t += dt) g.step(dt); }
+  const r = {}, tot = 3 * FOODS.reduce((s, f) => s + (meal[f] || 0), 0); for (const f of FOODS) r[f] = meal[f] ? (g.out[f] - a[f]) / (3 * meal[f]) : 0; r.water = (g.out.water - a.water) / tot * 3; r.bile = (g.out.bile - a.bile) / 3; r.pouch = g.pouch; return r;
+}
+</script>
+<script>
+{
+const $ = id => document.getElementById(id), app = $('app'), cv = $('c'), ctx = cv.getContext('2d'), say = $('say');
+const calm = !!(window.matchMedia && matchMedia('(prefers-reduced-motion:reduce)').matches);
+const COL3 = { sugar: [255, 255, 255], protein: [181, 140, 255], fat: [255, 184, 48], bile: [160, 230, 70], enzyme: [255, 164, 132] };
+const WALL = [255, 138, 112], CWALL = [238, 112, 142], DEAD = [92, 124, 124], BG = '#0a2b2d', LUMEN = '#041b1e';
+const rgb = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`, lerp = (a, b, t) => a + (b - a) * t, clamp = (x, a, b) => Math.min(b, Math.max(a, x)), mixc = (a, b, t) => a.map((x, i) => lerp(x, b[i], t)), sm = (a, b, x) => { x = clamp((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); };
+let seed = 5; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+
+/* ---------- Where everything lies, in design units (393 wide) ---------- */
+let sharp = 2.5, back = null, backKey = 0, W = 0, H = 0, dpr = 2, Z = 1, OX = 0, OY = 0, Hd = 740, ky = 1, rs = 1, T = 0;
+let small, colon, gullet, belly, pancr, duct, pduct, pouch, DJ = 0, botPad = 0, gapY = null, MOUTH = [226, 58], DISH = 0;
+const S = 46, Y = v => (v + S) * ky;                                      // S: room for the food at the top
+function curve(pts, step = 5) {                                          // smooth line through points, then evenly spaced samples with normals
+  const raw = []; for (let i = 0; i < pts.length - 1; i++) { const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)]; for (let k = 0; k < 14; k++) { const t = k / 14, f = j => .5 * (2 * p1[j] + (p2[j] - p0[j]) * t + (2 * p0[j] - 5 * p1[j] + 4 * p2[j] - p3[j]) * t * t + (3 * p1[j] - p0[j] - 3 * p2[j] + p3[j]) * t * t * t); raw.push([f(0), f(1)]); } } raw.push(pts[pts.length - 1]);
+  const d = [0]; for (let i = 1; i < raw.length; i++) d.push(d[i - 1] + Math.hypot(raw[i][0] - raw[i - 1][0], raw[i][1] - raw[i - 1][1]));
+  const L = d[d.length - 1], n = Math.max(2, Math.round(L / step)), X = [], Y = [], NX = [], NY = []; let j = 1;
+  for (let i = 0; i <= n; i++) { const s = L * i / n; while (j < d.length - 1 && d[j] < s) j++; const t = (s - d[j - 1]) / (d[j] - d[j - 1] || 1); X.push(lerp(raw[j - 1][0], raw[j][0], t)); Y.push(lerp(raw[j - 1][1], raw[j][1], t)); }
+  for (let i = 0; i <= n; i++) { const a = Math.max(0, i - 1), b = Math.min(n, i + 1), dx = X[b] - X[a], dy = Y[b] - Y[a], q = Math.hypot(dx, dy) || 1; NX.push(-dy / q); NY.push(dx / q); }
+  return { X, Y, NX, NY, n, L, at(s) { const u = clamp(s / L, 0, 1) * n, i = Math.min(n - 1, u | 0), t = u - i; return [lerp(X[i], X[i + 1], t), lerp(Y[i], Y[i + 1], t), lerp(NX[i], NX[i + 1], t), lerp(NY[i], NY[i + 1], t)]; } };
+}
+function layout() {
+  const r = app.getBoundingClientRect(), cs = getComputedStyle(app), top = parseFloat(cs.paddingTop) || 0, bot = parseFloat(cs.paddingBottom) || 0;
+  W = r.width; H = r.height; dpr = Math.min(sharp, window.devicePixelRatio || 1); cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  const h = H - top - bot; Z = Math.min(W / 393, h / 640); if (Z > 1.25) Z = Math.max(1.25, Math.min(Z, h / 760)); Hd = h / Z; OX = (W - 393 * Z) / 2;
+  ky = clamp((Hd - 112) / (612 + S), .76, 1.12); OY = top + Math.max(0, (Hd - 112 - (612 + S) * ky) / 2) * Z; rs = Math.min(1, ky ** .8);
+  const P = a => a.map(([x, y]) => [x, Y(y)]), pitch = 39 * ky, y0 = Y(334), b = pitch / 2, xL = 91, xR = 302;
+  const up = P([[158, 146], [128, 146], [104, 162], [95, 196], [100, 232], [124, 250], [170, 252], [218, 248], [250, 242]]);
+  gapY = i => y0 + (i - .5) * pitch; const rows = []; for (let i = 0; i < 5; i++) { const y = y0 + i * pitch, rtl = i % 2 === 0, a = rtl ? xR : xL, z = rtl ? xL : xR, last = i === 4; for (let k = i ? 1 : 0; k <= 6; k++) { const x = lerp(a, last ? 40 : z, k / 6); rows.push([x, y + Math.sin(k * 1.9 + i * 2.1) * 2.2 * (k % 6 ? 1 : 0)]); } if (!last) for (const q of [45, 90, 135, 180]) rows.push([z + (rtl ? -1 : 1) * b * Math.sin(q * Math.PI / 180), y + b - b * Math.cos(q * Math.PI / 180)]); }
+  small = curve([...up, ...P([[284, 258], [310, 288], [322, 312]]), ...rows]); DJ = curve(up).L;
+  colon = curve(P([[28, 520], [28, 488], [27, 400], [28, 326], [36, 298], [66, 288], [130, 295], [196, 299], [262, 295], [328, 286], [357, 296], [365, 326], [366, 400], [365, 500], [357, 540], [326, 561], [284, 552], [246, 540], [214, 550], [199, 578], [197, 610]]));
+  gullet = curve(P([[226, 26], [227, 44], [238, 60], [268, 72]])); belly = curve(P([[298, 66], [298, 98], [280, 130], [240, 152], [196, 153], [158, 146]]));
+  pancr = curve(P([[122, 214], [160, 207], [205, 202], [262, 192]])); pouch = curve(P([[66, 130], [78, 116], [96, 104]])); duct = curve(P([[96, 104], [116, 126], [128, 168], [124, 205], [103, 225]])); pduct = curve(P([[258, 193], [200, 203], [130, 214], [103, 225]]));
+  MOUTH = [226, Y(20)]; DISH = Y(612) + 36;
+  say.style.width = W + 'px'; say.style.top = (OY + (DISH + 11) * Z) + 'px'; say.style.fontSize = Math.max(13, 15 * Math.min(1.15, Z)) + 'px'; botPad = bot; if (words) fit(); liverPath = back = null; portal = lymph = null;
+  still = null; drawNow = true; heaven();
+}
+const pxSmall = cm => cm < DUO ? cm / DUO * DJ : DJ + (cm - DUO) / (SB - DUO) * (small.L - DJ), cmSmall = px => px < DJ ? px / DJ * DUO : DUO + (px - DJ) / (small.L - DJ) * (SB - DUO), pxCol = cm => cm / COL * colon.L, cmCol = px => px / colon.L * COL;
+const cellS = i => Math.min(NS - 1, cmSmall(i / small.n * small.L) / STEP | 0), cellC = i => Math.min(NC - 1, cmCol(i / colon.n * colon.L) / STEP | 0);
+/* squeezing waves: they carry food along, and a switched-off stretch still has them, only weaker */
+const wave = (px, k, sp) => calm ? 0 : Math.pow(.5 + .5 * Math.sin(px * k - T * sp), 3);
+const rings = [], bulk = new Array(NS).fill(0), bulkC = new Array(NC).fill(0);
+function touchR(o, px) { let k = 1, add = 0; for (const q of rings) if (q.o === o) { const d = px - q.px; if (d > -70 && d < 70) { k *= 1 - .74 * q.st * Math.exp(-((d / 15) ** 2)); add += q.st * (4.2 * Math.exp(-(((d - q.dir * 30) / 15) ** 2)) + 1.2 * Math.exp(-(((d + q.dir * 34) / 16) ** 2))); } } return [k, add]; }
+const full = (A, x) => { const i = clamp(x - .5, 0, A.length - 1), a = i | 0; return lerp(A[a], A[Math.min(A.length - 1, a + 1)], i - a); };
+const rSmall = px => { const [k, add] = touchR('small', px); return (lerp(14, 11.4, sm(0, small.L, px)) - 3 * wave(px, .052, 3.2) + Math.min(4.5, 7 * full(bulk, cmSmall(px) / STEP)) + add) * rs * k; };
+const rColon = px => { const h = Math.abs(Math.sin(px * Math.PI / 27)), end = sm(colon.L - 70, colon.L, px), [k, add] = touchR('colon', px); return (lerp(15.5, 12.5, sm(0, colon.L * .8, px)) * (.8 + .2 * Math.sqrt(h) + .04) * (1 - .42 * end) - 2.2 * wave(px, .03, 1.2) + Math.min(3, 5 * full(bulkC, cmCol(px) / STEP)) * (1 - end) + add) * rs * k; };
+const rBelly = u => { const base = [25, 37, 34, 26, 18, 9.5], x = clamp(u, 0, 1) * 5, i = Math.min(4, x | 0), v = sm(0, 1, x - i), sq = calm ? 0 : Math.pow(.5 + .5 * Math.sin(u * 13 - T * 2), 4) * sm(.3, .85, u); const [k, add] = touchR('belly', u * belly.L); return (lerp(base[i], base[i + 1], v) * (1 - .3 * sq) * Math.min(1, ky) + .6 * (calm ? 0 : Math.sin(T * 1.1 + u * 5)) + add) * lerp(1, k, .75); };
+
+/* ---------- The living state ---------- */
+const gS = new Array(NS).fill(1), gC = new Array(NC).fill(1), fS = new Array(NS).fill(0), fC = new Array(NC).fill(0), wS = new Array(NS).fill(2), wC = new Array(NC).fill(.3), g = { stomach: 1, bile: 1, pancreas: 1 };
+let grains = [], waterOut = .1, liverGlow = 0, body = 0, still = null, drawNow = true, portal, lymph, liverPath, kn = 0, hush = 0, turn = 0;
+const OFF = ['sugar', 'protein', 'fat'], N = 40, qn = { sugar: 0, protein: 0, fat: 0 }, owe = { sugar: 0, protein: 0, fat: 0 }, regrow = { bread: 1, fish: 1, oil: 1 }, shake = { bread: 0, fish: 0, oil: 0 }, FX = { bread: 164, fish: 226, oil: 288 }, FY = 25, SAID = { sugar: 'carbs', protein: 'protein', fat: 'fat' };
+const mote = (c, p, A) => grains.push({ c, p, q: (kn++ * .6180339887) % 1, st: 1, du: 0, A, ds: (rnd() - .5) * 26, l: rnd() * 2 - 1, k: rnd(), ph: rnd() * 6.28, x: A.X[0], y: A.Y[0], br: 1, rot: 0, a: 1 });
+let bileOwe = 0, juiceOwe = 0;
+const gut = new Gut(mk(), { hook: {
+  packet(p) { const last = gut.content < 1e-6; for (const c of OFF) { owe[c] += p[c].all * N; for (const d of grains) { if (owe[c] < .5 && !last) break; if (d.st === 0 && d.c === c && d.m.t > 0 && (!last || d.m.left < 1e-6)) { d.st = 1; d.p = p; d.ds = (rnd() - .5) * 30; owe[c]--; } } if (last) owe[c] = 0; } if (p.li) { juiceOwe += 1.6 * p.li; while (juiceOwe >= 1) { juiceOwe--; mote('enzyme', p, pduct); } } },
+  bile(d, at) { bileOwe += d * 46; while (bileOwe >= 1) { bileOwe--; let b = at[0]; for (const p of at) if (p.bile0 * 46 - (p.nm || 0) > b.bile0 * 46 - (b.nm || 0)) b = p; b.nm = (b.nm || 0) + 1; mote('bile', b, duct); } },
+  juice(d, at) { juiceOwe += d * 22; while (juiceOwe >= 1) { juiceOwe--; if (at.length) mote('enzyme', at[rnd() * at.length | 0], pduct); } },
+  moved(p) { if (!p.q) return; const w = p.water / p.q * 3; if (p.colon) { const c = Math.min(NC - 1, p.s / STEP | 0); wC[c] += (w - wC[c]) * .1; } else { const c = Math.min(NS - 1, p.s / STEP | 0); wS[c] += (w - wS[c]) * .1; } },
+  valve(p) { if (p.q) judge(p); },
+  gone(p) { if (p.q) waterOut += (p.water / p.q * 3 - waterOut) * Math.min(1, p.q * 4); },
+} });
+function feed(f) {
+  if (regrow[f] < .6) return false; const m = gut.eat(f); if (!m) { shake[f] = 1; return false; } regrow[f] = 0; hush = 0;
+  for (let k = 0; k < N; k++) { let u = (k + .5) / N, c = 'sugar'; for (const x of OFF) { if (u < m.food[x]) { c = x; break; } u -= m.food[x]; } grains.push({ c, m, q: (qn[c]++ * .6180339887 + .27) % 1, st: 0, k: rnd(), l: rnd() * 2 - 1, ph: rnd() * 6.28, x: FX[f] + (rnd() - .5) * 30, y: FY + (rnd() - .5) * 22, br: 0, rot: rnd() * 8 | 0, a: 1, du: 1 }); } return true;
+}
+
+/* the road out: sugar, protein and bile go to the liver by the portal vein; fat goes up the lymph vessels past it, toward the neck */
+function roads() { const P = a => curve(a.map(([x, y]) => [x, Y(y)]), 6); portal = P([[50, 500], [50, 400], [51, 300], [50, 220], [42, 160], [36, 112]]); lymph = P([[342, 500], [342, 400], [343, 300], [349, 220], [352, 140], [348, 70], [334, 10], [330, -S - 14]]); }
+function leave(d, wall) {
+  d.st = 2; d.p = null; if (!portal) roads(); const R = d.c === 'fat' ? lymph : portal, y = d.y; let i = 0, b = 1e9; for (let k = 0; k <= R.n; k++) { const e = Math.abs(R.Y[k] - y) + (d.c === 'fat' ? 0 : 0); if (e < b) { b = e; i = k; } }
+  const pit = 39 * ky, g0 = gapY(0), gap = y > g0 - 4 && y < g0 + 5.2 * pit ? g0 + Math.round((y - g0) / pit) * pit : y; d.path = [[d.x, d.y], [d.x + (R.X[i] - d.x) * .12, gap], [R.X[i], gap]]; d.R = R; d.ri = R.L * i / R.n; d.leg = 0; d.u = 0; d.hx = (d.k - .5) * 4;
+  if (wall) wall[0][wall[1]] = Math.min(1, wall[0][wall[1]] + .5);
+}
+function moveGrain(d, dt) {
+  let tx = d.x, ty = d.y, k = 1 - Math.exp(-dt * 11);
+  if (d.st === 0) {
+    const m = d.m; if (m.t < 0) { const u = clamp((m.t + GULLET) / GULLET * 1.7 - d.k * .5 - .2, 0, 1);[tx, ty] = gullet.at(u * gullet.L); tx += d.l * 5; k = 1 - Math.exp(-dt * 13); }
+    else { let u = .08 + .62 * ((d.k + (calm ? 0 : .06 * Math.sin(T * .9 + d.ph))) % 1); for (const q of rings) if (q.o === 'belly') u += .2 * q.st * q.dir * Math.exp(-(((u - q.px / belly.L - .06 * q.dir) / .14) ** 2)); const a = belly.at(clamp(u, 0, .97) * belly.L), r = Math.max(2, rBelly(u) - 6), v = d.l * .92 * (calm ? 1 : Math.cos(T * .55 + d.ph)); d.bu = u; d.bv = v; tx = a[0] + a[2] * r * v; ty = a[1] + a[3] * r * v; k = 1 - Math.exp(-dt * 6); }
+    d.br += ((m.split[d.c] > d.q ? 1 : 0) - d.br) * k;
+  } else if (d.st === 1) {
+    const p = d.p;
+    if (d.bu < 1) { d.bu += dt * 1.5; const u = Math.min(1, d.bu), a = belly.at(u * belly.L), r = Math.max(2, rBelly(u) - 6); tx = a[0] + a[2] * r * d.bv; ty = a[1] + a[3] * r * d.bv; k = 1 - Math.exp(-dt * 14); }   // out along the stomach first
+    else if (d.du < 1) { d.du += dt * 1.9; const a = d.A.at(d.A.L * Math.min(1, d.du)); tx = a[0]; ty = a[1]; k = 1 - Math.exp(-dt * 20); }                                                        // bile and enzymes come down their ducts
+    else if (!p.colon) { let px = pxSmall(p.s) + d.ds * sm(0, 14, p.s); px += calm ? 0 : 5 * Math.sin(px * .052 - T * 3.2 - .9); px = clamp(px, 2, small.L); const a = small.at(px), r = Math.max(1.5, rSmall(px) - 5.5), v = d.l * r * (calm ? 1 : .75 + .25 * Math.sin(T * 1.7 + d.ph)); tx = a[0] + a[2] * v; ty = a[1] + a[3] * v; k = 1 - Math.exp(-dt * 20); }
+    else { let px = pxCol(p.s) + d.ds * .9 * sm(0, 12, p.s) * (1 - sm(COL - 14, COL, p.s)); px = clamp(px, 4, colon.L - 1); const a = colon.at(px), v = d.l * Math.max(1.5, rColon(px) - 5) * .8; tx = a[0] + a[2] * v; ty = a[1] + a[3] * v; k = 1 - Math.exp(-dt * 13); }
+    // on the way through a bend, follow the bend and not the chord across it
+    const e = Math.hypot(tx - d.x, ty - d.y); if (e > 34 && !p.colon && d.du >= 1 && !(d.bu < 1) && d.lp !== undefined) { const t = pxSmall(p.s); d.lp += (t - d.lp) * k; const a = small.at(d.lp); d.x = a[0]; d.y = a[1]; } else d.lp = p.colon ? undefined : pxSmall(p.s);
+    const wall = p.colon ? [fC, Math.min(NC - 1, p.s / STEP | 0)] : [fS, Math.min(NS - 1, p.s / STEP | 0)];
+    if (d.c === 'enzyme') { if (p.pr < .25 + .7 * d.q || p.colon) { d.a -= dt * 2; if (d.a <= 0) d.st = 9; } }
+    else if (d.c === 'bile') { if (d.du >= 1 && p.took / (p.bile0 || 1) > d.q) leave(d, wall); else if (p.gone) d.st = 9; }
+    else { const f = p[d.c], n = f.all || 1e-9; d.br += (((f.took + f.split) / n > d.q ? 1 : 0) - d.br) * (1 - Math.exp(-dt * 8)); if (f.took / n > d.q && !(d.bu < 1)) leave(d, wall); else if (p.gone) fall(d); }
+  } else if (d.st === 2) {
+    let go = 235 * dt * (.85 + .3 * d.k);
+    while (go > 0 && d.leg < 2) { const [x1, y1] = d.path[d.leg + 1], e = Math.hypot(x1 - d.x, y1 - d.y); if (e <= go) { d.x = x1; d.y = y1; go -= e; d.leg++; } else { d.x += (x1 - d.x) * go / e; d.y += (y1 - d.y) * go / e; go = 0; } }
+    if (go > 0) { d.ri += go; const a = d.R.at(d.ri); d.x = a[0] + d.hx; d.y = a[1]; if (d.ri >= d.R.L) { if (d.c !== 'fat') liverGlow = Math.min(1, liverGlow + .05); if (d.c === 'bile') d.st = 9; else { d.st = 4; d.age = 0; const q = spots[sp++ % spots.length]; d.tx = q[0]; d.ty = q[1]; d.x = clamp(d.x, 0, 393); d.sx = d.x; d.sy = Math.max(-10, d.y); } } } return;
+  } else if (d.st === 4) { d.age += dt; const u = sm(0, 2.6, d.age); d.x = lerp(d.sx, d.tx, u); d.y = lerp(d.sy, d.ty, u); if (d.age > 75 + 30 * d.k) d.st = 5; return;                    // what was taken up becomes a light in the body, and is slowly used
+  } else if (d.st === 3) { tx = d.tx; ty = d.ty; k = 1 - Math.exp(-dt * 5); d.age += dt; if (d.age > 24) { d.st = 5; seats[d.seat] = 0; } } else if (d.st === 5) { d.a -= dt * .6; if (d.a <= 0) d.st = 9; return; }
+  d.x += (tx - d.x) * k; d.y += (ty - d.y) * k;
+}
+const seats = []; function fall(d) { const per = 31; let i = 0; while (seats[i]) i++; seats[i] = 1; d.seat = i; d.age = 0; const row = i / per | 0, j = i % per; d.st = 3; d.p = null; d.tx = 196.5 + (j % 2 ? 1 : -1) * Math.ceil(j / 2) * 9.2 + (row % 2) * 4.6; d.ty = DISH - 6 - Math.min(row, 4) * 7.6 - Math.pow((d.tx - 196.5) / 150, 2) * 5; }
+let spots = [[10, 300]], sp = 0;
+function heaven() {                                                       // free places for those lights: anywhere the gut is not
+  const free = [], hit = (A, x, y, r, st = 3) => { for (let i = 0; i <= A.n; i += st) if ((A.X[i] - x) ** 2 + (A.Y[i] - y) ** 2 < r * r) return true; return false; }, x0 = Math.max(-70, -OX / Z + 6), x1 = 393 - x0;
+  for (let y = 8; y < DISH - 22; y += 9) for (let x = x0; x < x1; x += 9) { const a = x + (rnd() - .5) * 7, b = y + (rnd() - .5) * 7; if (b < 62 && a > 126 && a < 326 || a < x0 || a > x1 || hit(small, a, b, 19) || hit(colon, a, b, 21) || hit(belly, a, b, 40) || hit(pancr, a, b, 18) || hit(gullet, a, b, 14, 1) || hit(pouch, a, b, 23, 1) || Math.hypot((a - 76) / 78, (b - Y(72)) / 56 / ky) < 1) continue; free.push([a, b, rnd()]); }
+  spots = free.sort((a, b) => a[2] - b[2]); if (!spots.length) spots = [[196, Y(570)]];
+}
+
+/* ---------- The hand ----------
+   A finger closes the tube where it touches. Food in front of it is carried along, food behind it has to wait.
+   The squeeze can only run so fast; let go of a quick stroke and it runs on by itself for a while, taking the food with it. */
+const TOP = 300, LEAD = 20, squash = { bile: 0, pancreas: 0 }; let press = null, focusOn = -1;
+const org = o => o === 'small' ? { A: small, cm: cmSmall } : o === 'colon' ? { A: colon, cm: cmCol } : { A: belly, cm: x => x };
+function near(x, y) {                                                    // what lies under a finger, in design units
+  if (y < FY + 35) for (const f in FX) if (Math.abs(x - FX[f]) < 31) return { o: f, d: 0 };
+  let best = null; const take = (d, o) => { if (!best || d < best.d) best = { d, ...o }; };
+  const scan = (A, o, r) => { let b = 1e9, k = 0; for (let i = 0; i <= A.n; i++) { const e = Math.hypot(A.X[i] - x, A.Y[i] - y); if (e < b) { b = e; k = i; } } take(b - (typeof r === 'number' ? r : r(k / A.n)), { o, px: k / A.n * A.L }); };
+  scan(small, 'small', 13); scan(colon, 'colon', 18); scan(belly, 'belly', u => lerp(34, 12, u)); scan(pancr, 'pancreas', 14); scan(duct, 'bile', 4); take(Math.hypot((x - 74) / 62, (y - Y(70)) / 48 / ky) * 48 - 48, { o: 'bile' }); take(Math.hypot(x - 72, y - Y(124)) - 26, { o: 'bile' });
+  return best.d < 30 ? best : null;
+}
+function follow(q, x, y) {                                               // stay on the loop the stroke began on: look only a little way along it
+  const { A } = org(q.o), h = A.L / A.n, far = 58 + Math.hypot(x - q.fx, y - q.fy) * 1.5; let b = 1e9, k = q.goal / h; for (let i = Math.max(0, Math.ceil((q.goal - far) / h)); i <= Math.min(A.n, (q.goal + far) / h); i++) { const e = Math.hypot(A.X[i] - x, A.Y[i] - y) + Math.abs(i * h - q.goal) * .06; if (e < b) { b = e; k = i; } }
+  q.goal = k * h; q.fx = x; q.fy = y;
+}
+function begin(x, y) {
+  const q = near(x, y); if (!q) return null; if (FX[q.o]) { feed(q.o); return { o: q.o }; } if (q.o === 'bile' || q.o === 'pancreas') return { o: q.o };
+  const w = { o: q.o, px: q.px, goal: q.px, v: 0, dir: 1, st: .25, held: true, fx: x, fy: y }; rings.push(w); return w;
+}
+function sweepRing(q, to, dt) {
+  const { A, cm } = org(q.o), from = q.px; q.px = clamp(to, 0, A.L); const d = q.px - from; if (Math.abs(d) > .4) q.dir = d > 0 ? 1 : -1;
+  if (q.o === 'belly') { if (d > 0) gut.push += d / A.L * gut.content * .45; for (const m of gut.belly) if (m.t > 0) m.t += Math.min(dt * 2, Math.abs(d) / 60); return d; }
+  const c = q.o === 'colon', a = cm(from), b = cm(q.px), lead = Math.abs(cm(clamp(q.px + q.dir * LEAD, 0, A.L)) - b); if (Math.abs(d) > .4) gut.sweep(c, a, b, lead, dt);
+  const F = c ? fC : fS, i = Math.min(F.length - 1, b / STEP | 0); F[i] = Math.max(F[i], .6 * q.st); return d;
+}
+function work(dt) {
+  gut.dams = [];
+  for (const q of rings) {
+    const { A } = org(q.o);
+    if (q.held) { q.st = Math.min(1, q.st + dt * 7); const d = sweepRing(q, q.px + clamp(q.goal - q.px, -TOP * dt, TOP * dt), dt); q.v += (d / dt - q.v) * Math.min(1, dt * 9); if (q.o !== 'belly') gut.dams.push({ colon: q.o === 'colon', s: org(q.o).cm(q.px) }); }
+    else { const left = q.goal - q.px; if (Math.abs(left) > 30 && left * q.v > 0) sweepRing(q, q.px + Math.sign(left) * Math.min(TOP, Math.max(120, Math.abs(q.v))) * dt, dt); else { sweepRing(q, q.px + q.v * dt, dt); q.goal = q.px; q.v *= Math.exp(-dt * .95); } q.st = Math.min(q.st, Math.max(0, (Math.abs(q.v) - 24) / 70)) - (Math.abs(q.v) < 40 ? dt * 3 : 0); if (q.px <= 1 || q.px >= A.L - 1) q.st -= dt * 5; }
+  }
+  for (let i = rings.length - 1; i >= 0; i--) if (!rings[i].held && rings[i].st <= 0) rings.splice(i, 1);
+  const on = { bile: press?.o === 'bile' || keyHold.bile > 0, pancreas: press?.o === 'pancreas' || keyHold.pancreas > 0 }; for (const k in on) { squash[k] += ((on[k] ? 1 : 0) - squash[k]) * (1 - Math.exp(-dt * (on[k] ? 16 : 6))); keyHold[k] -= dt; }
+  if (on.bile) gut.bile(K.squirt * dt); if (on.pancreas) gut.juice(.6 * dt);
+}
+const keyHold = { bile: 0, pancreas: 0 }, local = e => { const r = app.getBoundingClientRect(); return [(e.clientX - r.left - OX) / Z, (e.clientY - r.top - OY) / Z]; }; let pid = null;
+app.addEventListener('pointerdown', e => { if (pid !== null) return; e.preventDefault(); pid = e.pointerId; try { app.setPointerCapture(pid); } catch { } focusOn = -1; press = begin(...local(e)); drawNow = true; });
+app.addEventListener('pointermove', e => { if (e.pointerId === pid && press?.held) follow(press, ...local(e)); });
+const lift = e => { if (e.pointerId !== pid) return; pid = null; if (press?.held) press.held = false; press = null; }; for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) app.addEventListener(n, lift);
+app.addEventListener('contextmenu', e => e.preventDefault()); app.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+/* keyboard */
+const STOPS = ['bread', 'fish', 'oil', 'belly', 'bile', 'pancreas', 'small', 'colon'];
+cv.addEventListener('keydown', e => {
+  const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]; if (d) { e.preventDefault(); focusOn = focusOn < 0 ? 0 : (focusOn + d + STOPS.length) % STOPS.length; drawNow = true; return; }
+  if (e.key !== ' ' && e.key !== 'Enter' || focusOn < 0) return; e.preventDefault(); const o = STOPS[focusOn]; drawNow = true; if (FX[o]) return feed(o); if (o in keyHold) { keyHold[o] = .35; return; }
+  if (rings.length < 4) { const A = org(o).A, at = o === 'small' && gut.packets.some(p => p.q && !p.colon) ? pxSmall(Math.min(...gut.packets.filter(p => p.q && !p.colon).map(p => p.s))) : 2; rings.push({ o, px: at, goal: at, v: o === 'belly' ? 90 : 150, dir: 1, st: 1, held: false, fx: 0, fy: 0 }); }
+});
+
+/* ---------- Words: a verdict each time a batch leaves the small bowel, read off the model ---------- */
+let batch = null, words = null;
+const html = (el, s) => { if (el.innerHTML !== s) el.innerHTML = s; }, tag = c => `<span class="${c}">${SAID[c]}</span>`, list = a => a.length > 1 ? a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1] : a[0] || '';
+function judge(p) {
+  batch ||= { q: 0, all: { sugar: 0, protein: 0, fat: 0 }, left: { sugar: 0, protein: 0, fat: 0 }, time: 0, mic: 0 }; const b = batch; b.q += p.q; b.time += (gut.t - p.t0) * p.q; b.mic += p.micT / (p.dwell || 1) * p.fat.all; for (const f of FOODS) { b.all[f] += p[f].all; b.left[f] += p[f].whole + p[f].split; }
+  const more = gut.belly.length || gut.packets.some(x => x !== p && x.q && !x.colon); if (b.q >= .9 || !more && b.q > .12) { say_(verdict(b)); batch = null; }
+}
+function verdict(b) {
+  const lost = FOODS.map(f => [f, b.left[f] / (b.all[f] || 1), b.all[f]]).filter(([f, v, a]) => a > .1 * b.q && v > .07).sort((x, y) => y[1] * y[2] - x[1] * x[2]), fast = b.time / b.q < 27, dry = b.all.fat > .15 * b.q && b.mic / b.all.fat < .3, oily = lost[0]?.[0] === 'fat';
+  if (!lost.length) return ['Nearly all of it reached the body', b.all.fat > .3 * b.q ? `The <span class="bile">bile</span> met the ${tag('fat')} in time.` : 'It had time to soak in.'];
+  const pc = v => Math.min(95, Math.max(10, Math.round(v * 20) * 5)); return [`${pc(lost[0][1])}% of the ${tag(lost[0][0])} slipped past`, fast && dry && oily ? 'Too fast, and too little <span class="bile">bile</span>.' : dry && oily ? 'Too little <span class="bile">bile</span> when it came by.' : fast ? `Too fast to soak in${lost[1] ? `. So did ${pc(lost[1][1])}% of the ${tag(lost[1][0])}` : ''}.` : 'Too much at once.'];
+}
+function say_(w) { words = w; html($('name'), w[0]); fit(); }
+function fit() { if (!words) return; html($('loss'), words[1]); if (say.offsetTop + say.offsetHeight > H - botPad - 2) html($('loss'), ''); }
+
+/* ---------- Drawing ---------- */
+const sprites = {}; function sprite(c, broken, rot) {
+  const id = c + broken + rot; if (sprites[id]) return sprites[id]; const s = document.createElement('canvas'), q = 3, R = 13; s.width = s.height = R * 2 * q; const x = s.getContext('2d'); x.scale(q, q); x.translate(R, R); x.rotate(rot * Math.PI / 4); const C = COL3[c];
+  const gl = x.createRadialGradient(0, 0, 0, 0, 0, R); gl.addColorStop(0, rgb(C, broken ? .22 : .34)); gl.addColorStop(1, rgb(C, 0)); x.fillStyle = gl; x.fillRect(-R, -R, R * 2, R * 2); x.fillStyle = rgb(mixc(C, [255, 255, 255], .12)); x.strokeStyle = x.fillStyle; x.lineCap = 'round'; x.lineJoin = 'round';
+  const dot = (a, b, r) => { x.beginPath(); x.arc(a, b, r, 0, 6.3); x.fill(); };
+  if (c === 'bile') dot(0, 0, 2.1); else if (c === 'enzyme') dot(0, 0, 1.5);
+  else if (broken) { dot(-3.1, -1.6, 1.45); dot(2.9, -2, 1.45); dot(.4, 3, 1.45); }
+  else if (c === 'sugar') { x.lineWidth = 1; x.beginPath(); x.moveTo(-4.4, 0); x.lineTo(4.4, 0); x.stroke(); for (const a of [-4.4, 0, 4.4]) dot(a, 0, 2); }                       // a short chain
+  else if (c === 'protein') { x.lineWidth = 2.1; x.beginPath(); x.moveTo(-4.6, 1.8); x.bezierCurveTo(-4.4, -6, 3.4, -5, 1, .4); x.bezierCurveTo(-1, 4.8, -4, 1.4, 0, -.6); x.bezierCurveTo(3, -2, 5.6, .6, 3.8, 4.4); x.stroke(); }                        // a folded knot
+  else { dot(0, 0, 4.4); x.fillStyle = 'rgba(255,255,255,.55)'; dot(-1.4, -1.5, 1.1); }                                                                                      // a round drop
+  return sprites[id] = s;
+}
+function put(d) { const b = d.br > .5 ? 1 : 0, s = sprite(d.c, b, d.c === 'fat' && !b ? 0 : d.rot), z = 26 * (d.st === 2 ? .8 : 1) * (1 + .5 * Math.max(0, .5 - Math.abs(d.br - .5))); ctx.globalAlpha = clamp(d.a, 0, 1) * (d.st === 2 ? .9 : 1); ctx.drawImage(s, d.x - z / 2, d.y - z / 2, z, z); }
+const LX = [], LY = [], RX = [], RY = [], RR = [];
+function edges(A, r) { for (let i = 0; i <= A.n; i++) { const q = r(i); RR[i] = q; LX[i] = A.X[i] + A.NX[i] * q; LY[i] = A.Y[i] + A.NY[i] * q; RX[i] = A.X[i] - A.NX[i] * q; RY[i] = A.Y[i] - A.NY[i] * q; } }
+function shape(A, k) { ctx.beginPath(); for (let i = 0; i <= A.n; i++) { const x = A.X[i] + (LX[i] - A.X[i]) * k(i), y = A.Y[i] + (LY[i] - A.Y[i]) * k(i); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } for (let i = A.n; i >= 0; i--) ctx.lineTo(A.X[i] + (RX[i] - A.X[i]) * k(i), A.Y[i] + (RY[i] - A.Y[i]) * k(i)); ctx.closePath(); }
+const LV = 6;
+function tube(A, r, cell, glow, flash, water, col, villi) {
+  edges(A, r); const lev = [], B = []; for (let i = 0; i <= A.n; i++) { const c = cell(i); lev[i] = Math.round(clamp(glow[c] * (.8 + .2 * flash[c]), 0, 1) * LV); }
+  shape(A, () => 1); ctx.fillStyle = LUMEN; ctx.fill();
+  shape(A, i => clamp(Math.sqrt(water[cell(i)] / 7.5), .06, 1) * .94); ctx.fillStyle = 'rgba(70,165,215,.30)'; ctx.fill();
+  if (villi) for (let pass = 0; pass < 2; pass++) {                       // villi: hairs of light with bright tips, brighter where something was just taken up
+    const tips = new Path2D(); ctx.beginPath(); ctx.lineWidth = 1.5; ctx.lineCap = 'round';
+    for (let i = 0; i < A.n; i++) { const c = cell(i), gl = glow[c]; if (gl < .08 || (flash[c] > .22 ? 1 : 0) !== pass) continue; const L = lerp(7.2, 4.2, i / A.n) * gl * rs * (1 + .3 * flash[c]);
+      for (let h = 0; h < 2; h++) { const t = h / 2, nx = A.NX[i], ny = A.NY[i], sw = calm ? 0 : Math.sin(T * 2.3 + (i + t) * .8) * 1.8; for (const q of [1, -1]) { const X = q > 0 ? LX : RX, Y = q > 0 ? LY : RY, x = lerp(X[i], X[i + 1], t) + nx * q, y = lerp(Y[i], Y[i + 1], t) + ny * q, x2 = x - nx * q * L + ny * sw, y2 = y - ny * q * L - nx * sw; ctx.moveTo(x, y); ctx.lineTo(x2, y2); tips.rect(x2 - .85, y2 - .85, 1.7, 1.7); } } }
+    ctx.strokeStyle = pass ? rgb(mixc(col, [255, 255, 255], .45), .95) : rgb(col, .72); ctx.stroke(); ctx.fillStyle = pass ? '#fff' : rgb(mixc(col, [255, 255, 255], .5), .9); ctx.fill(tips);
+  } else { const d = new Path2D(); for (let i = 0; i <= A.n; i++) { const c = cell(i), gl = glow[c]; if (gl < .1) continue; const q = (1.15 + .8 * (i % 5 ? 0 : 1) + .8 * flash[c]) * gl; for (const [X, Y] of [[LX, LY], [RX, RY]]) { d.moveTo(X[i] + q, Y[i]); d.arc(X[i], Y[i], q, 0, 6.3); } } ctx.fillStyle = rgb(mixc(col, [255, 255, 255], .3)); ctx.fill(d); }
+  const thin = villi ? .3 : .34;                                            // the edge itself is only a faint line; dead gut keeps nothing else
+  for (let l = 0; l <= LV; l++) { ctx.beginPath(); let any = false; for (let i = 0; i < A.n; i++) { if (lev[i] !== l) continue; any = true; ctx.moveTo(LX[i], LY[i]); ctx.lineTo(LX[i + 1], LY[i + 1]); ctx.moveTo(RX[i], RY[i]); ctx.lineTo(RX[i + 1], RY[i + 1]); } if (!any) continue; const t = l / LV; ctx.lineCap = 'round'; ctx.strokeStyle = rgb(mixc(DEAD, col, t), lerp(.7, thin, t)); ctx.lineWidth = lerp(1.1, 1.4, t); ctx.stroke(); }
+}
+function cecum() { const r = rColon(0), t = gC[0], x = colon.X[0], y = colon.Y[0]; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI); ctx.fillStyle = LUMEN; ctx.fill(); ctx.strokeStyle = rgb(mixc(DEAD, CWALL, t), lerp(.7, .34, t)); ctx.lineWidth = 1.2; ctx.stroke(); ctx.fillStyle = rgb(mixc(CWALL, [255, 255, 255], .3), t); for (let k = 1; k < 9; k++) { ctx.beginPath(); ctx.arc(x + r * Math.cos(k * Math.PI / 9), y + r * Math.sin(k * Math.PI / 9), 1.2, 0, 6.3); ctx.fill(); } }
+function blob(A, r, col, t, fillc) {                                      // stomach and pancreas: a tube of changing width with a round end
+  edges(A, r); ctx.beginPath(); ctx.moveTo(LX[0], LY[0]); for (let i = 1; i <= A.n; i++) ctx.lineTo(LX[i], LY[i]); if (fillc.end) { const th = Math.atan2(A.NY[A.n], A.NX[A.n]); ctx.arc(A.X[A.n], A.Y[A.n], RR[A.n], th, th + Math.PI, true); } for (let i = A.n; i >= 0; i--) ctx.lineTo(RX[i], RY[i]); const th = Math.atan2(A.NY[0], A.NX[0]); ctx.arc(A.X[0], A.Y[0], RR[0], th + Math.PI, th, true); ctx.closePath();
+  ctx.lineJoin = 'round'; ctx.fillStyle = fillc.f; ctx.fill(); ctx.strokeStyle = rgb(mixc(DEAD, mixc(col, [255, 255, 255], .15), t), .75); ctx.lineWidth = lerp(1.1, 1.5, t); ctx.stroke();
+}
+function lobe() { const p = new Path2D(), y = Y; p.moveTo(14, y(96)); p.bezierCurveTo(4, y(50), 42, y(24), 86, y(26)); p.bezierCurveTo(126, y(27), 154, y(40), 148, y(54)); p.bezierCurveTo(138, y(72), 108, y(78), 92, y(100)); p.bezierCurveTo(74, y(124), 22, y(128), 14, y(96)); p.closePath(); return p; }
+function liver() {                                                         // the liver brightens as food reaches it; the pouch below it holds the bile
+  liverPath ||= lobe(); const C = [236, 126, 96]; ctx.lineJoin = 'round'; ctx.fillStyle = '#1d2f30'; ctx.fill(liverPath);
+  const cx = 70, cy = Y(70); for (let j = 0; j < 7; j++) { const q = 1 - j * .145, w = calm ? 0 : .012 * Math.sin(T * 1.2 - j * .9); ctx.save(); ctx.translate(cx, cy); ctx.scale(q + w, q - w); ctx.translate(-cx, -cy); ctx.strokeStyle = rgb(mixc(C, [255, 236, 214], .15 + .6 * liverGlow * (1 - j * .06)), (j ? .3 : .8) + .4 * liverGlow); ctx.lineWidth = 1.4 / q; ctx.stroke(liverPath); ctx.restore(); }
+  const grip = Math.min(1, squash.bile + (calm ? .4 : .35 + .25 * Math.sin(T * 7)) * gut.clenching * .8); edges(pouch, i => { const u = i / pouch.n; return lerp(lerp(17, 19, sm(0, .3, u)), 4.5, sm(.3, 1, u)) * Math.min(1, ky) * (1 - .5 * grip); }); const p = new Path2D(), n = pouch.n, th = Math.atan2(pouch.NY[0], pouch.NX[0]); p.moveTo(LX[0], LY[0]); for (let i = 1; i <= n; i++) p.lineTo(LX[i], LY[i]); for (let i = n; i >= 0; i--) p.lineTo(RX[i], RY[i]); p.arc(pouch.X[0], pouch.Y[0], RR[0], th + Math.PI, th, true); p.closePath();
+  ctx.fillStyle = LUMEN; ctx.fill(p); ctx.save(); ctx.clip(p); const top = Y(lerp(150, 98, clamp(gut.pouch / K.pouch, 0, 1))); ctx.beginPath(); ctx.moveTo(30, Y(170)); for (let x = 30; x <= 120; x += 6) ctx.lineTo(x, top + (calm ? 0 : Math.sin(x * .11 + T * 1.6) * 1.5)); ctx.lineTo(120, Y(170)); ctx.closePath(); ctx.fillStyle = rgb(COL3.bile, .85); ctx.fill(); ctx.restore(); ctx.strokeStyle = rgb(mixc(COL3.bile, [255, 255, 255], .25), .8); ctx.lineWidth = 1.5; ctx.stroke(p);
+}
+function line(A, from = 0, to = 1) { ctx.beginPath(); const a = Math.round(from * A.n), b = Math.round(to * A.n); for (let i = a; i <= b; i++) i > a ? ctx.lineTo(A.X[i], A.Y[i]) : ctx.moveTo(A.X[i], A.Y[i]); ctx.stroke(); }
+/* the ground, the two roads and the soft light around living gut only change with a touch, so they are painted once and kept */
+
+function backdrop() {
+  back ||= document.createElement('canvas'); if (back.width !== cv.width || back.height !== cv.height) { back.width = cv.width; back.height = cv.height; } const c = back.getContext('2d');
+  c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = BG; c.fillRect(0, 0, back.width, back.height); c.setTransform(dpr * Z, 0, 0, dpr * Z, OX * dpr, OY * dpr);
+  const bg = c.createRadialGradient(196, Y(330), 40, 196, Y(330), 420); bg.addColorStop(0, 'rgba(28,92,88,.55)'); bg.addColorStop(1, 'rgba(28,92,88,0)'); c.fillStyle = bg; c.fillRect(-900, -200, 2200, 1500);
+  c.lineCap = c.lineJoin = 'round'; const trace = (A, live) => { c.beginPath(); let pen = false; for (let i = 0; i <= A.n; i += 2) { if (!live || live(i) > .4) { pen ? c.lineTo(A.X[i], A.Y[i]) : c.moveTo(A.X[i], A.Y[i]); pen = true; } else pen = false; } c.stroke(); };
+  for (const [R, q] of [[portal, [255, 160, 130]], [lymph, [255, 205, 100]]]) { c.lineWidth = 7; c.strokeStyle = rgb(q, .1); trace(R); c.lineWidth = 1; c.strokeStyle = rgb(q, .3); trace(R); }
+  const halo = (A, w0, col, a, live) => { for (let k = 0; k < 7; k++) { c.lineWidth = w0 + 34 - k * 4.6; c.strokeStyle = rgb(col, a * (.018 + k * .0055)); trace(A, live); } };
+  halo(small, 24 * rs, WALL, 1, i => gS[cellS(Math.min(i, small.n))]); halo(colon, 24 * rs, CWALL, 1, i => gC[cellC(Math.min(i, colon.n))]); halo(pancr, 18, COL3.enzyme, g.pancreas); halo(pouch, 20, COL3.bile, .7); halo(belly, 48, WALL, .8 * g.stomach);
+  liverPath ||= lobe(); for (let k = 0; k < 6; k++) { c.lineWidth = 32 - k * 4.6; c.strokeStyle = rgb([236, 126, 96], .02 + k * .006); c.stroke(liverPath); }
+}
+function scene() {
+  if (!portal) roads();
+  if (!back) backdrop();
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.drawImage(back, 0, 0); ctx.setTransform(dpr * Z, 0, 0, dpr * Z, OX * dpr, OY * dpr);
+  if (body > .01) { ctx.globalAlpha = Math.min(1, body); ctx.drawImage(dawn(), -120, -60, 633, DISH + 120); ctx.globalAlpha = 1; }
+  for (const d of grains) if (d.st === 4 || d.st === 5 && d.seat === undefined) star(d); ctx.globalAlpha = 1;
+  for (const d of grains) if (d.st === 2) put(d); ctx.globalAlpha = 1;
+  // bile duct, behind the first bend
+  ctx.lineCap = 'round'; ctx.strokeStyle = rgb(mixc(DEAD, COL3.bile, g.bile), lerp(.45, .9, g.bile)); ctx.lineWidth = 7; line(duct); ctx.strokeStyle = g.bile > .5 ? '#274a12' : LUMEN; ctx.lineWidth = 4; line(duct);
+  liver();
+  // pancreas
+  const lob = i => { const u = i / pancr.n; return (1 - .35 * squash.pancreas) * (lerp(14, 7, u) + 1.6 * Math.abs(Math.sin(u * 21)) - 1) * Math.min(1, ky) * (1 + (calm ? 0 : .035 * Math.sin(T * 2.2 + u * 4)) * g.pancreas); };
+  blob(pancr, lob, COL3.enzyme, g.pancreas, { f: rgb(mixc([14, 50, 52], [104, 58, 52], g.pancreas)), end: 1 }); ctx.strokeStyle = rgb(mixc(DEAD, [255, 214, 190], g.pancreas), .8); ctx.lineWidth = 1.6; line(pduct);
+  tube(small, i => rSmall(i / small.n * small.L), cellS, gS, fS, wS, WALL, true);
+  for (const d of grains) if (d.st === 1 && !d.p.colon) put(d); ctx.globalAlpha = 1;
+  // gullet and stomach
+  edges(gullet, i => lerp(11, 8.5, sm(0, .4, i / gullet.n)) + (calm ? 0 : .8 * Math.sin(T * 2 - i * .5))); shape(gullet, () => 1); ctx.fillStyle = LUMEN; ctx.fill(); ctx.strokeStyle = rgb(mixc(WALL, [255, 255, 255], .15), .75); ctx.lineWidth = 1.5; ctx.lineCap = 'round'; for (const [X, Y] of [[LX, LY], [RX, RY]]) { ctx.beginPath(); for (let i = 0; i <= gullet.n; i++) i ? ctx.lineTo(X[i], Y[i]) : ctx.moveTo(X[i], Y[i]); ctx.stroke(); }
+  blob(belly, i => rBelly(i / belly.n), WALL, g.stomach, { f: '#0b3438' }); { const a = gullet.at(gullet.L); ctx.fillStyle = '#0b3438'; ctx.beginPath(); ctx.arc(a[0] + 3, a[1], 7.4, 0, 6.3); ctx.fill(); }
+  folds(); for (const d of grains) if (d.st === 0) put(d); ctx.globalAlpha = 1;
+  // colon on top
+  edges(colon, i => rColon(i / colon.n * colon.L)); tube(colon, i => rColon(i / colon.n * colon.L), cellC, gC, fC, wC, CWALL, false); cecum();
+  { const a = [44, Y(490)]; ctx.fillStyle = LUMEN; ctx.fillRect(a[0] - 7, a[1] - 7 * rs, 9, 14 * rs); const h = 11 * rs * Math.min(1, Math.sqrt(wS[NS - 1] / 7.5)); ctx.fillStyle = 'rgba(70,165,215,.30)'; ctx.fillRect(a[0] - 7, a[1] - h, 9, 2 * h); }
+  for (const d of grains) if (d.st === 1 && d.p.colon) put(d);
+  dish(); for (const d of grains) if (d.st === 3 || d.st === 5 && d.seat !== undefined) put(d); ctx.globalAlpha = 1;
+  foods();
+  if (focusOn >= 0 && document.activeElement === cv) { const o = STOPS[focusOn], p = FX[o] ? [FX[o], FY] : o === 'belly' ? belly.at(belly.L * .4) : o === 'bile' ? [72, Y(124)] : o === 'pancreas' ? pancr.at(pancr.L / 2) : org(o).A.at(org(o).A.L * .3); ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(p[0], p[1], 26, 0, 6.3); ctx.stroke(); }
+}
+function folds() {
+  ctx.lineCap = ctx.lineJoin = 'round'; const A0 = belly.at(0), r0 = rBelly(0);
+  for (let j = -5; j <= 5; j++) { const v = j / 5.8; ctx.strokeStyle = rgb(mixc(WALL, [255, 255, 255], .1), (.3 + .3 * Math.abs(v)) * g.stomach); ctx.lineWidth = 1.3; ctx.beginPath();
+    for (let k = 10; k > 0; k--) { const f = k / 10 * Math.PI / 2, a = r0 * v * Math.cos(f), t = r0 * Math.sin(f); const x = A0[0] + A0[2] * a - A0[3] * t, y = A0[1] + A0[3] * a + A0[2] * t; k === 10 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); }
+    for (let k = 0; k <= 60; k++) { const u = k / 60, a = belly.at(u * belly.L), r = rBelly(u) * v + 1.5 * sm(0, .15, u) * Math.sin(u * 26 + v * 7 - (calm ? 0 : T * 1.4)) * (1 - Math.abs(v)); ctx.lineTo(a[0] + a[2] * r, a[1] + a[3] * r); } ctx.stroke(); }
+}
+/* ---------- Food: drawn in light, filled with what it is made of ---------- */
+const FP = { bread: new Path2D('M-15 14 L-15 0 C-23 -5 -20 -17 -9 -16 C-4 -19 4 -19 9 -16 C20 -17 23 -5 15 0 L15 14 C15 16 13 17 11 17 L-11 17 C-13 17 -15 16 -15 14Z'), fish: new Path2D('M-22 0 C-14 -14 4 -14 13 -2 L23 -11 C21 -4 21 4 23 11 L13 2 C4 14 -14 14 -22 0Z'), oil: new Path2D('M-8.5 -17 L-1.5 -17 L-1.5 -8 C-1.5 -3 6 -3 6 4 L6 14 C6 16 5 17 3 17 L-13 17 C-15 17 -16 16 -16 14 L-16 4 C-16 -3 -8.5 -3 -8.5 -8 Z M-8 -21 L-2 -21 L-2 -17 L-8 -17 Z') };
+const FC = { bread: 'sugar', fish: 'protein', oil: 'fat' }, FIN = { bread: [['sugar', -7, -6, 1], ['sugar', 7, -3, 6], ['sugar', -4, 7, 4], ['protein', 8, 9, 0]], fish: [['protein', -9, 1, 0], ['protein', 2, -3, 3], ['fat', 4, 6, 0]], oil: [] };
+function foods() {
+  for (const f in FP) { const s = sm(0, 1, regrow[f]) * (calm ? 1 : 1 + .035 * Math.sin(T * 1.8 + FX[f])); if (s < .03) continue; const C = COL3[FC[f]]; ctx.save(); ctx.translate(FX[f] + 5 * shake[f] * Math.sin(T * 40), FY + (calm ? 0 : 1.6 * Math.sin(T * 1.3 + FX[f] * .3))); ctx.scale(s, s); ctx.lineJoin = 'round';
+    ctx.strokeStyle = rgb(C, .05); for (const w of [14, 10, 6]) { ctx.lineWidth = w; ctx.stroke(FP[f]); } ctx.fillStyle = rgb(C, .13); ctx.fill(FP[f]); ctx.strokeStyle = rgb(mixc(C, [255, 255, 255], .2), .95); ctx.lineWidth = 1.7; ctx.stroke(FP[f]); for (const [c, x, y, r] of FIN[f]) ctx.drawImage(sprite(c, 0, r), x - 10, y - 10, 20, 20);
+    if (f === 'oil') {                                                       // olive oil: a bottle with gold in it, and the olive it came from
+      ctx.fillStyle = rgb(C, .88); ctx.beginPath(); ctx.moveTo(-14.2, 2); const w = calm ? 0 : 1.1 * Math.sin(T * 1.7); ctx.bezierCurveTo(-10, 2 - 3 - w, 0, 2 + 3 + w, 4.2, 2); ctx.lineTo(4.2, 13.5); ctx.quadraticCurveTo(4.2, 15.2, 2.6, 15.2); ctx.lineTo(-12.6, 15.2); ctx.quadraticCurveTo(-14.2, 15.2, -14.2, 13.5); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = BG; ctx.beginPath(); ctx.ellipse(12, 9, 8.6, 10, .35, 0, 6.3); ctx.fill(); ctx.fillStyle = '#8fae3c'; ctx.beginPath(); ctx.ellipse(12, 9.4, 6.2, 7.8, .35, 0, 6.3); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.beginPath(); ctx.ellipse(9.6, 6.6, 1.2, 2.2, .5, 0, 6.3); ctx.fill();
+      ctx.strokeStyle = '#c4dc84'; ctx.lineWidth = 1.5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(14.4, 2); ctx.quadraticCurveTo(14.6, -3, 18, -6); ctx.stroke(); ctx.fillStyle = '#c4dc84'; ctx.beginPath(); ctx.moveTo(15, -2); ctx.quadraticCurveTo(9, -11, 14, -14); ctx.quadraticCurveTo(19, -9, 15, -2); ctx.fill(); }
+    if (f === 'fish') { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(-15.5, -2.2, 1.3, 0, 6.3); ctx.fill(); } ctx.restore(); }
+  ctx.font = '600 13px -apple-system,"Segoe UI",sans-serif'; ctx.textAlign = 'center'; for (const f in FP) { ctx.fillStyle = ({ bread: '#fff', fish: '#c6a6ff', oil: '#ffc552' })[f]; ctx.globalAlpha = .55 + .45 * regrow[f]; ctx.fillText(SAID[FC[f]], FX[f], FY + 31); } ctx.globalAlpha = 1;
+}
+const dots = {}; function star(d) { const s = dots[d.c] ||= (() => { const s = document.createElement('canvas'); s.width = s.height = 36; const x = s.getContext('2d'), q = x.createRadialGradient(18, 18, 0, 18, 18, 18), C = COL3[d.c]; q.addColorStop(0, rgb(mixc(C, [255, 255, 255], .4))); q.addColorStop(.16, rgb(C, .95)); q.addColorStop(.3, rgb(C, .28)); q.addColorStop(1, rgb(C, 0)); x.fillStyle = q; x.fillRect(0, 0, 36, 36); return s; })(), z = 12 + 5 * (1 - sm(0, 2.6, d.age)); ctx.globalAlpha = clamp(d.a, 0, 1) * (calm ? .85 : .72 + .28 * Math.sin(T * 1.1 + d.ph)); ctx.drawImage(s, d.x - z / 2, d.y - z / 2, z, z); }
+let glow = null; function dawn() { if (glow) return glow; glow = document.createElement('canvas'); glow.width = 128; glow.height = 160; const x = glow.getContext('2d'); x.scale(1, 1.25); const q = x.createRadialGradient(64, 64, 4, 64, 64, 64); q.addColorStop(0, 'rgba(255,196,140,.34)'); q.addColorStop(.55, 'rgba(255,160,120,.17)'); q.addColorStop(1, 'rgba(255,150,120,0)'); x.fillStyle = q; x.fillRect(0, 0, 128, 128); return glow; }
+let puddle = .1; function dish() { const y = DISH, h = Math.sqrt(clamp(puddle / 6, 0, 1.3)) * 25, w = 128 + 24 * clamp(puddle / 2, 0, 1); ctx.fillStyle = 'rgba(70,165,215,.42)'; ctx.beginPath(); ctx.moveTo(196.5 - w, y - h - 4); for (let i = 0; i <= 24; i++) { const x = lerp(-w, w, i / 24); ctx.lineTo(196.5 + x, y - h - 4 * (x / w) ** 2 + (calm ? 0 : Math.sin(T * 1.8 + i * .9) * .7)); } ctx.quadraticCurveTo(196.5, y + 8, 196.5 - w, y - h - 4); ctx.fill(); }
+
+/* ---------- Time ---------- */
+function tick(dt) {
+  T += dt; work(dt); gut.step(dt);
+  for (const d of grains) moveGrain(d, dt); if (grains.some(d => d.st === 9)) grains = grains.filter(d => d.st !== 9);
+  const e = Math.exp(-dt * 3), k = 1 - Math.exp(-dt * 6), L = new Array(NC).fill(0); for (const p of gut.packets) if (p.colon) L[Math.min(NC - 1, p.s / STEP | 0)] += sum(p) - p.sugar.took - p.protein.took - p.fat.took;
+  for (let i = 0; i < NS; i++) { fS[i] *= e; bulk[i] += (gut.load[i] - bulk[i]) * k; } for (let i = 0; i < NC; i++) { fC[i] *= e; bulkC[i] += (L[i] - bulkC[i]) * k; }
+  liverGlow *= Math.exp(-dt * 1.2); puddle += (waterOut - puddle) * (1 - Math.exp(-dt * 1.5)); let n = 0; for (const d of grains) if (d.st === 4) n++; body += (Math.min(1, n / 170) - body) * dt * .8;
+  for (const f in regrow) { regrow[f] = Math.min(1, regrow[f] + dt / .9); shake[f] *= Math.exp(-dt * 5); }
+  // left alone, it feeds itself once it has nothing to do
+  hush = gut.belly.length || gut.packets.some(p => p.q && !p.colon) ? 0 : hush + dt; if (hush > 9 && !__gut.quiet) feed(['oil', 'bread', 'fish'][turn++ % 3]);
+}
+/* if the phone can't keep up, draw with fewer pixels; if that doesn't help, go back */
+let pace = 1 / 60, seen = 0, was = 0;
+function ease(dt) { if (dt > .25 || was < 0) return; pace += (dt - pace) * .03; if (++seen < 150) return; seen = 0; if (was) { if (pace > was * .88) { sharp += .4; was = -1; layout(); return; } was = 0; } if (pace > .0225 && sharp > 1.6) { was = pace; sharp -= .4; layout(); } }
+let last = 0, owed = 0, shown = 0;
+function frame(now) {
+  requestAnimationFrame(frame); const raw = (now - last) / 1000 || .016, dt = Math.min(.05, raw); last = now; if (__gut.hold) return; if (!calm) ease(raw); tick(dt);
+  if (!calm) return scene();
+  // reduced motion: a still picture that is exchanged for a newer one every second and a half
+  owed += dt; const quick = rings.length || press || Object.values(regrow).some(v => v < 1);
+  if (owed > 1.5 || drawNow || quick) { owed = 0; drawNow = false; if (!quick) { still ||= document.createElement('canvas'); still.width = cv.width; still.height = cv.height; still.getContext('2d').drawImage(cv, 0, 0); shown = 0; } else shown = 1; next ||= document.createElement('canvas'); scene(); next.width = cv.width; next.height = cv.height; next.getContext('2d').drawImage(cv, 0, 0); }
+  if (shown < 1 && still && still.width === cv.width) { shown = Math.min(1, shown + dt / .5); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.drawImage(still, 0, 0); ctx.globalAlpha = shown; ctx.drawImage(next, 0, 0); ctx.globalAlpha = 1; }
+}
+let next = null;
+window.__gut = { hold: false, quiet: false, gut, near, rings, feed, judge, get grains() { return grains; }, get geo() { return { small, colon, belly, pancr, duct, pouch, MOUTH, OX, OY, Z, ky, DISH, pxSmall, pxCol, cmSmall, Y, FX, FY }; }, run(s, draw = true) { for (let t = 0; t < s; t += 1 / 60) tick(1 / 60); if (draw) scene(); } };
+layout(); feed('bread'); feed('fish'); for (let t = 0; t < 10; t += 1 / 30) tick(1 / 30); feed('oil'); for (let t = 0; t < 9; t += 1 / 30) tick(1 / 30); addEventListener('resize', layout); scene(); requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
