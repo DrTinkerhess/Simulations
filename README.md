@@ -16,7 +16,10 @@ templates/<name>/index.html   The page for one template (you don't need to edit 
 templates/<name>/template.txt The template text itself: paste yours here
 assets/style.css           Shared look for every page
 assets/template-page.js    Copy button, download button and size count on template pages
-assets/favicon.svg         Browser tab icon
+assets/blank-icon.png      Browser tab icon: blank on purpose (see-through)
+assets/blank-touch-icon.png  iPhone Home Screen icon: blank on purpose (plain white, because iPhones turn see-through black)
+favicon.ico, apple-touch-icon.png, assets/favicon.svg
+                           The same blank icons at the addresses browsers try by themselves
 CNAME                      Tells GitHub Pages the site's domain (martintinkerhess.com)
 404.html                   "Page not found" page
 ```
